@@ -2,6 +2,11 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.4.3
+
+- LFS **0.8C40** (32 bit, SHA-256: `A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7`) ikilisi için tüm menü, garaj, liste, yerel Seçenekler yaması ve otomatik debriyaj RVA'ları `0.8C38` referansıyla karşılaştırılarak çıkarıldı ve `src/lfs_profile.hpp` tablosuna eklendi.
+- Çekirdek ve kontrolcü testleri (`0.8C38`, `0.8C39` ve `0.8C40` profil doğrulamaları dahil) ile kurulum testleri hem `0.8C38` hem `0.8C40` `LFS.exe` kopyaları üzerinde geçti. Oyun içi canlı `0.8C40` denemesi kullanıcı başlatmasına bağlıdır.
+
 ## LfsPad 0.4.2
 
 - LFS **0.8C39** (32 bit, SHA-256: `B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881`) ikilisi için tüm menü, garaj, liste, yerel Seçenekler yaması ve otomatik debriyaj RVA'ları `0.8C38` referansıyla karşılaştırılarak çıkarıldı ve `src/lfs_profile.hpp` içindeki merkezi sürüm profili tablosuna eklendi.
