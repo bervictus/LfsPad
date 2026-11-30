@@ -14,6 +14,9 @@
   <img src="https://img.shields.io/badge/LFS-0.8C38%20%C2%B7%200.8C39%20%C2%B7%200.8C40-D26220?labelColor=0D1520" alt="Supported LFS Builds" />
   <img src="https://img.shields.io/badge/Windows-32--bit-2B6CB0?labelColor=0D1520" alt="Windows 32-bit" />
   <img src="https://img.shields.io/badge/XInput%20%C2%B7%20PlayStation%20%C2%B7%20SDL3-38A169?labelColor=0D1520" alt="Controller Support" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/bervictus/LfsPad?label=License&color=68A8FF&labelColor=0D1520" alt="MIT License" />
+  </a>
 </p>
 
 **Full controller support for Live for Speed — from menus and the garage to RFS and on-track driving.**  
@@ -198,3 +201,4 @@ Outputs and the `.exe` installer are written to `artifacts/`.
 | 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.5.0` |
 | ✅ [VALIDATION.md](VALIDATION.md) | Automated core, virtual gamepad, and installation verification logs |
 | 🔒 [SECURITY.md](SECURITY.md) | Local InSim binding, SHA-256 verified update checks, and vulnerability reporting |
+| ⚖️ [LICENSE](LICENSE) | MIT License (third-party licenses are bundled in releases) |
