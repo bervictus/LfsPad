@@ -416,4 +416,78 @@ inline bool nativeTextEntry(bool knownDialog, bool stateKnown, std::uint16_t fla
 inline bool escapeFromBack(bool inMenu, bool raceMenu, bool onTrack) {
   return inMenu && (raceMenu || !onTrack);
 }
+
+enum class SettingsView : unsigned char { Main, Bindings };
+enum class SettingsColumn : unsigned char { Left, Right };
+
+struct SettingsNavigation {
+  static constexpr int mainLeftCount = 14, mainRightCount = 9,
+                       bindingsLeftCount = 9, bindingsRightCount = 4;
+  SettingsView view = SettingsView::Main;
+  SettingsColumn column = SettingsColumn::Left;
+  int leftRow = 0, rightRow = 0, savedMainLeftRow = 0;
+
+  int leftCount() const {
+    return view == SettingsView::Main ? mainLeftCount : bindingsLeftCount;
+  }
+  int rightCount() const {
+    return view == SettingsView::Main ? mainRightCount : bindingsRightCount;
+  }
+  void reset() {
+    view = SettingsView::Main;
+    column = SettingsColumn::Left;
+    leftRow = rightRow = savedMainLeftRow = 0;
+  }
+  void openBindings() {
+    savedMainLeftRow = leftRow;
+    view = SettingsView::Bindings;
+    column = SettingsColumn::Left;
+    leftRow = 0;
+    rightRow = 0;
+  }
+  void backToMain() {
+    view = SettingsView::Main;
+    column = SettingsColumn::Right;
+    leftRow = std::clamp(savedMainLeftRow, 0, mainLeftCount - 1);
+    rightRow = 0;
+  }
+  void switchColumn() {
+    column = column == SettingsColumn::Left ? SettingsColumn::Right
+                                            : SettingsColumn::Left;
+  }
+  void moveVertical(int step) {
+    if (!step)
+      return;
+    if (column == SettingsColumn::Left) {
+      const int count = leftCount();
+      leftRow = (leftRow + count + step) % count;
+    } else {
+      const int count = rightCount();
+      rightRow = (rightRow + count + step) % count;
+    }
+  }
+  bool moveHorizontal(int step, bool leftCanAdjust) {
+    if (!step)
+      return false;
+    if (column == SettingsColumn::Left) {
+      if (leftCanAdjust)
+        return true;
+      if (step > 0)
+        column = SettingsColumn::Right;
+      return false;
+    }
+    const int saveIdx = rightCount() - 2, cancelIdx = rightCount() - 1;
+    if (rightRow == saveIdx && step > 0) {
+      rightRow = cancelIdx;
+      return false;
+    }
+    if (rightRow == cancelIdx && step < 0) {
+      rightRow = saveIdx;
+      return false;
+    }
+    if (step < 0)
+      column = SettingsColumn::Left;
+    return false;
+  }
+};
 } // namespace pad

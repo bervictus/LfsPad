@@ -34,7 +34,7 @@ F710’u oyunda denedik. PlayStation tuşlarını ve tetiklerini sanal cihazlarl
 
 ## Dil seçimi
 
-Kurucunun sağ üstünden **Türkçe** veya **English** seç. Oyunda iki tetiği birlikte tut, **Genel → Dil** seçeneğini sağ/sol ile değiştir ve A ile kaydet. Ekran klavyesi de seçtiğin dile geçer.
+Kurucunun sağ üstünden **Türkçe** veya **English** seç. Oyunda iki tetiği birlikte tut, **GENEL → Dil** seçeneğini sağ/sol ile değiştir, **LB/RB** ile **Kaydet** düğmesine geç ve A ile kaydet (B ile vazgeç). Ekran klavyesi de seçtiğin dile geçer.
 
 ## Menüde ilk tur
 
@@ -42,13 +42,13 @@ Kurucunun sağ üstünden **Türkçe** veya **English** seç. Oyunda iki tetiği
 
 **Back**’i basılı tutunca bulunduğun menünün kısayollarını görürsün. Örneğin ana menüde **Back + aşağı** ile **Seçenekler**’e geç. Back’i bırakıp **A**’ya bas. Kısayolları değiştirmek, titreşimi ayarlamak veya bağlı kollar arasından seçim yapmak için menüde iki tetiği birlikte kısa süre basılı tut (**LT + RT** veya **L2 + R2**). [Tuşlar ve kısayollar](KONTROLLER.md)
 
-Menü ipuçları ekranın sol ve sağ alt köşelerinde görünür. **LT + RT** ile LfsPad ayarlarını açıp **Kontrolcü simgeleri** satırından bunları kapatabilir veya yeniden açabilirsin. Değişikliği **A** ile kaydet. LFS’de **Seçenekler → Kontroller** altında bir sürüş işlevinin tuş kutusunu açıp D-pad yönüne basarak atama yapabilirsin.
+Menü ipuçları ekranın sol ve sağ alt köşelerinde görünür. **LT + RT** ile LfsPad ayarlarını açıp **Kontrolcü simgeleri** satırından bunları kapatabilir veya yeniden açabilirsin. Değişikliği **Kaydet** ile onayla. LFS’de **Seçenekler → Kontroller** altında bir sürüş işlevinin tuş kutusunu açıp D-pad yönüne basarak atama yapabilirsin.
 
 ## Ayarlar, RFS ve güncellemeler
 
-LFS’nin **Seçenekler** listesinden **LfsPad** sayfasını seç. **LT + RT** kısayolu da aynı sayfayı açar. **LB/RB** ile kategorileri değiştir. RFS yüklüyse LFS menüsünde **LB + RB**’ye birlikte basarak RFS imlecini aç. Sağ analogla ilerle, **A** ile tıkla veya sürükle, D-pad ile kaydır ve **B** ile gezinmeye dön.
+LFS’nin **Seçenekler** listesinden **LfsPad** sayfasını seç. **LT + RT** kısayolu da aynı sayfayı açar. Solda **GENEL**, **SÜRÜŞ** ve **KISAYOLLAR VE SÜRÜM** ayarlarını (kaydırıcılar dahil) doğrudan görürsün; **LB/RB** ile sağdaki **AYARLAR** işlem sütununa (**Tuş atamaları**, **Menü kısayolları**, **Kontrolcümü test et**, **Kaydet / Vazgeç**) geçebilirsin. RFS yüklüyse LFS menüsünde **LB + RB**’ye birlikte basarak RFS imlecini aç. Sağ analogla ilerle, **A** ile tıkla veya sürükle, D-pad ile kaydır ve **B** ile gezinmeye dön.
 
-LfsPad açılışta GitHub’daki yeni sürümleri ve ön sürümleri denetler. Bildirimde **Tamam**’ı seçersen paketi indirip doğrular, LFS’yi kapatır ve kurulumdan sonra yeniden açar. Bildirim yarış dışında gösterilir. **Güncelleme → Şimdi güncelleme denetle** ile istediğin zaman kontrol edebilirsin. Açılıştaki denetimi aynı sekmeden kapatabilirsin.
+LfsPad açılışta GitHub’daki yeni sürümleri ve ön sürümleri denetler. Bildirimde **Tamam**’ı seçersen paketi indirip doğrular, LFS’yi kapatır ve kurulumdan sonra yeniden açar. Bildirim yarış dışında gösterilir. Sağ sütundaki **Güncelleme denetle** düğmesiyle veya **Sürüm** satırıyla istediğin zaman kontrol edebilirsin. Açılıştaki denetimi **Açılışta güncelleme** satırından kapatabilirsin.
 
 ## Gazı ve freni ayrı kullanmak
 

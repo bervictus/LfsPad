@@ -163,7 +163,13 @@ static ID3D11RenderTargetView *target = nullptr;
 static bool initialized = false, cursorMode = false, settings = false,
             keyboard = false, manualKeyboard = false;
 static bool adjustingSlider = false;
-static int selected = -1, settingRow = 0, settingsTab = 0;
+static int selected = -1;
+static SettingsNavigation settingsNav;
+static Rect settingsFocusRect{};
+static bool settingsFocusValid = false, settingsConnected = false,
+            settingsClutchAvailable = false, clutchUnavailableNotice = false,
+            rumbleZeroNotice = false;
+static const char *settingsProfileVersion = nullptr;
 struct KeyboardSelection {
   int row = 0, col = 0;
   bool upper = false, symbols = false;
@@ -248,26 +254,26 @@ static const char *bindingName(Action a) {
   return buttonCaption(cfg.bindings[a]);
 }
 enum SettingRow {
-  controllerSetting, profileSetting, languageSetting, controllerIconsSetting,
-  controllerCheckSetting,
-  deadzoneSetting, cursorSpeedSetting, firstBindingSetting,
-  quickMenuSetting = firstBindingSetting + 9, monitorSetting, rumbleSetting,
-  steeringSetting, steeringHelpSetting, clutchSetting,
-  shortcutSetting, shortcutUsageSetting, autoUpdateSetting, manualUpdateSetting, settingCount
-};
-struct SettingsTab {
-  LocalizedText label;
-  int first, end;
-};
-static constexpr SettingsTab settingsTabs[] = {
-    {{"Genel", "General"}, controllerSetting, deadzoneSetting},
-    {{"Kontroller", "Controls"}, deadzoneSetting, quickMenuSetting},
-    {{"Sürüş", "Driving"}, quickMenuSetting, shortcutSetting},
-    {{"Kısayollar", "Shortcuts"}, shortcutSetting, autoUpdateSetting},
-    {{"Güncelleme", "Updates"}, autoUpdateSetting, settingCount},
+  controllerSetting,
+  profileSetting,
+  languageSetting,
+  controllerIconsSetting,
+  deadzoneSetting,
+  cursorSpeedSetting,
+  rumbleSetting,
+  steeringSetting,
+  steeringHelpSetting,
+  quickMenuSetting,
+  monitorSetting,
+  shortcutUsageSetting,
+  autoUpdateSetting,
+  manualUpdateSetting,
+  firstBindingSetting,
+  settingCount = firstBindingSetting + 9
 };
 static bool isBindingSetting() {
-  return settingRow >= firstBindingSetting && settingRow < quickMenuSetting;
+  return settingsNav.view == SettingsView::Bindings &&
+         settingsNav.column == SettingsColumn::Left;
 }
 static const char *quickButtonCaption() {
   const char *quickButtons[] = {text("Kapalı", "Off"), "Back", "L3", "R3"};
@@ -1643,14 +1649,22 @@ static void drawKeyboard(float width, float height) {
     label(l + w - 20 - ImGui::CalcTextSize(length).x, t + 64 + ch * 5, length);
   }
 }
-static void adjustSetting(int direction) {
-  switch (settingRow) {
+static void syncAllSliders() {
+  nativeOptions::syncSlider(0, std::round(cfg.deadzone * 100.f));
+  nativeOptions::syncSlider(1, cfg.cursorSpeed);
+  nativeOptions::syncSlider(2, float(cfg.rumbleStrength));
+}
+static void blockMenuInput();
+static void adjustSetting(int row, int direction) {
+  switch (row) {
   case controllerSetting:
     cfg.slot = (cfg.slot + 1 + direction + 6) % 6 - 1;
     missingSlot = false;
     break;
   case profileSetting:
     profiles.select(direction, cfg);
+    rumbleZeroNotice = false;
+    syncAllSliders();
     blockMenuInput();
     break;
   case languageSetting:
@@ -1664,10 +1678,12 @@ static void adjustSetting(int direction) {
     break;
   case deadzoneSetting:
     cfg.deadzone = std::clamp(cfg.deadzone + direction * .01f, .1f, .45f);
+    nativeOptions::syncSlider(0, std::round(cfg.deadzone * 100.f));
     break;
   case cursorSpeedSetting:
     cfg.cursorSpeed =
         std::clamp(cfg.cursorSpeed + direction * 50.f, 200.f, 2400.f);
+    nativeOptions::syncSlider(1, cfg.cursorSpeed);
     break;
   case quickMenuSetting:
     cfg.quickButton = (cfg.quickButton + direction + 4) % 4;
@@ -1675,15 +1691,16 @@ static void adjustSetting(int direction) {
   case monitorSetting:
     cfg.inputMonitor = !cfg.inputMonitor;
     break;
-  case shortcutSetting:
-  case controllerCheckSetting:
-  case clutchSetting:
+  case manualUpdateSetting:
     break;
   case shortcutUsageSetting:
     cfg.shortcutSequential = !cfg.shortcutSequential;
     break;
   case rumbleSetting:
     cfg.rumbleStrength = std::clamp(cfg.rumbleStrength + direction * 10, 0, 100);
+    if (cfg.rumbleStrength > 0)
+      rumbleZeroNotice = false;
+    nativeOptions::syncSlider(2, float(cfg.rumbleStrength));
     break;
   case steeringSetting:
     cfg.steeringCurve = SteeringCurve((int(cfg.steeringCurve) + 3 + direction) % 3);
@@ -1692,9 +1709,11 @@ static void adjustSetting(int direction) {
     cfg.steeringHelp = SteeringHelp((int(cfg.steeringHelp) + 3 + direction) % 3);
     break;
   default:
-    int action = settingRow - firstBindingSetting;
-    const int count = int(physical.size());
-    rebind(cfg.bindings, action, (cfg.bindings[action] + direction + count) % count);
+    if (row >= firstBindingSetting && row < settingCount) {
+      const int action = row - firstBindingSetting;
+      const int count = int(physical.size());
+      rebind(cfg.bindings, action, (cfg.bindings[action] + direction + count) % count);
+    }
     break;
   }
 }
@@ -1744,103 +1763,290 @@ static void drawShortcutEditor(float l, float t, float w) {
                 buttonCaption(0), buttonCaption(1));
   label(l + 22, t + 374, hint);
 }
-static void formatSettings(char (&values)[settingCount][100]) {
-  const char *actionNames[] = {text("Onay", "Confirm"),
-                                    text("Geri", "Back"),
-                                    text("Sağ tıklama / sil", "Right click / delete"),
-                                    text("Klavye / büyük harf", "Keyboard / change case"),
-                                    text("Önceki sekme", "Previous tab"),
-                                    text("Sonraki sekme", "Next tab"),
-                                    text("Menü / metni onayla", "Menu / submit text"),
-                                    text("Menü kısayolları", "Menu shortcuts"),
-                                    text("İmleç modu", "Cursor mode")};
+static void paintMainSettings() {
+  using namespace nativeOptions;
+  constexpr float labelL = -0.64f, labelR = -0.26f, ctrlL = -0.25f, ctrlR = 0.15f,
+                  rightL = 0.20f, rightR = 0.52f, infoR = 0.92f, rowPitch = 0.049f,
+                  pillH = 0.044f, sectionGap = 0.034f, arrowW = 0.030f,
+                  sliderInset = 0.004f;
+  auto recordFocus = [&](bool focused, Rect r) {
+    if (focused) {
+      settingsFocusRect = r;
+      settingsFocusValid = true;
+    }
+  };
+  auto isLeftFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Left && settingsNav.leftRow == row;
+  };
+  auto isRightFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Right && settingsNav.rightRow == row;
+  };
+
+  float y = -0.750f;
+  auto sectionHeader = [&](const char *title) {
+    label({labelL, y, ctrlR, y + pillH}, title, Tone::Header);
+    y += rowPitch;
+  };
+  auto pillRow = [&](int row, const char *name, const char *val) {
+    label({labelL, y, labelR, y + pillH}, name, Tone::Label);
+    const Rect r{ctrlL, y, ctrlR, y + pillH};
+    button(r, val, ToggleRow + row, Tone::FrostedDark);
+    recordFocus(isLeftFocus(row), r);
+    y += rowPitch;
+  };
+  auto sliderRow = [&](int row, const char *name, unsigned slot, float val, float minV, float maxV) {
+    label({labelL, y, labelR, y + pillH}, name, Tone::Label);
+    const float sy0 = y + sliderInset, sy1 = y + pillH - sliderInset;
+    button({ctrlL, sy0, ctrlL + arrowW, sy1}, "\xE2\x80\xB9", Decrease + row, Tone::FrostedDark);
+    slider({ctrlL + arrowW, sy0, ctrlR - arrowW, sy1}, slot, val, minV, maxV);
+    button({ctrlR - arrowW, sy0, ctrlR, sy1}, "\xE2\x80\xBA", Increase + row, Tone::FrostedDark);
+    recordFocus(isLeftFocus(row), {ctrlL, sy0, ctrlR, sy1});
+    y += rowPitch;
+  };
+
+  char ctrlVal[64], deadzoneLbl[64], speedLbl[64], rumbleLbl[64], verVal[80];
   if (cfg.slot == nativePreference)
-    std::snprintf(values[controllerSetting], 80, "%s", text("Kontrolcü: Yerel gamepad / USB adaptör", "Controller: Native gamepad / USB adapter"));
+    std::snprintf(ctrlVal, sizeof(ctrlVal), "%s", text("Yerel gamepad", "Native gamepad"));
   else if (cfg.slot >= 0)
-    std::snprintf(values[controllerSetting], 80, text("Kontrolcü: %d", "Controller: %d"), cfg.slot + 1);
+    std::snprintf(ctrlVal, sizeof(ctrlVal), "%d", cfg.slot + 1);
   else
-    std::snprintf(values[controllerSetting], 80, "%s", text("Kontrolcü: Otomatik", "Controller: Auto"));
-  std::snprintf(values[languageSetting], 100, "%s", text("Dil: Türkçe", "Language: English"));
-  std::snprintf(values[profileSetting], 100, text("Oyuncu profili: %s", "Player profile: %s"),
-                profileCaption().c_str());
-  std::snprintf(values[controllerIconsSetting], 100, text("Kontrolcü simgeleri: %s", "Controller icons: %s"),
-                cfg.controllerIcons ? text("Açık", "On") : text("Kapalı", "Off"));
-  std::snprintf(values[autoUpdateSetting], 100, text("Açılışta güncelleme denetle: %s", "Check on launch: %s"),
-                cfg.autoUpdate ? text("Açık", "On") : text("Kapalı", "Off"));
-  std::snprintf(values[manualUpdateSetting], 100, "%s", text("Şimdi güncelleme denetle", "Check for updates now"));
-  std::snprintf(values[controllerCheckSetting], 100, "%s", text("Kontrolcümü test et", "Test my controller"));
-  std::snprintf(values[deadzoneSetting], 80, text("Analog ölü bölgesi: %d%%", "Stick deadzone: %d%%"),
-                int(cfg.deadzone * 100 + .5f));
-  std::snprintf(values[cursorSpeedSetting], 80, text("İmleç hızı: %.0f", "Cursor speed: %.0f"), cfg.cursorSpeed);
-  for (int i = 0; i < 9; ++i)
-    std::snprintf(values[i + firstBindingSetting], 100, "%s: %s", actionNames[i],
-                  buttonCaption(cfg.bindings[i]));
-  std::snprintf(values[quickMenuSetting], 100, text("Hızlı işlem menüsü: %s", "Quick actions: %s"),
-                quickButtonCaption());
-  std::snprintf(values[monitorSetting], 100, text("Canlı giriş göstergesi: %s", "Live input display: %s"),
-                cfg.inputMonitor ? text("Açık", "On") : text("Kapalı", "Off"));
-  std::snprintf(values[shortcutSetting], 100, "%s", text("Kişisel menü kısayolları", "Custom menu shortcuts"));
-  std::snprintf(values[shortcutUsageSetting], 100, text("Kısayol kullanımı: %s", "Shortcut input: %s"),
-                cfg.shortcutSequential ? text("Art arda bas", "Tap then choose")
-                                       : text("Basılı tut", "Hold"));
-  std::snprintf(values[rumbleSetting], 100, text("Sürüş titreşimi: %d%%", "Driving vibration: %d%%"),
-                cfg.rumbleStrength);
+    std::snprintf(ctrlVal, sizeof(ctrlVal), "%s", text("Otomatik", "Auto"));
+
+  const int deadzonePct = int(cfg.deadzone * 100.f + .5f);
+  std::snprintf(deadzoneLbl, sizeof(deadzoneLbl),
+                text("Analog ölü bölgesi (%d%%):", "Stick deadzone (%d%%):"), deadzonePct);
+  std::snprintf(speedLbl, sizeof(speedLbl),
+                text("İmleç hızı (%.0f):", "Cursor speed (%.0f):"), cfg.cursorSpeed);
+  std::snprintf(rumbleLbl, sizeof(rumbleLbl),
+                text("Sürüş titreşimi (%d%%):", "Driving vibration (%d%%):"), cfg.rumbleStrength);
+
+  if (updateView == UpdateView::Offer)
+    std::snprintf(verVal, sizeof(verVal), text("Güncelleme var: v%s", "Update ready: v%s"),
+                  updateVersion.c_str());
+  else if (updateView == UpdateView::Checking)
+    std::snprintf(verVal, sizeof(verVal), "%s", text("Denetleniyor...", "Checking..."));
+  else if (updateView == UpdateView::Current)
+    std::snprintf(verVal, sizeof(verVal), text("v%s (güncel)", "v%s (up to date)"), LFSPAD_VERSION);
+  else if (updateView == UpdateView::Failed)
+    std::snprintf(verVal, sizeof(verVal), "%s", text("Denetim başarısız", "Check failed"));
+  else
+    std::snprintf(verVal, sizeof(verVal), text("v%s - denetle", "v%s - check"), LFSPAD_VERSION);
+
   const char *steeringOptions[]{text("Doğrusal", "Linear"), text("Yumuşak", "Soft"),
-                               text("Çok yumuşak", "Extra soft")};
-  std::snprintf(values[steeringSetting], 100, text("Direksiyon eğrisi: %s", "Steering curve: %s"),
-                steeringOptions[unsigned(cfg.steeringCurve)]);
+                                text("Çok yumuşak", "Extra soft")};
   const char *steeringHelpOptions[]{text("Kapalı", "Off"), text("Dengeli", "Balanced"),
-                                  text("Güçlü", "Strong")};
-  std::snprintf(values[steeringHelpSetting], 100, text("Direksiyon yardımı: %s", "Steering assist: %s"),
-                steeringHelpOptions[unsigned(cfg.steeringHelp)]);
-  std::snprintf(values[clutchSetting], 100, "%s", clutchLabel.get(cfg.language));
+                                    text("Güçlü", "Strong")};
+
+  sectionHeader(text("GENEL", "GENERAL"));
+  pillRow(controllerSetting, text("Kontrolcü:", "Controller:"), ctrlVal);
+  pillRow(profileSetting, text("Oyuncu profili:", "Player profile:"), profileCaption().c_str());
+  pillRow(languageSetting, text("Dil:", "Language:"), text("Türkçe", "English"));
+  pillRow(controllerIconsSetting, text("Kontrolcü simgeleri:", "Controller icons:"),
+          cfg.controllerIcons ? text("Açık", "On") : text("Kapalı", "Off"));
+  sliderRow(deadzoneSetting, deadzoneLbl, 0, float(deadzonePct), 10.f, 45.f);
+  sliderRow(cursorSpeedSetting, speedLbl, 1, cfg.cursorSpeed, 200.f, 2400.f);
+
+  y += sectionGap;
+  sectionHeader(text("SÜRÜŞ", "DRIVING"));
+  sliderRow(rumbleSetting, rumbleLbl, 2, float(cfg.rumbleStrength), 0.f, 100.f);
+  pillRow(steeringSetting, text("Direksiyon eğrisi:", "Steering curve:"),
+          steeringOptions[unsigned(cfg.steeringCurve)]);
+  pillRow(steeringHelpSetting, text("Direksiyon yardımı:", "Steering assist:"),
+          steeringHelpOptions[unsigned(cfg.steeringHelp)]);
+  pillRow(quickMenuSetting, text("Hızlı işlem menüsü:", "Quick actions:"), quickButtonCaption());
+  pillRow(monitorSetting, text("Canlı giriş göstergesi:", "Live input display:"),
+          cfg.inputMonitor ? text("Açık", "On") : text("Kapalı", "Off"));
+
+  y += sectionGap;
+  sectionHeader(text("KISAYOLLAR VE SÜRÜM", "SHORTCUTS & VERSION"));
+  pillRow(shortcutUsageSetting, text("Kısayol kullanımı:", "Shortcut input:"),
+          cfg.shortcutSequential ? text("Art arda bas", "Tap then choose")
+                                 : text("Basılı tut", "Hold"));
+  pillRow(autoUpdateSetting, text("Açılışta güncelleme:", "Check on launch:"),
+          cfg.autoUpdate ? text("Açık", "On") : text("Kapalı", "Off"));
+  pillRow(manualUpdateSetting, text("Sürüm:", "Version:"), verVal);
+
+  // Right info block + AYARLAR actions column
+  char padLine[64], buildLine[64], statusLine[96];
+  if (!settingsConnected)
+    std::snprintf(padLine, sizeof(padLine), "%s", text("Kontrolcü bağlı değil", "No controller connected"));
+  else if (isNativeController(activeSlot))
+    std::snprintf(padLine, sizeof(padLine), "%s",
+                  playStationCaptions ? "PlayStation" : text("Yerel gamepad", "Native gamepad"));
+  else
+    std::snprintf(padLine, sizeof(padLine), text("Kontrolcü: XInput %d", "Controller: XInput %d"),
+                  int(activeSlot) + 1);
+
+  if (settingsProfileVersion)
+    std::snprintf(buildLine, sizeof(buildLine), "LFS %s", settingsProfileVersion);
+  else
+    std::snprintf(buildLine, sizeof(buildLine), "%s", text("LFS uyumlu mod", "LFS fallback mode"));
+
+  if (missingSlot)
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("Seçtiğin kontrolcüyü bağla.", "Connect the selected controller."));
+  else if (settingsSaveFailed)
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("Ayarlar kaydedilemedi.", "Settings could not be saved."));
+  else if (clutchUnavailableNotice)
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("Otomatik debriyaj pistte açılır.", "Auto clutch requires being on track."));
+  else if (rumbleZeroNotice)
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("Önce sürüş titreşimini artır.", "Increase driving vibration first."));
+  else if (vibrationPreviewResult == ERROR_SUCCESS)
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("Titreşim komutu gönderildi.", "Vibration test sent."));
+  else if (vibrationPreviewResult != ERROR_CANCELLED)
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("Titreşim sürücüsü reddetti.", "Vibration driver rejected command."));
+  else if (updateView == UpdateView::Offer)
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("Kurmak için ana menüye dön.", "Return to main menu to install."));
+  else
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("LT+RT ile ayarları aç/kapat.", "Hold LT+RT to toggle settings."));
+
+  const char *infoLines[] = {
+      "LfsPad v" LFSPAD_VERSION,
+      padLine,
+      buildLine,
+      statusLine,
+      text("LB/RB ile sütun değiştir.", "Use LB/RB to switch column."),
+  };
+  float iy = -0.750f;
+  for (const char *line : infoLines) {
+    label({rightL, iy, infoR, iy + 0.040f}, line, Tone::Info);
+    iy += 0.044f;
+  }
+
+  float ry = -0.422f;
+  label({rightL, ry, rightR, ry + pillH}, text("AYARLAR", "SETTINGS"), Tone::Header);
+  ry += rowPitch;
+
+  struct RightBtn {
+    const char *caption;
+    unsigned act;
+    Tone tone;
+  };
+  const RightBtn rightButtons[] = {
+      {text("Tuş atamaları", "Button bindings"), OpenBindings, Tone::FrostedLight},
+      {text("Menü kısayolları", "Menu shortcuts"), OpenShortcuts, Tone::FrostedLight},
+      {text("Kontrolcümü test et", "Test controller"), OpenControllerCheck, Tone::FrostedLight},
+      {text("Profili adlandır", "Rename profile"), OpenProfileRename, Tone::FrostedLight},
+      {text("Titreşimi dene", "Test vibration"), TestVibration, Tone::FrostedLight},
+      {clutchLabel.get(cfg.language), OpenAutoClutch,
+       settingsClutchAvailable ? Tone::FrostedLight : Tone::Dark},
+      {text("Güncelleme denetle", "Check updates"), CheckUpdates, Tone::FrostedLight},
+  };
+  for (int i = 0; i < int(std::size(rightButtons)); ++i) {
+    const Rect r{rightL, ry, rightR, ry + pillH};
+    button(r, rightButtons[i].caption, rightButtons[i].act, rightButtons[i].tone);
+    recordFocus(isRightFocus(i), r);
+    ry += rowPitch;
+  }
+  ry += sectionGap;
+  const Rect saveRect{rightL, ry, 0.355f, ry + pillH};
+  const Rect cancelRect{0.365f, ry, rightR, ry + pillH};
+  button(saveRect, text("Kaydet", "Save"), Save, Tone::FrostedLight);
+  button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
+  recordFocus(isRightFocus(7), saveRect);
+  recordFocus(isRightFocus(8), cancelRect);
 }
 
-static bool opensSetting(int row) {
-  return row == shortcutSetting || row == controllerCheckSetting ||
-         row == manualUpdateSetting || row == clutchSetting;
+static void paintBindingsSettings() {
+  using namespace nativeOptions;
+  constexpr float labelL = -0.64f, labelR = -0.26f, ctrlL = -0.25f, ctrlR = 0.15f,
+                  rightL = 0.20f, rightR = 0.52f, infoR = 0.92f, rowPitch = 0.052f,
+                  pillH = 0.046f, rPitch = 0.049f, rPillH = 0.044f, sectionGap = 0.034f;
+  auto recordFocus = [&](bool focused, Rect r) {
+    if (focused) {
+      settingsFocusRect = r;
+      settingsFocusValid = true;
+    }
+  };
+  auto isLeftFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Left && settingsNav.leftRow == row;
+  };
+  auto isRightFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Right && settingsNav.rightRow == row;
+  };
+
+  float y = -0.750f;
+  label({labelL, y, ctrlR, y + rPillH}, text("TUŞ ATAMALARI", "BUTTON BINDINGS"), Tone::Header);
+  y += rPitch;
+
+  const char *actionNames[] = {
+      text("Onay:", "Confirm:"),
+      text("Geri:", "Back:"),
+      text("Sağ tıklama / sil:", "Right click / delete:"),
+      text("Klavye / büyük harf:", "Keyboard / case:"),
+      text("Önceki sekme:", "Previous tab:"),
+      text("Sonraki sekme:", "Next tab:"),
+      text("Menü / metni onayla:", "Menu / submit:"),
+      text("Menü kısayolları:", "Menu shortcuts:"),
+      text("İmleç modu:", "Cursor mode:"),
+  };
+  for (int i = 0; i < 9; ++i) {
+    const int row = firstBindingSetting + i;
+    const bool capturingRow = bindingCapture.active() && settingsNav.leftRow == i;
+    label({labelL, y, labelR, y + pillH}, actionNames[i], Tone::Label);
+    button({ctrlL, y, -0.220f, y + pillH}, "\xE2\x80\xB9", Decrease + row, Tone::FrostedDark);
+    button({-0.217f, y, 0.015f, y + pillH},
+           capturingRow ? "..." : buttonCaption(cfg.bindings[i]), Assign + row, Tone::FrostedDark);
+    button({0.018f, y, 0.048f, y + pillH}, "\xE2\x80\xBA", Increase + row, Tone::FrostedDark);
+    button({0.055f, y, ctrlR, y + pillH}, text("Ata", "Assign"), Assign + row,
+           capturingRow ? Tone::FrostedLight : Tone::Dark);
+    recordFocus(isLeftFocus(i), {ctrlL, y, ctrlR, y + pillH});
+    y += rowPitch;
+  }
+
+  const char *captureStatus = text("X veya Ata ile tuş yakala.", "Press X or Assign to capture.");
+  if (bindingCapture.active())
+    captureStatus = bindingCapture.phase == BindingCapture::Phase::Release
+        ? text("Basılı tuşları bırak.", "Release the buttons.")
+        : text("Atamak istediğin tuşa bas.", "Press the button to assign.");
+
+  const char *infoLines[] = {
+      text("Tuş atamaları", "Button bindings"),
+      captureStatus,
+      text("Sol/sağ ile listeden seç.", "Use left/right to cycle."),
+      text("Çakışan tuşlar yer değiştirir.", "Occupied buttons swap."),
+  };
+  float iy = -0.750f;
+  for (const char *line : infoLines) {
+    label({rightL, iy, infoR, iy + 0.040f}, line, Tone::Info);
+    iy += 0.044f;
+  }
+
+  float ry = -0.422f;
+  label({rightL, ry, rightR, ry + rPillH}, text("İŞLEMLER", "ACTIONS"), Tone::Header);
+  ry += rPitch;
+
+  const Rect resetRect{rightL, ry, rightR, ry + rPillH};
+  button(resetRect, text("Varsayılanlara dön", "Reset defaults"), ResetBindings, Tone::FrostedLight);
+  recordFocus(isRightFocus(0), resetRect);
+  ry += rPitch;
+
+  const Rect backRect{rightL, ry, rightR, ry + rPillH};
+  button(backRect, text("Geri", "Back"), BackToMain, Tone::FrostedLight);
+  recordFocus(isRightFocus(1), backRect);
+  ry += rPitch + sectionGap;
+
+  const Rect saveRect{rightL, ry, 0.355f, ry + rPillH};
+  const Rect cancelRect{0.365f, ry, rightR, ry + rPillH};
+  button(saveRect, text("Kaydet", "Save"), Save, Tone::FrostedLight);
+  button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
+  recordFocus(isRightFocus(2), saveRect);
+  recordFocus(isRightFocus(3), cancelRect);
 }
 
 void paintNativeSettings() {
-  using namespace nativeOptions;
-  char values[settingCount][100];
-  formatSettings(values);
-  const auto &tab = settingsTabs[settingsTab];
-  for (int i = 0; i < int(std::size(settingsTabs)); ++i) {
-    const float x = -.64f + i * .283f;
-    button({x, -.75f, x + .268f, -.65f}, settingsTabs[i].label.get(cfg.language),
-           SelectTab + i, settingsTab == i, true);
-  }
-  // One native settings page fits all rows in each group, including bindings.
-  for (int row = tab.first; row < tab.end; ++row) {
-    const float y = -.57f + (row - tab.first) * .091f;
-    button({-.64f, y, .48f, y + .078f}, values[row], SelectRow + row, row == settingRow);
-    if (row >= firstBindingSetting && row < quickMenuSetting)
-      button({.50f, y, .76f, y + .078f}, text("Ata", "Assign"), Assign + row);
-    else if (!opensSetting(row)) {
-      button({.50f, y, .62f, y + .078f}, "<", Decrease + row);
-      button({.64f, y, .76f, y + .078f}, ">", Increase + row);
-    }
-  }
-  const char *status = nullptr;
-  if (bindingCapture.active())
-    status = bindingCapture.phase == BindingCapture::Phase::Release
-        ? text("Basılı tuşları bırak.", "Release the buttons.")
-        : text("Atamak istediğin tuşa bas.", "Press the button to assign.");
-  else if (missingSlot)
-    status = text("Seçtiğin kontrolcüyü bağla.", "Connect the selected controller.");
-  else if (settingsSaveFailed)
-    status = text("Ayarlar kaydedilemedi.", "Settings could not be saved.");
-  else if (settingRow == manualUpdateSetting && updateView == UpdateView::Offer)
-    status = text("Kurmak için ana menüye dön.", "Return to the main menu to install.");
-  if (status)
-    button({-.64f, .48f, .76f, .55f}, status);
-  button({-.64f, .61f, -.24f, .71f}, text("Kaydet", "Save"), Save, true, true);
-  button({-.22f, .61f, .18f, .71f}, text("Vazgeç", "Cancel"), Cancel, false, true);
-  if (settingRow == profileSetting)
-    button({.20f, .61f, .76f, .71f}, text("Profili yeniden adlandır", "Rename profile"), Assign + profileSetting);
-  else if (settingRow == rumbleSetting)
-    button({.20f, .61f, .76f, .71f}, text("Titreşimi dene", "Test vibration"), Assign + rumbleSetting);
+  settingsFocusValid = false;
+  if (settingsNav.view == SettingsView::Main)
+    paintMainSettings();
+  else
+    paintBindingsSettings();
 }
 static constexpr ImU32 meterActive = IM_COL32(78, 223, 186, 255),
                        meterMuted = IM_COL32(166, 185, 202, 255),
@@ -2299,12 +2505,15 @@ void frame(IDXGISwapChain *swap) {
     if (!nativeSettings)
       loadConfig();
     else {
-      settingsTab = 0;
-      settingRow = settingsTabs[0].first;
-      settingsSaveFailed = missingSlot = false;
+      settingsNav.reset();
+      nativeOptions::resetSliders();
+      syncAllSliders();
+      settingsSaveFailed = missingSlot = clutchUnavailableNotice = rumbleZeroNotice = false;
+      vibrationPreviewResult = ERROR_CANCELLED;
     }
     settings = nativeSettings;
     shortcutEditor = profileNaming = cursorMode = false;
+    settingsFocusValid = false;
     bindingCapture.cancel();
     releaseMouse();
     blockMenuInput();
@@ -2648,6 +2857,9 @@ void frame(IDXGISwapChain *swap) {
       : FavoritePage::Other;
   const bool clutchAvailable = profile && (clutchPage == FavoritePage::Driver ? nativeClutchItem(*profile, modal) >= 0
       : favoriteItem(*profile, nextFavoritePage(Favorite::Clutch, clutchPage), shortcutScreen, modal) >= 0);
+  settingsConnected = connected;
+  settingsClutchAvailable = clutchAvailable;
+  settingsProfileVersion = profile ? profile->version : nullptr;
   const bool canTogglePause = onTrack && foreground && !menu &&
                              !(sim.flags & 8) && !menuPressed && !back;
   static PadRecovery recovery;
@@ -2841,10 +3053,10 @@ void frame(IDXGISwapChain *swap) {
           ((diagnostic & (1u << 9)) ? XINPUT_GAMEPAD_START : 0) |
           (diagnosticAssign ? XINPUT_GAMEPAD_X : 0) | (diagnostic & dpad));
       const int button = bindingCapture.update(candidate, physical);
-      if (button >= 0) {
-        rebind(cfg.bindings, settingRow - firstBindingSetting, button);
+      if (button >= 0 && settingsNav.view == SettingsView::Bindings) {
+        rebind(cfg.bindings, settingsNav.leftRow, button);
         if (cfg.diagnostics)
-          log("Assigned physical button %d to action %d", button, settingRow - firstBindingSetting);
+          log("Assigned physical button %d to action %d", button, settingsNav.leftRow);
       }
     }
     if (!bindingCapture.active())
@@ -2991,80 +3203,234 @@ void frame(IDXGISwapChain *swap) {
         }
       } else if (settings) {
         using namespace nativeOptions;
-        const int clickedTab = int(nativeAction) - SelectTab;
-        const auto &currentTab = settingsTabs[settingsTab];
-        const auto within = [&](unsigned group) {
-          return nativeAction >= group + currentTab.first && nativeAction < group + currentTab.end;
-        };
-        const bool mouseSave = nativeAction == Save;
-        const bool assign = within(Assign);
-        const bool previousTab = (pressed & XINPUT_GAMEPAD_LEFT_SHOULDER) || (diagnostic & (1u << 10));
-        const bool nextTab = (pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) || (diagnostic & (1u << 11));
-        if (clickedTab >= 0 && clickedTab < int(std::size(settingsTabs))) {
-          settingsTab = clickedTab;
-          settingRow = settingsTabs[settingsTab].first;
-          blockMenuInput();
-        } else if (within(SelectRow) || within(Decrease) || within(Increase) || assign) {
-          const unsigned group = within(SelectRow) ? SelectRow : within(Decrease) ? Decrease :
-                                 within(Increase) ? Increase : Assign;
-          settingRow = int(nativeAction - group);
-          if (group == Decrease || group == Increase)
-            adjustSetting(group == Decrease ? -1 : 1);
-          confirm = group == SelectRow && opensSetting(settingRow);
-          blockMenuInput();
-        } else if (previousTab != nextTab) {
-          constexpr int count = int(std::size(settingsTabs));
-          settingsTab = (settingsTab + count + (nextTab ? 1 : -1)) % count;
-          settingRow = settingsTabs[settingsTab].first;
-          vibrationPreviewResult = ERROR_CANCELLED;
-          blockMenuInput();
-        } else {
-          const auto &tab = settingsTabs[settingsTab];
-          if (nav[0])
-            settingRow = settingRow == tab.first ? tab.end - 1 : settingRow - 1;
-          if (nav[1] || diagnosticNext)
-            settingRow = settingRow == tab.end - 1 ? tab.first : settingRow + 1;
-          if (nav[2] != nav[3])
-            adjustSetting(nav[2] ? -1 : 1);
+        float sliderVal = 0.f;
+        if (takeSliderValue(0, sliderVal)) {
+          cfg.deadzone = std::clamp(std::round(sliderVal) / 100.f, .1f, .45f);
+          settingsNav.view = SettingsView::Main;
+          settingsNav.column = SettingsColumn::Left;
+          settingsNav.leftRow = deadzoneSetting;
+          missingSlot = clutchUnavailableNotice = false;
         }
-        if (back || nativeAction == Cancel) {
-          nativeOptions::leave();
+        if (takeSliderValue(1, sliderVal)) {
+          cfg.cursorSpeed = std::clamp(std::round(sliderVal / 10.f) * 10.f, 200.f, 2400.f);
+          settingsNav.view = SettingsView::Main;
+          settingsNav.column = SettingsColumn::Left;
+          settingsNav.leftRow = cursorSpeedSetting;
+          missingSlot = clutchUnavailableNotice = false;
+        }
+        if (takeSliderValue(2, sliderVal)) {
+          cfg.rumbleStrength = std::clamp(int(std::lround(sliderVal)), 0, 100);
+          settingsNav.view = SettingsView::Main;
+          settingsNav.column = SettingsColumn::Left;
+          settingsNav.leftRow = rumbleSetting;
+          missingSlot = clutchUnavailableNotice = false;
+          if (cfg.rumbleStrength > 0)
+            rumbleZeroNotice = false;
+        }
+
+        const bool switchCol =
+            ((pressed & (XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER)) ||
+             (diagnostic & ((1u << 10) | (1u << 11))));
+        const bool pressX = (pressed & XINPUT_GAMEPAD_X) || diagnosticAssign;
+        const int mainFirst = controllerSetting, mainEnd = firstBindingSetting;
+        const int bindFirst = firstBindingSetting, bindEnd = settingCount;
+        const int rangeFirst = settingsNav.view == SettingsView::Main ? mainFirst : bindFirst;
+        const int rangeEnd = settingsNav.view == SettingsView::Main ? mainEnd : bindEnd;
+        const auto inRange = [&](unsigned base) {
+          return nativeAction >= base + rangeFirst && nativeAction < base + rangeEnd;
+        };
+
+        auto syncRightIndex = [&](unsigned act) {
+          if (settingsNav.view == SettingsView::Main) {
+            constexpr unsigned acts[] = {
+                OpenBindings, OpenShortcuts, OpenControllerCheck, OpenProfileRename,
+                TestVibration, OpenAutoClutch, CheckUpdates, Save, Cancel};
+            for (int i = 0; i < int(std::size(acts)); ++i)
+              if (acts[i] == act) {
+                settingsNav.column = SettingsColumn::Right;
+                settingsNav.rightRow = i;
+                break;
+              }
+          } else {
+            constexpr unsigned acts[] = {ResetBindings, BackToMain, Save, Cancel};
+            for (int i = 0; i < int(std::size(acts)); ++i)
+              if (acts[i] == act) {
+                settingsNav.column = SettingsColumn::Right;
+                settingsNav.rightRow = i;
+                break;
+              }
+          }
+        };
+
+        unsigned pendingAct = None;
+        if (nativeAction != None) {
+          if (settingsNav.view == SettingsView::Main && inRange(ToggleRow)) {
+            const int row = int(nativeAction - ToggleRow);
+            settingsNav.column = SettingsColumn::Left;
+            settingsNav.leftRow = row;
+            if (row == manualUpdateSetting)
+              pendingAct = CheckUpdates;
+            else
+              adjustSetting(row, 1);
+            blockMenuInput();
+          } else if (inRange(Decrease) || inRange(Increase)) {
+            const bool dec = inRange(Decrease);
+            const int row = int(nativeAction - (dec ? Decrease : Increase));
+            settingsNav.column = SettingsColumn::Left;
+            settingsNav.leftRow = row - rangeFirst;
+            adjustSetting(row, dec ? -1 : 1);
+            blockMenuInput();
+          } else if (settingsNav.view == SettingsView::Bindings && inRange(Assign)) {
+            const int row = int(nativeAction - Assign);
+            settingsNav.column = SettingsColumn::Left;
+            settingsNav.leftRow = row - firstBindingSetting;
+            bindingCapture.begin();
+            blockMenuInput();
+          } else {
+            syncRightIndex(nativeAction);
+            pendingAct = nativeAction;
+          }
+        } else if (switchCol) {
+          settingsNav.switchColumn();
+          vibrationPreviewResult = ERROR_CANCELLED;
+          clutchUnavailableNotice = rumbleZeroNotice = false;
           blockMenuInput();
-        } else if (settingRow == profileSetting && ((pressed & XINPUT_GAMEPAD_X) || diagnosticAssign || assign)) {
+        } else if (back) {
+          if (settingsNav.view == SettingsView::Bindings)
+            pendingAct = BackToMain;
+          else
+            pendingAct = Cancel;
+        } else if (nav[0] != (nav[1] || diagnosticNext)) {
+          settingsNav.moveVertical(nav[0] ? -1 : 1);
+          clutchUnavailableNotice = rumbleZeroNotice = false;
+        } else if (nav[2] != nav[3]) {
+          const int step = nav[2] ? -1 : 1;
+          const bool canAdjust = settingsNav.column == SettingsColumn::Left &&
+              (settingsNav.view == SettingsView::Bindings ||
+               settingsNav.leftRow != manualUpdateSetting);
+          if (settingsNav.moveHorizontal(step, canAdjust)) {
+            const int row = settingsNav.view == SettingsView::Main
+                ? settingsNav.leftRow
+                : firstBindingSetting + settingsNav.leftRow;
+            adjustSetting(row, step);
+          }
+          clutchUnavailableNotice = rumbleZeroNotice = false;
+        } else if (pressX) {
+          if (settingsNav.view == SettingsView::Main &&
+              settingsNav.column == SettingsColumn::Left) {
+            if (settingsNav.leftRow == profileSetting)
+              pendingAct = OpenProfileRename;
+            else if (settingsNav.leftRow == rumbleSetting)
+              pendingAct = TestVibration;
+          } else if (isBindingSetting()) {
+            bindingCapture.begin();
+          }
+        } else if (confirm) {
+          if (settingsNav.column == SettingsColumn::Right) {
+            if (settingsNav.view == SettingsView::Main) {
+              constexpr unsigned acts[] = {
+                  OpenBindings, OpenShortcuts, OpenControllerCheck, OpenProfileRename,
+                  TestVibration, OpenAutoClutch, CheckUpdates, Save, Cancel};
+              pendingAct = acts[settingsNav.rightRow];
+            } else {
+              constexpr unsigned acts[] = {ResetBindings, BackToMain, Save, Cancel};
+              pendingAct = acts[settingsNav.rightRow];
+            }
+          } else if (settingsNav.view == SettingsView::Main) {
+            if (settingsNav.leftRow == manualUpdateSetting)
+              pendingAct = CheckUpdates;
+            else if (settingsNav.leftRow != deadzoneSetting &&
+                     settingsNav.leftRow != cursorSpeedSetting &&
+                     settingsNav.leftRow != rumbleSetting) {
+              adjustSetting(settingsNav.leftRow, 1);
+              blockMenuInput();
+            }
+          } else if (isBindingSetting()) {
+            bindingCapture.begin();
+          }
+        }
+
+        switch (pendingAct) {
+        case OpenBindings:
+          settingsNav.openBindings();
+          clutchUnavailableNotice = rumbleZeroNotice = false;
+          blockMenuInput();
+          break;
+        case BackToMain:
+          settingsNav.backToMain();
+          clutchUnavailableNotice = rumbleZeroNotice = false;
+          blockMenuInput();
+          break;
+        case ResetBindings: {
+          const PlayerInputSettings defaults{};
+          cfg.bindings = defaults.bindings;
+          blockMenuInput();
+          break;
+        }
+        case OpenProfileRename:
           profileNameDraft = profiles.current().name;
           profileKeys = {};
           profileKeys.row = 1;
           profileNaming = true;
           blockMenuInput();
-        } else if (settingRow == controllerCheckSetting && confirm) {
+          break;
+        case OpenControllerCheck:
           rumblePreviewUntil = 0;
           beginControllerCheck();
-        } else if (settingRow == manualUpdateSetting && confirm) {
+          break;
+        case CheckUpdates:
           if (updateView != UpdateView::Offer && !updateWorker && !startUpdate(false, false)) {
             updateAutomatic = false;
             updateView = UpdateView::Failed;
           }
           blockMenuInput();
-        } else if (settingRow == shortcutSetting && confirm) {
+          break;
+        case OpenShortcuts:
           shortcutEditDraft = cfg.shortcuts;
           shortcutEditMenu = shortcutScreen == ShortcutScreen::None ? 0 : int(shortcutScreen);
           shortcutEditRow = 0;
           shortcutEditor = true;
           blockMenuInput();
-        } else if (isBindingSetting() &&
-                   ((pressed & XINPUT_GAMEPAD_X) || diagnosticAssign || assign)) {
-          bindingCapture.begin();
-        } else if (settingRow == rumbleSetting &&
-                   ((pressed & XINPUT_GAMEPAD_X) || diagnosticAssign || assign)) {
+          break;
+        case TestVibration: {
           const auto slot = cfg.slot >= 0 ? controllerForPreference(cfg.slot, activeSlot) : activeSlot;
           XINPUT_STATE candidate{};
           missingSlot = readController(slot, candidate) != ERROR_SUCCESS;
           vibrationPreviewResult = ERROR_CANCELLED;
+          rumbleZeroNotice = !missingSlot && cfg.rumbleStrength == 0;
           if (!missingSlot && cfg.rumbleStrength) {
             rumblePreviewSlot = slot;
             rumblePreviewUntil = time + .42;
           }
-        } else if (mouseSave || (confirm && (settingRow != clutchSetting || clutchAvailable))) {
+          blockMenuInput();
+          break;
+        }
+        case OpenAutoClutch:
+          if (!clutchAvailable) {
+            clutchUnavailableNotice = true;
+            blockMenuInput();
+          } else {
+            XINPUT_STATE candidate{};
+            missingSlot = cfg.slot >= 0 &&
+                          readController(controllerForPreference(cfg.slot, activeSlot),
+                                         candidate) != ERROR_SUCCESS;
+            if (!missingSlot) {
+              settingsSaveFailed = !saveConfig();
+              if (!settingsSaveFailed) {
+                favoriteSource = shortcutScreen;
+                favoriteOwner = modal;
+                favoriteErrorUntil = 0;
+                favoriteRoute.begin(Favorite::Clutch, clutchPage, now);
+                if (inputSlot != cfg.slot)
+                  activeSlot = -1;
+                inputSlot = cfg.slot;
+                nativeOptions::leave();
+                blockMenuInput();
+              }
+            }
+          }
+          break;
+        case Save: {
           XINPUT_STATE candidate{};
           missingSlot = cfg.slot >= 0 &&
                         readController(controllerForPreference(cfg.slot, activeSlot),
@@ -3072,12 +3438,6 @@ void frame(IDXGISwapChain *swap) {
           if (!missingSlot) {
             settingsSaveFailed = !saveConfig();
             if (!settingsSaveFailed) {
-              if (settingRow == clutchSetting && !mouseSave) {
-                favoriteSource = shortcutScreen;
-                favoriteOwner = modal;
-                favoriteErrorUntil = 0;
-                favoriteRoute.begin(Favorite::Clutch, clutchPage, now);
-              }
               if (inputSlot != cfg.slot)
                 activeSlot = -1;
               inputSlot = cfg.slot;
@@ -3085,6 +3445,14 @@ void frame(IDXGISwapChain *swap) {
               blockMenuInput();
             }
           }
+          break;
+        }
+        case Cancel:
+          nativeOptions::leave();
+          blockMenuInput();
+          break;
+        default:
+          break;
         }
       } else if (profile && favoriteRoute.favorite != Favorite::None) {
         if (back) {
@@ -3475,8 +3843,7 @@ void frame(IDXGISwapChain *swap) {
     rumble = {};
     hadTelemetry = false;
     const bool preview = foreground && !lostAssignmentFocus && settings &&
-        settingRow == rumbleSetting && cfg.rumbleStrength &&
-        rumblePreviewSlot >= 0 && time < rumblePreviewUntil;
+        cfg.rumbleStrength && rumblePreviewSlot >= 0 && time < rumblePreviewUntil;
     XINPUT_STATE candidate{};
     if (controllerCheckOpen && controllerCheck.motor == MotorPhase::Pulsing &&
         foreground && !lostAssignmentFocus && connected && activeSlot == checkedController) {
@@ -3524,10 +3891,24 @@ void frame(IDXGISwapChain *swap) {
     else if (settings && profileNaming)
       drawKeyboard(width, height);
     else if (settings) {
-      if (cfg.controllerIcons)
-        drawCornerHints(width, height, false, {
-            {PadA, text("Seç / kaydet", "Select / save")}, {PadB, text("Vazgeç", "Cancel")},
-            {PadLB, text("Önceki sekme", "Previous tab")}, {PadRB, text("Sonraki sekme", "Next tab")}});
+      if (settingsFocusValid)
+        ImGui::GetForegroundDrawList()->AddRect(
+            pixel(settingsFocusRect.l, settingsFocusRect.t),
+            pixel(settingsFocusRect.r, settingsFocusRect.b),
+            IM_COL32(65, 255, 196, 255), 3, 0, 3);
+      if (cfg.controllerIcons) {
+        if (settingsNav.view == SettingsView::Main)
+          drawCornerHints(width, height, false, {
+              {PadA, text("Seç / değiştir", "Select / adjust")},
+              {PadB, text("Vazgeç", "Cancel")},
+              {PadLB, text("Sütun", "Column"), PadRB}});
+        else
+          drawCornerHints(width, height, false, {
+              {PadA, settingsNav.column == SettingsColumn::Left ? text("Tuş ata", "Assign")
+                                                                : text("Seç", "Select")},
+              {PadB, text("Ayarlara dön", "Back to settings")},
+              {PadLB, text("Sütun", "Column"), PadRB}});
+      }
     }
     else if (keyboard)
       drawKeyboard(width, height);

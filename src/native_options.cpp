@@ -1,6 +1,7 @@
 #include "native_options.hpp"
 #include "runtime.hpp"
 #include <array>
+#include <cmath>
 #include <cstring>
 
 namespace pad::nativeOptions {
@@ -31,8 +32,12 @@ unsigned previousPage = 1;
 bool installed = false, openRequested = false;
 std::atomic<unsigned> action{None};
 using ButtonText = std::array<char, 160>;
-std::array<ButtonText, 64> captions;
+std::array<ButtonText, 192> captions;
 std::size_t captionCount = 0;
+constexpr std::size_t sliderCapacity = 8;
+std::array<float, sliderCapacity> sliderValues{};
+std::array<float, sliderCapacity> sliderSynced{};
+std::array<bool, sliderCapacity> sliderActive{};
 
 template <typename T> T &data(uintptr_t offset) {
   return *reinterpret_cast<T *>(base + offset);
@@ -52,8 +57,9 @@ void __cdecl selectCategory(Window *window, unsigned, unsigned) {
   if (window == owner() && optionsOpen())
     openRequested = true;
 }
-void addButton(Window *window, Rect rect, const char *text, Event click, unsigned value,
-               bool highlighted, unsigned type) {
+void __cdecl onSlider(Window *, unsigned, unsigned) {}
+void addItem(Window *window, Rect rect, const char *text, Event click, unsigned value,
+             uintptr_t palette, unsigned type, unsigned style = 0) {
   constexpr int capacity = 1024;
   auto &count = data<int>(build->buttonCount);
   if (count < 0 || count >= capacity || captionCount >= captions.size())
@@ -63,16 +69,20 @@ void addButton(Window *window, Rect rect, const char *text, Event click, unsigne
   auto &caption = captions[captionCount++];
   wchar_t unicode[160]{};
   unsigned codepage = 0;
-  if (const auto length = MultiByteToWideChar(CP_UTF8, 0, text, -1, unicode, _countof(unicode))) {
-    for (int i = 0; i < length; ++i) {
-      if (unicode[i] == L'^')
-        unicode[i] = L' ';
-      if (unicode[i] == L'ğ' || unicode[i] == L'Ğ' || unicode[i] == L'ş' || unicode[i] == L'Ş' ||
-          unicode[i] == L'ı' || unicode[i] == L'İ')
-        codepage = 2;
+  if (text && *text) {
+    if (const auto length = MultiByteToWideChar(CP_UTF8, 0, text, -1, unicode, _countof(unicode))) {
+      for (int i = 0; i < length; ++i) {
+        if (unicode[i] == L'^')
+          unicode[i] = L' ';
+        if (unicode[i] == L'ğ' || unicode[i] == L'Ğ' || unicode[i] == L'ş' || unicode[i] == L'Ş' ||
+            unicode[i] == L'ı' || unicode[i] == L'İ')
+          codepage = 2;
+      }
+      WideCharToMultiByte(codepage ? 1254 : 1252, 0, unicode, -1, caption.data(),
+                          int(caption.size()), nullptr, nullptr);
+    } else {
+      caption[0] = '\0';
     }
-    WideCharToMultiByte(codepage ? 1254 : 1252, 0, unicode, -1, caption.data(),
-                        int(caption.size()), nullptr, nullptr);
   } else {
     caption[0] = '\0';
   }
@@ -81,10 +91,9 @@ void addButton(Window *window, Rect rect, const char *text, Event click, unsigne
   item.rect = rect;
   item.value = value;
   item.text = reinterpret_cast<uintptr_t>(caption.data());
+  item.style = style;
   item.type = static_cast<unsigned char>(type);
   item.codepage = static_cast<unsigned char>(codepage);
-  const uintptr_t palette = type == 10 ? build->paletteHeader
-                          : highlighted ? build->selectedColour : build->paletteNormal;
   item.colour = reinterpret_cast<uintptr_t>(base + palette);
   item.owner = reinterpret_cast<uintptr_t>(window);
   item.callback = reinterpret_cast<uintptr_t>(click);
@@ -93,7 +102,7 @@ void addButton(Window *window, Rect rect, const char *text, Event click, unsigne
 Window *__cdecl drawPage(Window *window) {
   if (!window->active)
     return nullptr;
-  addButton(nullptr, {-1.f, -1.f, 1.f, -.85f}, "LfsPad", nullptr, 0, false, 10);
+  addItem(nullptr, {-1.f, -1.f, 1.f, -.85f}, "LfsPad", nullptr, 0, build->paletteHeader, 10);
   paintNativeSettings();
   return window;
 }
@@ -171,7 +180,8 @@ Window *__cdecl drawOptions(Window *window) {
         rect.t < category.b && rect.b > category.t)
       return result;
   }
-  addButton(window, category, "LfsPad", selectCategory, settingsPage, active(), 4);
+  addItem(window, category, "LfsPad", selectCategory, settingsPage,
+          active() ? build->selectedColour : build->paletteNormal, 4);
   return result;
 }
 bool replaceOperand(uintptr_t offset, std::uint32_t value) {
@@ -197,7 +207,8 @@ bool hasRequiredProfile(const LfsBuildProfile &profile) {
          profile.modal && profile.buttonCount && profile.buttonTable &&
          profile.windowClose && profile.windowKey && profile.windowMouse &&
          profile.windowAttachChild && profile.buttonRegister &&
-         profile.paletteHeader && profile.selectedColour && profile.paletteNormal;
+         profile.paletteHeader && profile.selectedColour &&
+         profile.paletteNormal && profile.paletteBlack;
 }
 } // namespace
 
@@ -245,8 +256,75 @@ bool isCategory(const NativeItem &item) {
          item.callback == reinterpret_cast<uintptr_t>(selectCategory) && item.value == settingsPage;
 }
 unsigned takeAction() { return action.exchange(None); }
-void button(Rect rect, const char *caption, unsigned action, bool highlighted, bool category) {
-  addButton(&page, rect, caption, action ? onButton : nullptr, action, highlighted,
-            category ? 4u : 0u);
+void label(Rect rect, const char *caption, Tone tone) {
+  if (!installed || !build)
+    return;
+  uintptr_t palette = build->paletteBlack;
+  unsigned style = 1u;
+  if (tone == Tone::Header) {
+    palette = build->paletteHeader;
+    style = 5u;
+  } else if (tone == Tone::Info) {
+    palette = build->selectedColour;
+    style = 13u;
+  }
+  addItem(nullptr, rect, caption, nullptr, 0, palette, 15u, style);
 }
+void button(Rect rect, const char *caption, unsigned action, Tone tone, bool category) {
+  if (!installed || !build)
+    return;
+  uintptr_t palette = build->paletteBlack;
+  if (tone == Tone::Dark)
+    palette = build->paletteNormal;
+  else if (tone == Tone::FrostedLight || tone == Tone::Info)
+    palette = build->selectedColour;
+  else if (tone == Tone::Header)
+    palette = build->paletteHeader;
+  addItem(&page, rect, caption, action ? onButton : nullptr, action, palette,
+          category ? 4u : 0u);
+}
+void slider(Rect rect, unsigned slot, float value, float minValue, float maxValue) {
+  if (!installed || !build || slot >= sliderCapacity)
+    return;
+  constexpr int capacity = 1024;
+  auto &count = data<int>(build->buttonCount);
+  if (count < 0 || count >= capacity)
+    return;
+  if (!sliderActive[slot]) {
+    sliderValues[slot] = value;
+    sliderSynced[slot] = value;
+    sliderActive[slot] = true;
+  }
+  auto &item = data<NativeItem[capacity]>(build->buttonTable)[count++];
+  item = {};
+  item.rect = rect;
+  item.value = reinterpret_cast<uintptr_t>(&sliderValues[slot]);
+  static_assert(sizeof(float) == sizeof(item.text));
+  std::memcpy(&item.text, &minValue, sizeof(float));
+  std::memcpy(&item.extra, &maxValue, sizeof(float));
+  item.style = 0;
+  item.type = 28;
+  item.codepage = 0;
+  item.colour = reinterpret_cast<uintptr_t>(base + build->paletteNormal);
+  item.owner = reinterpret_cast<uintptr_t>(&page);
+  item.callback = reinterpret_cast<uintptr_t>(onSlider);
+  function<void (__fastcall *)(NativeItem *)>(build->buttonRegister)(&item);
+}
+void syncSlider(unsigned slot, float value) {
+  if (slot >= sliderCapacity)
+    return;
+  sliderValues[slot] = value;
+  sliderSynced[slot] = value;
+  sliderActive[slot] = true;
+}
+bool takeSliderValue(unsigned slot, float &value) {
+  if (slot >= sliderCapacity || !sliderActive[slot])
+    return false;
+  if (std::fabs(sliderValues[slot] - sliderSynced[slot]) < 1e-4f)
+    return false;
+  sliderSynced[slot] = sliderValues[slot];
+  value = sliderValues[slot];
+  return true;
+}
+void resetSliders() { sliderActive = {}; }
 }
