@@ -60,8 +60,8 @@ Yarış aç, araç ayarını ve rengini düzenle, Türkçe Q ekran klavyesiyle y
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>⚡ Kısayollar, Profiller ve Klavye</h3>
-      <code>Back + yön</code> veya art arda basmalı kişisel menü kısayolları, üç bağımsız oyuncu profili, özelleştirilebilir 9 menü tuş ataması ve <strong>Y</strong> ile açılan <strong>Türkçe Q / English QWERTY</strong> ekran klavyesi.
+      <h3>⚡ Kısayollar, Sinyal/Far ve Klavye</h3>
+      Sürüşte <strong>D-pad</strong> ile doğrudan sinyal ve far kontrolü, <strong>Back + LB/RB</strong> hızlı merkezinden tüm <strong>38 LFS klavye kısayolu</strong> (uzun far, sis, F9–F12, ayna, HUD), 3 oyuncu profili ve <strong>Y</strong> ile <strong>Türkçe Q</strong> ekran klavyesi.
     </td>
     <td width="50%" valign="top">
       <h3>🔄 Güvenli Güncelleyici ve Canlı Gösterge</h3>
@@ -169,6 +169,8 @@ LFS kapalıyken `LfsPad-<sürüm>-rfs-win32.zip` arşivini açtığın klasörde
 | Fare imlecini aç | `R3` (sağ analoga bas) | `R3` |
 | Ekran klavyesi (Türkçe Q) | `Y` | `Üçgen` |
 | RFS fare imleci | `LB + RB` | `L1 + R1` |
+| Sürüşte sinyal ve ön farlar | `D-pad` (`←/→` sinyal, `↓` dörtlü, `↑` far) | `D-pad` |
+| Sürüşte tüm LFS klavye kısayolları (38 komut) | `Back` tut + `D-pad` veya `Back` açılınca `LB/RB` | `Share/Create` + `D-pad` / `L1/R1` |
 
 Tüm kısayol düzenleme, profil adlandırma, tuş atama, garaj/tekrar kontrolleri ve geliştirme tanılama kısayolları için **[Tuş ve Kullanım Rehberi’ne (KONTROLLER.md)](KONTROLLER.md)** bak.
 

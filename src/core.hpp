@@ -417,30 +417,44 @@ inline bool escapeFromBack(bool inMenu, bool raceMenu, bool onTrack) {
   return inMenu && (raceMenu || !onTrack);
 }
 
-enum class SettingsView : unsigned char { Main, Bindings };
+enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts };
 enum class SettingsColumn : unsigned char { Left, Right };
 
 struct SettingsNavigation {
-  static constexpr int mainLeftCount = 14, mainRightCount = 9,
-                       bindingsLeftCount = 9, bindingsRightCount = 4;
+  static constexpr int mainLeftCount = 15, mainRightCount = 10,
+                       bindingsLeftCount = 9, bindingsRightCount = 4,
+                       drivingLeftCount = 8, drivingRightCount = 4;
   SettingsView view = SettingsView::Main;
   SettingsColumn column = SettingsColumn::Left;
-  int leftRow = 0, rightRow = 0, savedMainLeftRow = 0;
+  int leftRow = 0, rightRow = 0, savedMainLeftRow = 0, returnRightRow = 0;
 
   int leftCount() const {
-    return view == SettingsView::Main ? mainLeftCount : bindingsLeftCount;
+    return view == SettingsView::Main ? mainLeftCount
+        : view == SettingsView::Bindings ? bindingsLeftCount
+                                         : drivingLeftCount;
   }
   int rightCount() const {
-    return view == SettingsView::Main ? mainRightCount : bindingsRightCount;
+    return view == SettingsView::Main ? mainRightCount
+        : view == SettingsView::Bindings ? bindingsRightCount
+                                         : drivingRightCount;
   }
   void reset() {
     view = SettingsView::Main;
     column = SettingsColumn::Left;
-    leftRow = rightRow = savedMainLeftRow = 0;
+    leftRow = rightRow = savedMainLeftRow = returnRightRow = 0;
   }
   void openBindings() {
     savedMainLeftRow = leftRow;
+    returnRightRow = 0;
     view = SettingsView::Bindings;
+    column = SettingsColumn::Left;
+    leftRow = 0;
+    rightRow = 0;
+  }
+  void openDrivingShortcuts() {
+    savedMainLeftRow = leftRow;
+    returnRightRow = 2;
+    view = SettingsView::DrivingShortcuts;
     column = SettingsColumn::Left;
     leftRow = 0;
     rightRow = 0;
@@ -449,7 +463,7 @@ struct SettingsNavigation {
     view = SettingsView::Main;
     column = SettingsColumn::Right;
     leftRow = std::clamp(savedMainLeftRow, 0, mainLeftCount - 1);
-    rightRow = 0;
+    rightRow = std::clamp(returnRightRow, 0, mainRightCount - 1);
   }
   void switchColumn() {
     column = column == SettingsColumn::Left ? SettingsColumn::Right

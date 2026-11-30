@@ -27,6 +27,8 @@ enum Action : unsigned {
   TestVibration = 9,
   OpenAutoClutch = 10,
   CheckUpdates = 11,
+  OpenDrivingShortcuts = 12,
+  ResetDrivingShortcuts = 13,
   ToggleRow = 100,
   Decrease = 140,
   Increase = 180,
