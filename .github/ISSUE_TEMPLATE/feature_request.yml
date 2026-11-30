@@ -1,0 +1,20 @@
+name: ✨ Özellik İsteği · Feature Request
+description: Yeni bir kontrolcü özelliği veya iyileştirme önerin / Suggest a new feature or improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Önerilen Özellik · Proposed Feature
+      placeholder: "Ne yapılmasını istersiniz? / What would you like LfsPad to do?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Kullanım Senaryosu · Use Case
+      placeholder: "Bu özellik LFS içinde hangi ekran veya sürüş durumunda yardımcı olur?"
+    validations:
+      required: false

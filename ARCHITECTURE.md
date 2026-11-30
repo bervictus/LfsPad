@@ -1,5 +1,7 @@
 # LfsPad mimarisi
 
+[Ana Sayfa (TR)](README.md) · [Home (EN)](README.en.md)
+
 LfsPad, Windows için 32 bit LFS **0.8C38** (`77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52`), **0.8C39** (`B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881`) ve **0.8C40** (`A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7`) sürümlerini doğrulanmış profillerle destekler. Aşağıdaki örnek adresler 0.8C38 baz alınarak listelenmiştir; desteklenen sürümlerin RVA eşlemeleri `src/lfs_profile.hpp` dosyasında tutulur. Başka bir sürümde aynı adresler farklı kodu gösterebilir. Oyun EXE'si ve oyun varlıkları dağıtıma dahil değildir.
 
 ## Yükleme ve çizim
@@ -20,7 +22,7 @@ Doğrulanmış 0.8C38 çalıştırılabilir dosyasındaki Winsock gönderme ça�
 
 LT ve RT, uygun bir menüde nötr konumdan sonra 350 ms boyunca birlikte basılı kaldığında ayarlar bir kez açılır veya kapanır. Odak kaybı ve ekran bağlamı değişimi tamamlanmamış basışı iptal eder. Kısayol kullanıldıktan sonra tetikler bırakılana kadar eşleşen DirectInput eksenleri süzülür. `SettingsModifier` ataması Back + D-pad menü kısayollarını yönetir.
 
-## 0.8C38 menü profili
+## Menü profili (0.8C38 referansı)
 
 | Alan | RVA / yerleşim |
 |---|---|

@@ -1,6 +1,6 @@
 # LfsPad tuş rehberi
 
-**Türkçe** · [English](CONTROLS.md)
+[Ana Sayfa](README.md) · **Türkçe** · [English](CONTROLS.md)
 
 **Seçenekler → LfsPad**’i aç veya bir menüde iki tetiği birlikte tut. Sol sütunda tüm ayarlar ve kaydırıcılar yer alır; **LB/RB** ile sağdaki **AYARLAR** eylem sütunu arasında geçersin. **GENEL → Dil** satırını sağ/sol veya A ile değiştir, **Kaydet** ile onayla veya **B** ile vazgeç.
 

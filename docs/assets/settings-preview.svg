@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 460" width="1000" height="460" role="img" aria-label="LfsPad 0.5.0 native 3-column in-game Settings menu layout">
+  <defs>
+    <linearGradient id="skyBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#35587B"/>
+      <stop offset="45%" stop-color="#53728F"/>
+      <stop offset="78%" stop-color="#768491"/>
+      <stop offset="100%" stop-color="#4A545E"/>
+    </linearGradient>
+    <linearGradient id="trackGlow" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22272C" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#22272C" stop-opacity="0.1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Blurred LFS backdrop approximation -->
+  <rect x="2" y="2" width="996" height="456" rx="14" fill="url(#skyBg)" stroke="#23354D" stroke-width="1.5"/>
+  <path d="M 0 330 Q 480 260 1000 300 L 1000 458 L 0 458 Z" fill="url(#trackGlow)"/>
+  <ellipse cx="780" cy="365" rx="170" ry="38" fill="#181F26" opacity="0.38"/>
+
+  <!-- Top-left slanted LfsPad title banner (NativeItem type 10) -->
+  <g transform="translate(10, 12)">
+    <polygon points="0,0 74,0 60,34 0,34" fill="#0B0F14"/>
+    <text x="12" y="23" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="16" font-weight="800" font-style="italic" fill="#DAFF57">LfsPad</text>
+  </g>
+
+  <!-- Native Left LFS Options Sidebar -->
+  <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" text-anchor="middle">
+    <rect x="24" y="54" width="128" height="22" rx="2" fill="#1B2836" fill-opacity="0.78"/>
+    <text x="88" y="69" fill="#BAC8CC">Ses</text>
+
+    <rect x="24" y="80" width="128" height="22" rx="2" fill="#1B2836" fill-opacity="0.78"/>
+    <text x="88" y="95" fill="#BAC8CC">Ekran</text>
+
+    <rect x="24" y="106" width="128" height="22" rx="2" fill="#1B2836" fill-opacity="0.78"/>
+    <text x="88" y="121" fill="#BAC8CC">Grafik</text>
+
+    <rect x="24" y="132" width="128" height="22" rx="2" fill="#1B2836" fill-opacity="0.78"/>
+    <text x="88" y="147" fill="#BAC8CC">Kontroller</text>
+
+    <rect x="24" y="158" width="128" height="22" rx="2" fill="#1B2836" fill-opacity="0.78"/>
+    <text x="88" y="173" fill="#BAC8CC">Oyun</text>
+
+    <rect x="24" y="184" width="128" height="22" rx="2" fill="#1B2836" fill-opacity="0.78"/>
+    <text x="88" y="199" fill="#BAC8CC">Diğer</text>
+
+    <!-- RFS & LfsPad side-by-side category buttons -->
+    <rect x="24" y="210" width="58" height="22" rx="2" fill="#1B2836" fill-opacity="0.78"/>
+    <text x="53" y="225" fill="#BAC8CC">RFS</text>
+
+    <rect x="86" y="210" width="66" height="22" rx="2" fill="#C8C8C8" fill-opacity="0.82"/>
+    <text x="119" y="225" fill="#FFFFFF">LfsPad</text>
+
+    <!-- Bottom-left orange tamam button -->
+    <rect x="0" y="422" width="104" height="36" fill="#D26220"/>
+    <text x="52" y="445" font-size="14" font-weight="700" fill="#111111">tamam</text>
+  </g>
+
+  <!-- Column 1 & 2: Main Settings Rows -->
+  <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
+    <!-- GENEL -->
+    <text x="180" y="66" font-size="12" font-weight="800" fill="#DAFF57">GENEL</text>
+
+    <text x="180" y="88" fill="#11161C" font-weight="600">Kontrolcü:</text>
+    <rect x="375" y="74" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="87" text-anchor="middle" fill="#111111" font-weight="600">Otomatik</text>
+    <rect x="374" y="73" width="202" height="19" rx="3" fill="none" stroke="#41FFC4" stroke-width="2.2"/>
+
+    <text x="180" y="109" fill="#11161C" font-weight="600">Oyuncu profili:</text>
+    <rect x="375" y="95" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="108" text-anchor="middle" fill="#111111" font-weight="600">Varsayılan</text>
+
+    <text x="180" y="130" fill="#11161C" font-weight="600">Dil:</text>
+    <rect x="375" y="116" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="129" text-anchor="middle" fill="#111111" font-weight="600">Türkçe</text>
+
+    <text x="180" y="151" fill="#11161C" font-weight="600">Kontrolcü simgeleri:</text>
+    <rect x="375" y="137" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="150" text-anchor="middle" fill="#111111" font-weight="600">Açık</text>
+
+    <!-- Sliders: Deadzone & Cursor Speed -->
+    <text x="180" y="172" fill="#11161C" font-weight="600">Analog ölü bölgesi (24%):</text>
+    <rect x="375" y="159" width="15" height="15" rx="2" fill="#DCE2E8" fill-opacity="0.76"/>
+    <text x="382.5" y="170" text-anchor="middle" font-size="9" fill="#111111">◀</text>
+    <rect x="391" y="159" width="168" height="15" rx="2" fill="#2A343E" fill-opacity="0.8"/>
+    <rect x="454" y="160" width="5" height="13" rx="1" fill="#E8EEF3"/>
+    <rect x="560" y="159" width="15" height="15" rx="2" fill="#DCE2E8" fill-opacity="0.76"/>
+    <text x="567.5" y="170" text-anchor="middle" font-size="9" fill="#111111">▶</text>
+
+    <text x="180" y="193" fill="#11161C" font-weight="600">İmleç hızı (900):</text>
+    <rect x="375" y="180" width="15" height="15" rx="2" fill="#DCE2E8" fill-opacity="0.76"/>
+    <text x="382.5" y="191" text-anchor="middle" font-size="9" fill="#111111">◀</text>
+    <rect x="391" y="180" width="168" height="15" rx="2" fill="#2A343E" fill-opacity="0.8"/>
+    <rect x="441" y="181" width="5" height="13" rx="1" fill="#E8EEF3"/>
+    <rect x="560" y="180" width="15" height="15" rx="2" fill="#DCE2E8" fill-opacity="0.76"/>
+    <text x="567.5" y="191" text-anchor="middle" font-size="9" fill="#111111">▶</text>
+
+    <!-- SÜRÜŞ -->
+    <text x="180" y="224" font-size="12" font-weight="800" fill="#DAFF57">SÜRÜŞ</text>
+
+    <text x="180" y="246" fill="#11161C" font-weight="600">Sürüş titreşimi (50%):</text>
+    <rect x="375" y="233" width="15" height="15" rx="2" fill="#DCE2E8" fill-opacity="0.76"/>
+    <text x="382.5" y="244" text-anchor="middle" font-size="9" fill="#111111">◀</text>
+    <rect x="391" y="233" width="168" height="15" rx="2" fill="#2A343E" fill-opacity="0.8"/>
+    <rect x="472" y="234" width="5" height="13" rx="1" fill="#E8EEF3"/>
+    <rect x="560" y="233" width="15" height="15" rx="2" fill="#DCE2E8" fill-opacity="0.76"/>
+    <text x="567.5" y="244" text-anchor="middle" font-size="9" fill="#111111">▶</text>
+
+    <text x="180" y="267" fill="#11161C" font-weight="600">Direksiyon eğrisi:</text>
+    <rect x="375" y="253" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="266" text-anchor="middle" fill="#111111" font-weight="600">Doğrusal</text>
+
+    <text x="180" y="288" fill="#11161C" font-weight="600">Direksiyon yardımı:</text>
+    <rect x="375" y="274" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="287" text-anchor="middle" fill="#111111" font-weight="600">Dengeli</text>
+
+    <text x="180" y="309" fill="#11161C" font-weight="600">Hızlı işlem menüsü:</text>
+    <rect x="375" y="295" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="308" text-anchor="middle" fill="#111111" font-weight="600">Back</text>
+
+    <text x="180" y="330" fill="#11161C" font-weight="600">Canlı giriş göstergesi:</text>
+    <rect x="375" y="316" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="329" text-anchor="middle" fill="#111111" font-weight="600">Kapalı</text>
+
+    <!-- KISAYOLLAR VE SÜRÜM -->
+    <text x="180" y="360" font-size="12" font-weight="800" fill="#DAFF57">KISAYOLLAR VE SÜRÜM</text>
+
+    <text x="180" y="382" fill="#11161C" font-weight="600">Kısayol kullanımı:</text>
+    <rect x="375" y="368" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="381" text-anchor="middle" fill="#111111" font-weight="600">Basılı tut</text>
+
+    <text x="180" y="403" fill="#11161C" font-weight="600">Açılışta güncelleme:</text>
+    <rect x="375" y="389" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="402" text-anchor="middle" fill="#111111" font-weight="600">Açık</text>
+
+    <text x="180" y="424" fill="#11161C" font-weight="600">Sürüm:</text>
+    <rect x="375" y="410" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
+    <text x="475" y="423" text-anchor="middle" fill="#111111" font-weight="600">v0.5.0 - denetle</text>
+  </g>
+
+  <!-- Column 3: Info lines + AYARLAR actions -->
+  <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
+    <text x="600" y="66" fill="#FFFFFF" font-weight="600">LfsPad v0.5.0</text>
+    <text x="600" y="84" fill="#FFFFFF">Kontrolcü: XInput 1</text>
+    <text x="600" y="102" fill="#FFFFFF">LFS 0.8C40</text>
+    <text x="600" y="120" fill="#FFFFFF">LT+RT ile ayarları aç/kapat.</text>
+    <text x="600" y="138" fill="#FFFFFF">LB/RB ile sütun değiştir.</text>
+
+    <text x="600" y="168" font-size="12" font-weight="800" fill="#DAFF57">AYARLAR</text>
+
+    <g text-anchor="middle" font-weight="600">
+      <rect x="600" y="177" width="160" height="17" rx="2" fill="#D8E0E6" fill-opacity="0.62"/>
+      <text x="680" y="190" fill="#FFFFFF">Tuş atamaları</text>
+
+      <rect x="600" y="198" width="160" height="17" rx="2" fill="#D8E0E6" fill-opacity="0.62"/>
+      <text x="680" y="211" fill="#FFFFFF">Menü kısayolları</text>
+
+      <rect x="600" y="219" width="160" height="17" rx="2" fill="#D8E0E6" fill-opacity="0.62"/>
+      <text x="680" y="232" fill="#FFFFFF">Kontrolcümü test et</text>
+
+      <rect x="600" y="240" width="160" height="17" rx="2" fill="#D8E0E6" fill-opacity="0.62"/>
+      <text x="680" y="253" fill="#FFFFFF">Profili adlandır</text>
+
+      <rect x="600" y="261" width="160" height="17" rx="2" fill="#D8E0E6" fill-opacity="0.62"/>
+      <text x="680" y="274" fill="#FFFFFF">Titreşimi dene</text>
+
+      <rect x="600" y="282" width="160" height="17" rx="2" fill="#1F2B38" fill-opacity="0.72"/>
+      <text x="680" y="295" fill="#BAC8CC">Otomatik debriyaj</text>
+
+      <rect x="600" y="303" width="160" height="17" rx="2" fill="#D8E0E6" fill-opacity="0.62"/>
+      <text x="680" y="316" fill="#FFFFFF">Güncelleme denetle</text>
+
+      <!-- Save & Cancel -->
+      <rect x="600" y="334" width="77" height="18" rx="2" fill="#D8E0E6" fill-opacity="0.72"/>
+      <text x="638.5" y="347" fill="#FFFFFF">Kaydet</text>
+
+      <rect x="683" y="334" width="77" height="18" rx="2" fill="#1F2B38" fill-opacity="0.78"/>
+      <text x="721.5" y="347" fill="#BAC8CC">Vazgeç</text>
+    </g>
+  </g>
+
+  <!-- Bottom controller hints bar -->
+  <g transform="translate(120, 434)" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#E6EEF7">
+    <circle cx="0" cy="6" r="7" fill="#3B8F5E"/><text x="0" y="10" text-anchor="middle" font-size="9" fill="#FFFFFF">A</text>
+    <text x="14" y="10">Seç / değiştir</text>
+
+    <circle cx="110" cy="6" r="7" fill="#C44D4D"/><text x="110" y="10" text-anchor="middle" font-size="9" fill="#FFFFFF">B</text>
+    <text x="124" y="10">Vazgeç</text>
+
+    <rect x="178" y="-1" width="38" height="14" rx="4" fill="#2A3A4E" stroke="#6E88A6" stroke-width="1"/>
+    <text x="197" y="10" text-anchor="middle" font-size="9" fill="#FFFFFF">LB/RB</text>
+    <text x="223" y="10">Sütun</text>
+  </g>
+</svg>
