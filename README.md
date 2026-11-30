@@ -1,66 +1,198 @@
-# LfsPad
+<div align="center">
 
-**Türkçe** · [English](README.en.md)
+<img src="docs/assets/banner.svg" alt="LfsPad - Live for Speed için yerel kontrolcü desteği" width="100%" />
 
-LfsPad ile Live for Speed’de tek oyunculu bir yarış açabilir, garajda arabanı ayarlayıp piste dönebilirsin. Menüleri kontrolcüyle kullanırsın. Mod oyunla birlikte açılır.
+**🇹🇷 Türkçe** · [🇬🇧 English](README.en.md)
 
-0.3.0’daki **Direksiyon yardımı**, LFS’nin dengeli klavye sürüşünden esinleniyor. Park ederken tam dönüşü koruyor ve araç kaymaya başladığında karşı direksiyon desteği veriyor. Analogla yaptığın güçlü düzeltmelerde dönüş aralığı yeniden açılıyor. [Kontrolcü rehberi](KONTROLLER.md)
+<p>
+  <a href="https://github.com/bervictus/LfsPad/releases/latest">
+    <img src="https://img.shields.io/github/v/release/bervictus/LfsPad?label=S%C3%BCr%C3%BCm&color=41FFC4&labelColor=0D1520" alt="Son Sürüm" />
+  </a>
+  <a href="https://github.com/bervictus/LfsPad/releases">
+    <img src="https://img.shields.io/github/downloads/bervictus/LfsPad/total?label=%C4%B0ndirme&color=DAFF57&labelColor=0D1520" alt="Toplam İndirme" />
+  </a>
+  <img src="https://img.shields.io/badge/LFS-0.8C38%20%C2%B7%200.8C39%20%C2%B7%200.8C40-D26220?labelColor=0D1520" alt="Desteklenen LFS Sürümleri" />
+  <img src="https://img.shields.io/badge/Windows-32--bit-2B6CB0?labelColor=0D1520" alt="Windows 32-bit" />
+  <img src="https://img.shields.io/badge/XInput%20%C2%B7%20PlayStation%20%C2%B7%20SDL3-38A169?labelColor=0D1520" alt="Kontrolcü Desteği" />
+</p>
 
-## Kurulum ve kaldırma
+**Live for Speed menülerinden garaja, piste ve RFS arayüzüne kadar tam gamepad desteği.**  
+Yarış aç, araç ayarını ve rengini düzenle, Türkçe Q ekran klavyesiyle yazı yaz ve pistte titreşim ile direksiyon yardımıyla sür — oyunla birlikte otomatik yüklenir.
 
-1. LFS’yi kapat ve kullanacağın sürümün `-rfs-setup.exe` kurucusunu aç. Yayınlanan paketleri [sürümler sayfasında](https://github.com/bervictus/LfsPad/releases) bulabilirsin.
-2. **İleri**’ye bas ve kurucunun bulduğu klasörü kontrol et. Oyun başka bir yerdeyse **Göz at** ile `LFS.exe` dosyasının bulunduğu klasörü seç.
-3. **Kur**’a bas ve oyunu aç. LfsPad zaten kuruluysa **Güncelle**’ye bas. Tuş atamaların ve diğer ayarların korunur.
+<p>
+  <a href="https://github.com/bervictus/LfsPad/releases/latest"><strong>⬇️ Son Sürümü İndir</strong></a> ·
+  <a href="#h%C4%B1zl%C4%B1-kurulum">Kurulum</a> ·
+  <a href="#%C3%B6ne-%C3%A7%C4%B1kan-%C3%B6zellikler">Özellikler</a> ·
+  <a href="#desteklenen-s%C3%BCr%C3%BCmler-ve-kontrolc%C3%BCler">Kontrolcüler</a> ·
+  <a href="#temel-tu%C5%9Flar">Temel Tuşlar</a> ·
+  <a href="#belgeler">Belgeler</a>
+</p>
 
-Kurucu, LFS’nin başlangıç betiğinde ayarlı olan InSim portunu kullanır. LfsPad’in kullandığı porta varsayılan olarak yalnızca bu bilgisayardan bağlanılabilir. Başka bir bilgisayardaki InSim aracını da kullanıyorsan [InSim ayarına](ARCHITECTURE.md#insim-bağlantısı) bak.
+</div>
 
-0.4.0 veya üzeri kuruluysa sonraki sürümleri oyun içinden kurabilirsin. Eski sürümden geçiyorsan GitHub’daki kurucuda **Güncelle**’yi seç.
+---
 
-İlk 0.2.0 paketini kurduysan yeni EXE’yi bir kez çalıştırıp **Güncelle**’ye bas. Bu işlem LfsPad’i ayrı bir dosyaya taşır, böylece RFS kendi yükleyicisini güncelleyebilir. Kaldırmak istediğinde aynı EXE’yi aç ve **LfsPad’i kaldır**’a bas. ZIP paketini tercih edersen [elle kurulum adımlarını](ARCHITECTURE.md#kurulum-betikleri) izleyebilirsin.
+## Öne Çıkan Özellikler
 
-## Hangi kontrolcülerle çalışıyor?
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎛️ Yerel 3 Sütunlu Ayarlar Menüsü</h3>
+      <strong>Seçenekler → LfsPad</strong> (veya menüde <code>LT + RT</code>) altında <strong>GENEL</strong>, <strong>SÜRÜŞ</strong>, <strong>KISAYOLLAR VE SÜRÜM</strong> ile sağdaki <strong>AYARLAR</strong> eylem sütunu ve yerel kaydırıcılar doğrudan oyun içine entegre edilir.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧭 Tam Menü, Garaj ve RFS Gezinmesi</h3>
+      D-pad veya sol analogla tüm butonlarda, listelerde ve kaydırıcılarda dolaş. <strong>R3</strong> ile fare imlecini aç; RFS yüklüyse <strong>LB + RB</strong> ile RFS imlecine geç.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🏎️ Direksiyon Yardımı ve Eğrileri</h3>
+      Park ederken tam dönüşü korur, yüksek hızda ve virajlarda lastik kaymasına göre yumuşak karşı direksiyon desteği (<em>Dengeli</em> / <em>Güçlü</em>) ve <em>Yumuşak</em> / <em>Çok yumuşak</em> direksiyon eğrileri sunar.
+    </td>
+    <td width="50%" valign="top">
+      <h3>📳 Titreşim, Tetikler ve Kol Testi</h3>
+      OutSim ve InSim telemetrisine bağlı motor devri, vites, kayma ve darbe titreşimi, ayrı <code>LT</code>/<code>RT</code> gaz-fren kaydırıcıları ve adım adım <strong>Kontrolcümü test et</strong> ekranı içerir.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚡ Kısayollar, Profiller ve Klavye</h3>
+      <code>Back + yön</code> veya art arda basmalı kişisel menü kısayolları, üç bağımsız oyuncu profili, özelleştirilebilir 9 menü tuş ataması ve <strong>Y</strong> ile açılan <strong>Türkçe Q / English QWERTY</strong> ekran klavyesi.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔄 Güvenli Güncelleyici ve Canlı Gösterge</h3>
+      SHA-256 doğrulamalı oyun içi güncelleme denetimi, tek oyunculuda kol kopunca otomatik duraklatma ve oyunun gördüğü eksenleri gösteren şeffaf <strong>Canlı giriş göstergesi</strong>.
+    </td>
+  </tr>
+</table>
 
-Mod **Windows için Live for Speed 0.8C38, 0.8C39 ve 0.8C40’ın 32 bit sürümlerine** göre hazırlandı.
+---
 
-| Kontrolcü | Bağlantı |
+## Oyun İçi Ayarlar Görünümü
+
+<div align="center">
+  <img src="docs/assets/settings-preview.svg" alt="LfsPad 0.5.0 üç sütunlu yerel ayarlar menüsü düzeni" width="96%" />
+  <br />
+  <sub><em>LfsPad 0.5.0 ile yeniden tasarlanan yerel üç sütunlu <strong>Seçenekler → LfsPad</strong> arayüzü şeması.</em></sub>
+</div>
+
+---
+
+## Hızlı Kurulum
+
+1. **LFS’yi kapat** ve [Son Sürüm sayfasından](https://github.com/bervictus/LfsPad/releases/latest) `LfsPad-<sürüm>-rfs-setup.exe` kurucusunu indirip çalıştır.
+2. Sağ üstten **Türkçe** veya **English** seç, **İleri**’ye bas ve algılanan oyun klasörünü doğrula (gerekirse **Göz at** ile `LFS.exe` klasörünü seç).
+3. **Kur**’a bas (zaten kuruluysa **Güncelle**’ye bas) ve oyunu başlat. Tüm ayarların ve tuş atamaların korunur.
+
+> [!TIP]
+> **0.4.0 ve üzeri sürümlerde oyun içi güncelleme:** Yeni sürümler açılışta denetlenir ve yarış dışında onay ekranıyla doğrudan oyun içinden indirilir; ayrıca **AYARLAR → Güncelleme denetle** düğmesinden istediğin an denetleyebilirsin.
+
+<details>
+<summary><strong>🎮 Gaz (RT) ve Freni (LT) ayrı eksenler olarak ayarlama</strong></summary>
+
+1. LFS içinde **Seçenekler → Kontroller** ekranında gaz ve fren eksenlerini **ayrı** olarak seç.
+2. **Eksenler / FF** sayfasına geç; **Gaz** için **Kaydırıcı 0** (sağ tetik `RT`), **Fren** için **Kaydırıcı 1** (sol tetik `LT`) seç ve ikisinin yönünü de **düz** yap.
+3. İki tetiği aynı anda sıktığında göstergelerin birbirinden bağımsız hareket ettiğini doğrula.
+
+</details>
+
+<details>
+<summary><strong>📦 ZIP paketiyle elle kurulum, kaldırma ve uzaktan InSim ayarı</strong></summary>
+
+LFS kapalıyken `LfsPad-<sürüm>-rfs-win32.zip` arşivini açtığın klasörde PowerShell aç:
+
+```powershell
+# İlk kurulum
+./tools/install.ps1 -GameDirectory 'C:\LFS'
+
+# Güncelleme
+./tools/install.ps1 -GameDirectory 'C:\LFS' -Update
+
+# Kaldırma (LfsPad.ini ve RFS dosyaları korunur)
+./tools/uninstall.ps1 -GameDirectory 'C:\LFS'
+```
+
+- LfsPad varsayılan olarak oyun başlangıç betiğindeki InSim portuna yalnızca yerel (`127.0.0.1`) bağlanır. Başka bir bilgisayardaki InSim aracına da izin vermek için `LfsPad.ini` içinde `[General]` altına `AllowRemoteInSim=1` ekleyip LFS’yi yeniden başlat.
+
+</details>
+
+<details>
+<summary><strong>🔁 RFS uyumluluğu ve ilk 0.2.0 sürümünden geçiş</strong></summary>
+
+- LfsPad `dxgi.dll` üzerinden yüklenir; RFS kendi `dinput8.dll` yükleyicisini güncellemeye devam edebilir.
+- İlk `0.2.0` paketini kurduysan yeni kurulum EXE’sini bir kez çalıştırıp **Güncelle**’yi seç; eski yükleyici zinciri otomatik temizlenir. Kaldırmak için aynı kurucudan **LfsPad’i kaldır**’ı seçebilirsin.
+
+</details>
+
+---
+
+## Desteklenen Sürümler ve Kontrolcüler
+
+### Live for Speed (Windows 32-bit)
+
+| LFS Sürümü | Durum | Not |
+|---|---|---|
+| **0.8C38** | Tam destek | Tüm menü, garaj, liste, yerel Seçenekler ve otomatik debriyaj profilleri doğrulandı |
+| **0.8C39** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
+| **0.8C40** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
+| Diğer / yeni sürümler | Güvenli mod | Yerel bellek yamaları kapatılır; sürüş özellikleri, `R3` / RFS imleci ve klavye çalışmaya devam eder |
+
+### Kontrolcüler
+
+| Kontrolcü | Bağlantı ve Notlar |
 |---|---|
-| Xbox ve Windows’un XInput olarak tanıdığı diğer kollar | Logitech F710 kullanıyorsan arkadaki anahtarı **X** konumuna al. |
-| SDL’nin tanıdığı diğer gamepad’ler | USB veya Bluetooth desteği modele bağlı. Titreşim için Windows sürücüsünün motorları desteklemesi gerekiyor. |
-| DualShock 4, DualSense ve DualSense Edge | USB veya Bluetooth ile bağla. Titreşim için USB kullan. Titreşim desteği sürücüye de bağlı. |
-| Sixaxis ve DualShock 3 | Windows’un kolu okuyabilmesi için uyumlu bir sürücü gerekiyor. |
-| PS1 ve PS2 kolları | Tuşları ve analogları Windows’a tanıtan uyumlu bir USB adaptörü gerekiyor. |
+| **Xbox ve XInput uyumlu kollar** | Tak ve çalıştır. **Logitech F710** kullanıyorsan arkadaki anahtarı **X** konumuna al. |
+| **SDL3 ile tanınan gamepad’ler** | USB veya Bluetooth desteği modele bağlı; titreşim için Windows sürücüsünün motor desteği gerekir. |
+| **DualShock 4 / DualSense / Edge** | USB veya Bluetooth; titreşim için USB bağlantısı önerilir. |
+| **Sixaxis ve DualShock 3** | Windows’ta okuma için uyumlu sürücü gerekir (Sony `sixaxis.sys` için [tuş rehberine](KONTROLLER.md#menüde-hangi-tuşu-kullanacağım) bak). |
+| **PS1 ve PS2 kolları** | Eksen ve tuşları Windows’a tanıtan uyumlu bir USB adaptörü gerekir. |
 
-F710’u oyunda denedik. PlayStation tuşlarını ve tetiklerini sanal cihazlarla kontrol ettik. Gerçek PlayStation kollarıyla USB ve Bluetooth denemeleri henüz yapılmadı. [Test notları](VALIDATION.md)
+> [!NOTE]
+> Logitech F710 gerçek LFS oturumlarında doğrulanmıştır; PlayStation tuş düzeni ve tetikleri sanal kontrolcülerle test edilmiştir. Fiziksel USB/Bluetooth PlayStation testleri ve ayrıntılı doğrulama kayıtları için [VALIDATION.md](VALIDATION.md) dosyasına göz atabilirsin.
 
-## Dil seçimi
+---
 
-Kurucunun sağ üstünden **Türkçe** veya **English** seç. Oyunda iki tetiği birlikte tut, **GENEL → Dil** seçeneğini sağ/sol ile değiştir, **LB/RB** ile **Kaydet** düğmesine geç ve A ile kaydet (B ile vazgeç). Ekran klavyesi de seçtiğin dile geçer.
+## Temel Tuşlar
 
-## Menüde ilk tur
+| Eylem | Varsayılan Tuş | PlayStation |
+|---|---|---|
+| Düğmelerde gezinme | `D-pad` veya `Sol Analog` | `D-pad` veya `Sol Analog` |
+| Seç / Geri dön | `A` / `B` | `Çarpı` / `Daire` |
+| Sekme veya sütun değiştir | `LB` / `RB` | `L1` / `R1` |
+| Yarış / Durdurma menüsü | `Start` | `Options` |
+| **LfsPad Ayarlarını Aç / Kapat** | Menüde `LT + RT` basılı tut | `L2 + R2` basılı tut |
+| Hızlı ekran kısayolları | `Back + D-pad` | `Share/Create + D-pad` |
+| Fare imlecini aç | `R3` (sağ analoga bas) | `R3` |
+| Ekran klavyesi (Türkçe Q) | `Y` | `Üçgen` |
+| RFS fare imleci | `LB + RB` | `L1 + R1` |
 
-**D-pad** veya **sol analog** ile dolaş. Xbox’ta **A** ile seç, **B** ile geri dön. PlayStation’da aynı işi **Çarpı** ve **Daire** yapar. Bir düğmeye ulaşmak zorsa **R3**’e basıp sağ analogu fare gibi kullan. Yazı yazarken **Y** (PlayStation’da **Üçgen**) ekran klavyesini açar.
+Tüm kısayol düzenleme, profil adlandırma, tuş atama, garaj/tekrar kontrolleri ve geliştirme tanılama kısayolları için **[Tuş ve Kullanım Rehberi’ne (KONTROLLER.md)](KONTROLLER.md)** bak.
 
-**Back**’i basılı tutunca bulunduğun menünün kısayollarını görürsün. Örneğin ana menüde **Back + aşağı** ile **Seçenekler**’e geç. Back’i bırakıp **A**’ya bas. Kısayolları değiştirmek, titreşimi ayarlamak veya bağlı kollar arasından seçim yapmak için menüde iki tetiği birlikte kısa süre basılı tut (**LT + RT** veya **L2 + R2**). [Tuşlar ve kısayollar](KONTROLLER.md)
+---
 
-Menü ipuçları ekranın sol ve sağ alt köşelerinde görünür. **LT + RT** ile LfsPad ayarlarını açıp **Kontrolcü simgeleri** satırından bunları kapatabilir veya yeniden açabilirsin. Değişikliği **Kaydet** ile onayla. LFS’de **Seçenekler → Kontroller** altında bir sürüş işlevinin tuş kutusunu açıp D-pad yönüne basarak atama yapabilirsin.
+## Kaynaktan Derleme
 
-## Ayarlar, RFS ve güncellemeler
+<details>
+<summary><strong>🛠️ Windows üzerinde CMake + Ninja ile derleme ve kurucu oluşturma</strong></summary>
 
-LFS’nin **Seçenekler** listesinden **LfsPad** sayfasını seç. **LT + RT** kısayolu da aynı sayfayı açar. Solda **GENEL**, **SÜRÜŞ** ve **KISAYOLLAR VE SÜRÜM** ayarlarını (kaydırıcılar dahil) doğrudan görürsün; **LB/RB** ile sağdaki **AYARLAR** işlem sütununa (**Tuş atamaları**, **Menü kısayolları**, **Kontrolcümü test et**, **Kaydet / Vazgeç**) geçebilirsin. RFS yüklüyse LFS menüsünde **LB + RB**’ye birlikte basarak RFS imlecini aç. Sağ analogla ilerle, **A** ile tıkla veya sürükle, D-pad ile kaydır ve **B** ile gezinmeye dön.
-
-LfsPad açılışta GitHub’daki yeni sürümleri ve ön sürümleri denetler. Bildirimde **Tamam**’ı seçersen paketi indirip doğrular, LFS’yi kapatır ve kurulumdan sonra yeniden açar. Bildirim yarış dışında gösterilir. Sağ sütundaki **Güncelleme denetle** düğmesiyle veya **Sürüm** satırıyla istediğin zaman kontrol edebilirsin. Açılıştaki denetimi **Açılışta güncelleme** satırından kapatabilirsin.
-
-## Gazı ve freni ayrı kullanmak
-
-**Seçenekler → Kontroller** ekranında gaz ve fren eksenlerini **ayrı** seç. Ardından **Eksenler / FF** sayfasında **Gaz** için **Kaydırıcı 0** (sağ tetik), **Fren** için **Kaydırıcı 1** (sol tetik) seç. İkisinin yönünü de **düz** yap. Tetikleri birlikte sıktığında iki gösterge de hareket etmeli. Kaydırıcıları göremiyorsan oyunun listelediği gaz ve fren eksenlerini kullan.
-
-## Kaynaktan derleme
-
-Windows’ta CMake ve Ninja kuruluysa proje klasöründe PowerShell’i açıp şu komutları çalıştır. Kurulum EXE’sini `artifacts` klasöründe bulabilirsin.
+Windows’ta CMake ve Ninja kuruluysa proje dizininde PowerShell açıp şu iki betiği çalıştır; çıktı paketleri ve kurucu EXE `artifacts/` altında oluşur:
 
 ```powershell
 ./tools/build.ps1
 ./tools/build-setup.ps1
 ```
 
-[Modun çalışma şekli](ARCHITECTURE.md) · [Test notları](VALIDATION.md)
+</details>
+
+---
+
+## Belgeler
+
+| Belge | İçerik |
+|---|---|
+| 📘 [KONTROLLER.md](KONTROLLER.md) / [CONTROLS.md](CONTROLS.md) | Ayrıntılı tuş rehberi, menü kısayolları, profiller, direksiyon yardımı ve titreşim ayarları (TR / EN) |
+| 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Yükleme zinciri, InSim / OutSim telemetrisi, yerel LFS Seçenekler entegrasyonu ve modül yapısı |
+| 📋 [CHANGELOG.md](CHANGELOG.md) | `v0.1.0` sürümünden `v0.5.0` sürümüne değişiklik geçmişi |
+| ✅ [VALIDATION.md](VALIDATION.md) | Otomatik çekirdek, sanal kontrolcü ve kurulum test kayıtları |
+| 🔒 [SECURITY.md](SECURITY.md) | Yerel InSim ağı, SHA-256 doğrulamalı güncelleme politikası ve açık bildirim rehberi |

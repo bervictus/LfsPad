@@ -1,6 +1,6 @@
 # LfsPad controller guide
 
-[Türkçe](KONTROLLER.md) · **English**
+[Home](README.en.md) · [Türkçe](KONTROLLER.md) · **English**
 
 The **Controller icons** setting shows or hides the routine corner prompts. Binding, shortcut and confirmation prompts still use plain text when icons are off.
 
@@ -66,7 +66,7 @@ Open **Test controller** in the right column of **LT + RT** settings to check ea
 
 In **DRIVING → Driving vibration**, adjust strength with left/right or the slider, test with X (or **Test vibration** on the right) and save with **Save**. The default is 50%. Set it to 0% to turn it off. On the F710, enable vibration on the controller itself. The test result appears in the right-hand status area. With several gamepads in **Auto**, vibration follows the one sending steering or pedal input. Choose a fixed source on the **Controller** row if needed. XInput and SDL gamepad vibration are supported. A single unmapped DirectInput gamepad can receive driving vibration when its driver supports force feedback. For PlayStation, use USB for vibration. Engine speed, gear shifts, sliding and impacts drive the vibration. OutSim adds wheel and suspension detail when available.
 
-Enable **Live input display** to compare your controller input in the lower-left corner with what LFS receives in the lower-right corner. Both displays have transparent backgrounds. An amber outline marks a filtered button. If LFS doesn't show separate pedals, follow the axis setup in the [installation guide](README.en.md#separate-throttle-and-brake).
+Enable **Live input display** to compare your controller input in the lower-left corner with what LFS receives in the lower-right corner. Both displays have transparent backgrounds. An amber outline marks a filtered button. If LFS doesn't show separate pedals, follow the axis setup in the [installation guide](README.en.md#quick-install).
 
 ## Steering and clutch
 

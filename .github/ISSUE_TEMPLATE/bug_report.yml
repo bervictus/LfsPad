@@ -1,0 +1,68 @@
+name: 🐛 Hata Bildirimi · Bug Report
+description: Bir sorun, çökme veya kontrolcü/menü uyumsuzluğu bildirin / Report a bug, crash, or controller/menu issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Lütfen sorunun en hızlı şekilde incelenebilmesi için aşağıdaki bilgileri doldurun.  
+        Please fill in the details below so we can reproduce and fix the issue quickly.
+
+  - type: dropdown
+    id: lfs_version
+    attributes:
+      label: Live for Speed Sürümü · LFS Version
+      options:
+        - "0.8C40 (32-bit)"
+        - "0.8C39 (32-bit)"
+        - "0.8C38 (32-bit)"
+        - "Diğer / Other"
+    validations:
+      required: true
+
+  - type: input
+    id: lfspad_version
+    attributes:
+      label: LfsPad Sürümü · LfsPad Version
+      placeholder: "örn. / e.g. 0.5.0"
+    validations:
+      required: true
+
+  - type: input
+    id: controller
+    attributes:
+      label: Kontrolcü Modeli ve Bağlantı · Controller & Connection
+      placeholder: "örn. / e.g. Xbox Series X (USB), Logitech F710 (X mode), DualSense (BT)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: rfs_installed
+    attributes:
+      label: RFS Yüklü mü? · Is RFS installed?
+      options:
+        - "Evet / Yes"
+        - "Hayır / No"
+        - "Emin değilim / Not sure"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Sorunun Açıklaması ve Adımlar · Description & Steps to Reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        Beklenen / Expected: ...
+        Olan / Actual: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: LfsPad.log / Ekran Görüntüsü (varsa) · LfsPad.log / Screenshot (optional)
+      description: "Oyun klasöründeki LfsPad.log içeriğini yapıştırabilirsiniz (parola veya kişisel metin içermez)."
+      render: text

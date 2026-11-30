@@ -1,6 +1,13 @@
 # LfsPad test notları
 
+[Ana Sayfa (TR)](README.md) · [English](README.en.md)
+
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
+
+## LfsPad 0.5.0
+
+- LFS **Seçenekler → LfsPad** sayfası üç sütunlu RFS tarzı düzene geçirildi; `NativeItem` renk paletleri (`paletteBlack`: `0.8C38`/`0.8C39` `0x43b32c`, `0.8C40` `0x43c32c`), yerel `type = 28` kaydırıcıları ve iki sütunlu/iki görünümlü `SettingsNavigation` modeli `src/core.hpp` ile `src/lfs_profile.hpp` içinde doğrulandı.
+- `core_tests.exe` **438** kontrolü (`SettingsNavigation` gezinmesi ve `0.8C38`/`0.8C39`/`0.8C40` profil RVAları dahil), `controller_tests.exe` sanal kontrolcü testlerini ve `tests/install_tests.ps1` hem `0.8C38` hem `0.8C40` `LFS.exe` üzerinde **68/68** kurulum kontrolünü geçti. Oyun içi canlı `0.5.0` görsel denemesi kullanıcı başlatmasına bağlıdır.
 
 ## LfsPad 0.4.4
 
