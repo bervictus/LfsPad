@@ -4,6 +4,11 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.5.1
+
+- Oyundaki tüm **38** klavye sürüş kısayolu (sinyaller, dörtlü, kısa/uzun far, ön/arka sis, ek ışıklar, `F9`–`F12`, görüş/ayna, HUD ve yarış/tekrar komutları) `src/driving_shortcuts.hpp` içinde toplandı; `LFS.exe` (`0.8C38` ve `0.8C40`) içinde `/light` alt komutları (`low_off`, `low_high`, `next`, `ffog`, `rfog`, `extra`, `toggle`) doğrulandı.
+- Çekirdek birim testleri (`SettingsNavigation` 3 görünümlü gezinme, 38 kısayol kataloğu benzersizliği/komut biçimi, INI yuva ayrıştırma/biçimlendirme, doğrudan/kısayol/köşegen çözümlemesi, 4 sekmeli `QuickHubState` ve profil yalıtımı), sanal kontrolcü testleri ve `0.8C38` ile `0.8C40` kurulum testleri geçti. Oyun içi canlı `0.5.1` pist testi kullanıcı başlatmasına bağlıdır.
+
 ## LfsPad 0.5.0
 
 - LFS **Seçenekler → LfsPad** sayfası üç sütunlu RFS tarzı düzene geçirildi; `NativeItem` renk paletleri (`paletteBlack`: `0.8C38`/`0.8C39` `0x43b32c`, `0.8C40` `0x43c32c`), yerel `type = 28` kaydırıcıları ve iki sütunlu/iki görünümlü `SettingsNavigation` modeli `src/core.hpp` ile `src/lfs_profile.hpp` içinde doğrulandı.

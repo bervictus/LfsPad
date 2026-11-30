@@ -1,5 +1,6 @@
 #include "core.hpp"
 #include "controller_check.hpp"
+#include "driving_shortcuts.hpp"
 #include "lfs_profile.hpp"
 #include "player_profiles.hpp"
 #include "insim_packets.hpp"
@@ -978,24 +979,24 @@ int main() {
   }
   SettingsNavigation nav;
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 14 && nav.rightCount() == 9,
+            nav.leftRow == 0 && nav.leftCount() == 15 && nav.rightCount() == 10,
         "settings navigation initializes cleanly on main left column");
   nav.moveVertical(-1);
-  check(nav.leftRow == 13, "moving up from top main left row wraps to bottom");
+  check(nav.leftRow == 14, "moving up from top main left row wraps to bottom");
   nav.moveVertical(1);
   check(nav.leftRow == 0, "moving down from bottom main left row wraps to top");
   check(nav.moveHorizontal(1, true) && nav.column == SettingsColumn::Left,
         "horizontal input on an adjustable left row triggers adjustment");
-  nav.leftRow = 13;
+  nav.leftRow = 14;
   check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 0,
         "pressing right on version row moves focus to right action column");
   nav.moveVertical(-1);
-  check(nav.rightRow == 8, "right column wraps upward onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 7,
+  check(nav.rightRow == 9, "right column wraps upward onto cancel");
+  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 8,
         "pressing left on cancel moves onto save");
-  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 8,
+  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 9,
         "pressing right on save moves onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 7,
+  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 8,
         "moving back left from cancel reaches save");
   check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
         "pressing left on save returns focus to left column");
@@ -1016,5 +1017,112 @@ int main() {
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
             nav.rightRow == 0 && nav.leftRow == 5,
         "backToMain restores saved main left row and focuses bindings button");
+  nav.leftRow = 10;
+  nav.openDrivingShortcuts();
+  check(nav.view == SettingsView::DrivingShortcuts && nav.column == SettingsColumn::Left &&
+            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 4,
+        "openDrivingShortcuts enters driving shortcuts view cleanly");
+  nav.moveVertical(-1);
+  check(nav.leftRow == 7, "driving shortcuts left column wraps across all 8 slots");
+  nav.backToMain();
+  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
+            nav.rightRow == 2 && nav.leftRow == 10,
+        "backToMain from driving shortcuts returns focus to driving shortcuts button");
+
+  int totalCatCount = 0;
+  for (std::size_t c = 0; c < drivingShortcutCategories.size(); ++c) {
+    check(drivingShortcutCategories[c].first == totalCatCount &&
+              drivingShortcutCategories[c].count > 0,
+          "driving shortcut categories are contiguous");
+    totalCatCount += drivingShortcutCategories[c].count;
+  }
+  check(totalCatCount == int(drivingShortcuts.size()) && drivingShortcuts.size() == 38,
+        "driving shortcut catalog covers all 38 commands cleanly");
+  for (int i = 0; i < int(drivingShortcuts.size()); ++i) {
+    const auto &sc = drivingShortcuts[i];
+    const std::string_view cmd = sc.command;
+    check(sc.key && *sc.key && sc.label.turkish && sc.label.english &&
+              sc.keyHint && *sc.keyHint &&
+              (cmd.rfind("/press ", 0) == 0 || cmd.rfind("/shift ", 0) == 0 ||
+               cmd.rfind("/light ", 0) == 0),
+          "driving shortcut has valid labels, key hint and LFS command");
+    for (int j = i + 1; j < int(drivingShortcuts.size()); ++j)
+      check(std::string_view(sc.key) != drivingShortcuts[j].key,
+            "driving shortcut keys are unique");
+  }
+  DrivingShortcutSlots customSlots = defaultDrivingShortcutSlots;
+  customSlots[0] = drivingShortcutNone;
+  customSlots[7] = 34; // enter_pits
+  const auto formattedSlots = formatDrivingShortcutSlots(customSlots);
+  check(parseDrivingShortcutSlots(formattedSlots) == customSlots,
+        "driving shortcut slots round-trip cleanly including off and race actions");
+  check(parseDrivingShortcutSlots(L"bad,tokens") == defaultDrivingShortcutSlots &&
+            parseDrivingShortcutSlots(L"ind_left,unknown,ind_right,ind_off,a,b,c,d") ==
+                defaultDrivingShortcutSlots,
+        "invalid driving shortcut configuration falls back to defaults");
+  check(cycleDrivingShortcut(drivingShortcutNone, -1) == int(drivingShortcuts.size()) - 1 &&
+            cycleDrivingShortcut(int(drivingShortcuts.size()) - 1, 1) == drivingShortcutNone &&
+            cycleDrivingShortcut(0, 1) == 1,
+        "cycleDrivingShortcut wraps smoothly across Off and all 38 actions");
+  check(drivingShortcutsUseDirectDpad(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots) &&
+            !drivingShortcutsUseDirectDpad(DrivingShortcutMode::ChordOnly, defaultDrivingShortcutSlots) &&
+            !drivingShortcutsUseDirectDpad(DrivingShortcutMode::DirectDpad,
+                                           {drivingShortcutNone, drivingShortcutNone,
+                                            drivingShortcutNone, drivingShortcutNone,
+                                            5, 6, 7, 8}),
+        "direct D-pad POV filtering only triggers when bare D-pad slots are active");
+  check(resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
+                                      false, 4u, 4u) == 0 && // Left -> ind_left
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
+                                          false, 8u, 8u) == 1 && // Right -> ind_right
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
+                                          false, 1u, 1u) == 4 && // Up -> head_toggle
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
+                                          false, 2u, 2u) == 2 && // Down -> ind_hazard
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
+                                          true, 1u, 1u) == 5 &&  // Chord+Up -> head_cycle
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
+                                          true, 4u, 4u) == 7 &&  // Chord+Left -> fog_front
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
+                                          false, 5u, 1u) == drivingShortcutNone && // Diagonal ignored
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::ChordOnly, defaultDrivingShortcutSlots,
+                                          false, 4u, 4u) == drivingShortcutNone &&
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::ChordOnly, defaultDrivingShortcutSlots,
+                                          true, 2u, 2u) == 6 &&
+            resolveDrivingShortcutTrigger(DrivingShortcutMode::Off, defaultDrivingShortcutSlots,
+                                          true, 1u, 1u) == drivingShortcutNone,
+        "driving shortcut resolver handles direct, chord, diagonal, chord-only and off modes");
+
+  QuickHubState hub;
+  check(hub.tab == 0 && hub.activeShortcutIndex() == drivingShortcutNone,
+        "QuickHubState starts on classic 3-way stick tab");
+  hub.switchTab(1);
+  check(hub.tab == 1 && hub.activeShortcutIndex() == 0,
+        "switching to Lights tab highlights first light shortcut");
+  hub.moveRow(-1);
+  check(hub.activeShortcutIndex() == 10, "Lights tab wraps upward to last light shortcut");
+  hub.switchTab(1);
+  check(hub.tab == 2 && hub.activeShortcutIndex() == 11,
+        "View/HUD tab begins at first view shortcut");
+  hub.switchTab(1);
+  check(hub.tab == 3 && hub.activeShortcutIndex() == 28,
+        "Race tab begins at first race shortcut");
+  hub.reset();
+  check(hub.tab == 0, "reset returns hub to Quick tab while preserving category cursor positions");
+
+  PlayerProfiles profileShortcuts;
+  profileShortcuts.slots[0].used = true;
+  profileShortcuts.slots[0].input.drivingShortcutsMode = DrivingShortcutMode::ChordOnly;
+  profileShortcuts.slots[0].input.drivingShortcuts[0] = 17;
+  auto currentInput = profileShortcuts.slots[0].input;
+  profileShortcuts.select(1, currentInput);
+  currentInput.drivingShortcutsMode = DrivingShortcutMode::Off;
+  currentInput.drivingShortcuts[0] = 30;
+  profileShortcuts.select(-1, currentInput);
+  check(profileShortcuts.slots[0].input.drivingShortcutsMode == DrivingShortcutMode::ChordOnly &&
+            profileShortcuts.slots[0].input.drivingShortcuts[0] == 17 &&
+            profileShortcuts.slots[1].input.drivingShortcutsMode == DrivingShortcutMode::Off &&
+            profileShortcuts.slots[1].input.drivingShortcuts[0] == 30,
+        "player profiles store driving shortcuts mode and slots independently");
   std::cout << checks << " checks passed\n";
 }

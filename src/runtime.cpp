@@ -5,6 +5,7 @@
 #include "controller_check.hpp"
 #include "native_options.hpp"
 #include "player_profiles.hpp"
+#include "driving_shortcuts.hpp"
 #include "steering_help.hpp"
 #include <cstdio>
 #include <cstring>
@@ -264,12 +265,14 @@ enum SettingRow {
   steeringSetting,
   steeringHelpSetting,
   quickMenuSetting,
+  drivingShortcutsModeSetting,
   monitorSetting,
   shortcutUsageSetting,
   autoUpdateSetting,
   manualUpdateSetting,
   firstBindingSetting,
-  settingCount = firstBindingSetting + 9
+  firstDrivingShortcutSetting = firstBindingSetting + 9,
+  settingCount = firstDrivingShortcutSetting + 8
 };
 static bool isBindingSetting() {
   return settingsNav.view == SettingsView::Bindings &&
@@ -305,6 +308,16 @@ static PlayerInputSettings readPlayerInput(const wchar_t *section, const wchar_t
   result.rumbleStrength = std::clamp(get(L"RumbleStrength", 50), 0, 100);
   result.steeringCurve = SteeringCurve(std::clamp(get(L"SteeringCurve", 0), 0, 2));
   result.steeringHelp = SteeringHelp(std::clamp(get(L"SpeedSteering", int(result.steeringHelp)), 0, 2));
+  result.drivingShortcutsMode =
+      DrivingShortcutMode(std::clamp(get(L"DrivingShortcutsMode", 0), 0, 2));
+  {
+    wchar_t drivingRaw[256]{};
+    const auto length = GetPrivateProfileStringW(
+        section, (prefix + L"DrivingShortcuts").c_str(), L"", drivingRaw,
+        _countof(drivingRaw), ini.c_str());
+    if (length > 0 && length < _countof(drivingRaw) - 1)
+      result.drivingShortcuts = parseDrivingShortcutSlots(drivingRaw);
+  }
   result.shortcutSequential = get(L"ShortcutSequential", 0) == 1;
   for (std::size_t i = 0; i < shortcutMenus.size(); ++i) {
     wchar_t value[128]{};
@@ -327,6 +340,7 @@ static void writePlayerInput(const PlayerInputSettings &input, Put put) {
   put(L"RumbleStrength", input.rumbleStrength);
   put(L"SteeringCurve", int(input.steeringCurve));
   put(L"SpeedSteering", int(input.steeringHelp));
+  put(L"DrivingShortcutsMode", int(input.drivingShortcutsMode));
   put(L"ShortcutSequential", input.shortcutSequential);
   for (std::size_t i = 0; i < input.bindings.size(); ++i)
     put(bindingKeys[i], input.bindings[i]);
@@ -398,6 +412,7 @@ static bool savePlayerProfiles() {
     writePlayerInput(profile.input, [&](const wchar_t *key, int value) {
       append(prefix + key, std::to_wstring(value));
     });
+    append(prefix + L"DrivingShortcuts", formatDrivingShortcutSlots(profile.input.drivingShortcuts));
     for (std::size_t j = 0; j < shortcutMenus.size(); ++j) {
       const auto &menu = shortcutMenus[j];
       append(prefix + menu.key, formatShortcutDirections(menu, profile.input.shortcuts[j]));
@@ -432,6 +447,10 @@ static bool saveConfig() {
       inputSaved = false;
   };
   writePlayerInput(cfg, put);
+  if (!WritePrivateProfileStringW(
+          L"Input", L"DrivingShortcuts",
+          formatDrivingShortcutSlots(cfg.drivingShortcuts).c_str(), ini.c_str()))
+    inputSaved = false;
   return inputSaved;
 }
 enum class UpdateView { Idle, Checking, Offer, Downloading, Current, Failed };
@@ -1688,6 +1707,10 @@ static void adjustSetting(int row, int direction) {
   case quickMenuSetting:
     cfg.quickButton = (cfg.quickButton + direction + 4) % 4;
     break;
+  case drivingShortcutsModeSetting:
+    cfg.drivingShortcutsMode =
+        DrivingShortcutMode((int(cfg.drivingShortcutsMode) + 3 + direction) % 3);
+    break;
   case monitorSetting:
     cfg.inputMonitor = !cfg.inputMonitor;
     break;
@@ -1709,7 +1732,10 @@ static void adjustSetting(int row, int direction) {
     cfg.steeringHelp = SteeringHelp((int(cfg.steeringHelp) + 3 + direction) % 3);
     break;
   default:
-    if (row >= firstBindingSetting && row < settingCount) {
+    if (row >= firstDrivingShortcutSetting && row < settingCount) {
+      const int slot = row - firstDrivingShortcutSetting;
+      cfg.drivingShortcuts[slot] = cycleDrivingShortcut(cfg.drivingShortcuts[slot], direction);
+    } else if (row >= firstBindingSetting && row < firstDrivingShortcutSetting) {
       const int action = row - firstBindingSetting;
       const int count = int(physical.size());
       rebind(cfg.bindings, action, (cfg.bindings[action] + direction + count) % count);
@@ -1766,8 +1792,8 @@ static void drawShortcutEditor(float l, float t, float w) {
 static void paintMainSettings() {
   using namespace nativeOptions;
   constexpr float labelL = -0.64f, labelR = -0.26f, ctrlL = -0.25f, ctrlR = 0.15f,
-                  rightL = 0.20f, rightR = 0.52f, infoR = 0.92f, rowPitch = 0.049f,
-                  pillH = 0.044f, sectionGap = 0.034f, arrowW = 0.030f,
+                  rightL = 0.20f, rightR = 0.52f, infoR = 0.92f, rowPitch = 0.047f,
+                  pillH = 0.042f, sectionGap = 0.028f, arrowW = 0.030f,
                   sliderInset = 0.004f;
   auto recordFocus = [&](bool focused, Rect r) {
     if (focused) {
@@ -1836,6 +1862,9 @@ static void paintMainSettings() {
                                 text("Çok yumuşak", "Extra soft")};
   const char *steeringHelpOptions[]{text("Kapalı", "Off"), text("Dengeli", "Balanced"),
                                     text("Güçlü", "Strong")};
+  const char *drivingShortcutModeOptions[]{text("D-pad + kısayol", "D-pad + chord"),
+                                           text("Yalnızca kısayol", "Chord only"),
+                                           text("Kapalı", "Off")};
 
   sectionHeader(text("GENEL", "GENERAL"));
   pillRow(controllerSetting, text("Kontrolcü:", "Controller:"), ctrlVal);
@@ -1854,6 +1883,8 @@ static void paintMainSettings() {
   pillRow(steeringHelpSetting, text("Direksiyon yardımı:", "Steering assist:"),
           steeringHelpOptions[unsigned(cfg.steeringHelp)]);
   pillRow(quickMenuSetting, text("Hızlı işlem menüsü:", "Quick actions:"), quickButtonCaption());
+  pillRow(drivingShortcutsModeSetting, text("Sürüş kısayolları:", "Driving shortcuts:"),
+          drivingShortcutModeOptions[unsigned(cfg.drivingShortcutsMode)]);
   pillRow(monitorSetting, text("Canlı giriş göstergesi:", "Live input display:"),
           cfg.inputMonitor ? text("Açık", "On") : text("Kapalı", "Off"));
 
@@ -1932,6 +1963,7 @@ static void paintMainSettings() {
   const RightBtn rightButtons[] = {
       {text("Tuş atamaları", "Button bindings"), OpenBindings, Tone::FrostedLight},
       {text("Menü kısayolları", "Menu shortcuts"), OpenShortcuts, Tone::FrostedLight},
+      {text("Sürüş kısayolları", "Driving shortcuts"), OpenDrivingShortcuts, Tone::FrostedLight},
       {text("Kontrolcümü test et", "Test controller"), OpenControllerCheck, Tone::FrostedLight},
       {text("Profili adlandır", "Rename profile"), OpenProfileRename, Tone::FrostedLight},
       {text("Titreşimi dene", "Test vibration"), TestVibration, Tone::FrostedLight},
@@ -1950,8 +1982,8 @@ static void paintMainSettings() {
   const Rect cancelRect{0.365f, ry, rightR, ry + pillH};
   button(saveRect, text("Kaydet", "Save"), Save, Tone::FrostedLight);
   button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
-  recordFocus(isRightFocus(7), saveRect);
-  recordFocus(isRightFocus(8), cancelRect);
+  recordFocus(isRightFocus(8), saveRect);
+  recordFocus(isRightFocus(9), cancelRect);
 }
 
 static void paintBindingsSettings() {
@@ -2041,12 +2073,110 @@ static void paintBindingsSettings() {
   recordFocus(isRightFocus(3), cancelRect);
 }
 
+static void paintDrivingShortcutsSettings() {
+  using namespace nativeOptions;
+  constexpr float labelL = -0.64f, labelR = -0.26f, ctrlL = -0.25f, ctrlR = 0.15f,
+                  rightL = 0.20f, rightR = 0.52f, infoR = 0.92f, rowPitch = 0.052f,
+                  pillH = 0.046f, rPitch = 0.049f, rPillH = 0.044f, sectionGap = 0.034f,
+                  arrowW = 0.030f;
+  auto recordFocus = [&](bool focused, Rect r) {
+    if (focused) {
+      settingsFocusRect = r;
+      settingsFocusValid = true;
+    }
+  };
+  auto isLeftFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Left && settingsNav.leftRow == row;
+  };
+  auto isRightFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Right && settingsNav.rightRow == row;
+  };
+
+  float y = -0.750f;
+  auto drawSlotRow = [&](int slot, const char *slotLabel) {
+    const int row = firstDrivingShortcutSetting + slot;
+    const int scIndex = cfg.drivingShortcuts[slot];
+    const char *caption = (scIndex >= 0 && scIndex < int(drivingShortcuts.size()))
+        ? drivingShortcuts[scIndex].label.get(cfg.language)
+        : text("Kapalı", "Off");
+    label({labelL, y, labelR, y + pillH}, slotLabel, Tone::Label);
+    button({ctrlL, y, ctrlL + arrowW, y + pillH}, "\xE2\x80\xB9", Decrease + row, Tone::FrostedDark);
+    button({ctrlL + arrowW + 0.003f, y, ctrlR - arrowW - 0.003f, y + pillH},
+           caption, ToggleRow + row, Tone::FrostedDark);
+    button({ctrlR - arrowW, y, ctrlR, y + pillH}, "\xE2\x80\xBA", Increase + row, Tone::FrostedDark);
+    recordFocus(isLeftFocus(slot), {ctrlL, y, ctrlR, y + pillH});
+    y += rowPitch;
+  };
+
+  label({labelL, y, ctrlR, y + rPillH}, text("DOĞRUDAN D-PAD", "DIRECT D-PAD"), Tone::Header);
+  y += rPitch;
+  const char *directLabels[] = {
+      text("D-pad ↑:", "D-pad ↑:"),
+      text("D-pad ↓:", "D-pad ↓:"),
+      text("D-pad ←:", "D-pad ←:"),
+      text("D-pad →:", "D-pad →:"),
+  };
+  for (int i = 0; i < 4; ++i)
+    drawSlotRow(i, directLabels[i]);
+
+  y += sectionGap;
+  label({labelL, y, ctrlR, y + rPillH}, text("KISAYOL + D-PAD", "CHORD + D-PAD"), Tone::Header);
+  y += rPitch;
+  const char *arrows[] = {"↑", "↓", "←", "→"};
+  const char *modName = cfg.quickButton ? quickButtonCaption() : text("Kısayol", "Chord");
+  for (int i = 0; i < 4; ++i) {
+    char chordLabel[48];
+    std::snprintf(chordLabel, sizeof(chordLabel), "%s + %s:", modName, arrows[i]);
+    drawSlotRow(4 + i, chordLabel);
+  }
+
+  char infoQuick[96];
+  std::snprintf(infoQuick, sizeof(infoQuick),
+                text("Pistte %s + LB/RB tüm 38 komutu açar.",
+                     "On track, %s + LB/RB opens all 38 shortcuts."),
+                cfg.quickButton ? quickButtonCaption() : "Back");
+  const char *infoLines[] = {
+      text("Sürüş kısayolları (sinyal, far, HUD)", "Driving shortcuts (lights, HUD, race)"),
+      text("Sol/sağ ile tüm LFS kısayollarından seç.", "Use left/right to cycle all LFS shortcuts."),
+      infoQuick,
+      text("Yalnızca pistte aktifken gönderilir.", "Sent only while driving on track."),
+  };
+  float iy = -0.750f;
+  for (const char *line : infoLines) {
+    label({rightL, iy, infoR, iy + 0.040f}, line, Tone::Info);
+    iy += 0.044f;
+  }
+
+  float ry = -0.422f;
+  label({rightL, ry, rightR, ry + rPillH}, text("İŞLEMLER", "ACTIONS"), Tone::Header);
+  ry += rPitch;
+
+  const Rect resetRect{rightL, ry, rightR, ry + rPillH};
+  button(resetRect, text("Varsayılanlara dön", "Reset defaults"), ResetDrivingShortcuts, Tone::FrostedLight);
+  recordFocus(isRightFocus(0), resetRect);
+  ry += rPitch;
+
+  const Rect backRect{rightL, ry, rightR, ry + rPillH};
+  button(backRect, text("Geri", "Back"), BackToMain, Tone::FrostedLight);
+  recordFocus(isRightFocus(1), backRect);
+  ry += rPitch + sectionGap;
+
+  const Rect saveRect{rightL, ry, 0.355f, ry + rPillH};
+  const Rect cancelRect{0.365f, ry, rightR, ry + rPillH};
+  button(saveRect, text("Kaydet", "Save"), Save, Tone::FrostedLight);
+  button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
+  recordFocus(isRightFocus(2), saveRect);
+  recordFocus(isRightFocus(3), cancelRect);
+}
+
 void paintNativeSettings() {
   settingsFocusValid = false;
   if (settingsNav.view == SettingsView::Main)
     paintMainSettings();
-  else
+  else if (settingsNav.view == SettingsView::Bindings)
     paintBindingsSettings();
+  else
+    paintDrivingShortcutsSettings();
 }
 static constexpr ImU32 meterActive = IM_COL32(78, 223, 186, 255),
                        meterMuted = IM_COL32(166, 185, 202, 255),
@@ -2266,22 +2396,112 @@ static void drawInputMeter(float width, float y, const XINPUT_GAMEPAD &gamepad,
                      sample.buttonsDown, sample.buttonsSuppressed);
   }
 }
-static void drawQuickMenu(float width, float height, QuickAction selection) {
-  const float w = std::min(390.f, width - 24), l = (width - w) * .5f;
-  const float t = height * .48f;
-  panel(l, t, l + w, t + 126);
-  auto option = [&](float x, float y, const char *name, QuickAction action) {
-    label(x - ImGui::CalcTextSize(name).x * .5f, y, name,
-          action == selection ? IM_COL32(70, 255, 205, 255)
-                              : IM_COL32(230, 239, 248, 255));
-  };
-  option(width * .5f, t + 12, text("↑ Kamera", "↑ Camera"), QuickAction::Camera);
-  option(l + w * .23f, t + 50, text("← Ayna", "← Mirrors"), QuickAction::Mirror);
-  option(l + w * .77f, t + 50, text("Pit bilgisi →", "Pit info →"), QuickAction::Pit);
-  char hint[96];
-  std::snprintf(hint, sizeof(hint), text("%s tuşunu bırak: uygula   |   Ortada: iptal", "Release %s to apply   |   Center stick to cancel"),
-                quickButtonCaption());
-  label(width * .5f - ImGui::CalcTextSize(hint).x * .5f, t + 91, hint);
+static std::string drivingToastText;
+static double drivingToastUntil = 0;
+
+static void executeDrivingShortcut(int index, double now) {
+  if (index < 0 || index >= int(drivingShortcuts.size()))
+    return;
+  const auto &sc = drivingShortcuts[index];
+  if (simCommand(sc.command)) {
+    drivingToastText = sc.label.get(cfg.language);
+    drivingToastUntil = now + 1.4;
+    log("Driving shortcut: %s (%s)", sc.key, sc.command);
+  }
+}
+
+static void drawDrivingToast(float width, float height) {
+  const auto textW = ImGui::CalcTextSize(drivingToastText.c_str()).x;
+  const float w = std::min(width - 40.f, std::max(150.f, textW + 28.f));
+  const float h = 34.f;
+  const float l = (width - w) * .5f;
+  const float t = height - h - 18.f;
+  auto *draw = ImGui::GetForegroundDrawList();
+  draw->AddRectFilled({l, t}, {l + w, t + h}, IM_COL32(15, 22, 32, 215), 7);
+  draw->AddRect({l, t}, {l + w, t + h}, IM_COL32(65, 255, 196, 190), 7, 0, 1.5f);
+  label(l + (w - textW) * .5f, t + 7.f, drivingToastText.c_str());
+}
+
+static void drawQuickMenu(float width, float height, QuickAction selection,
+                          const QuickHubState &hub) {
+  const bool hasLists = cfg.drivingShortcutsMode != DrivingShortcutMode::Off;
+  const float w = std::min(hasLists ? 468.f : 390.f, width - 24.f);
+  const float l = (width - w) * .5f;
+  const float h = hub.tab == 0 ? (hasLists ? 156.f : 126.f) : 292.f;
+  const float t = std::max(18.f, std::min(height * .42f, height - h - 22.f));
+  panel(l, t, l + w, t + h);
+  auto *draw = ImGui::GetForegroundDrawList();
+
+  float contentTop = t + 12.f;
+  if (hasLists) {
+    const char *tabNames[] = {
+        text("Hızlı", "Quick"),
+        drivingShortcutCategories[0].label.get(cfg.language),
+        drivingShortcutCategories[1].label.get(cfg.language),
+        drivingShortcutCategories[2].label.get(cfg.language),
+    };
+    const float tabsLeft = l + 12.f, tabsWidth = w - 24.f;
+    const float tabW = tabsWidth / QuickHubState::tabCount;
+    for (int i = 0; i < QuickHubState::tabCount; ++i) {
+      const float x0 = tabsLeft + i * tabW + 2.f, x1 = tabsLeft + (i + 1) * tabW - 2.f;
+      const bool active = hub.tab == i;
+      draw->AddRectFilled({x0, t + 10.f}, {x1, t + 36.f},
+                          active ? IM_COL32(35, 110, 94, 255) : IM_COL32(36, 44, 56, 220), 5);
+      const auto tw = ImGui::CalcTextSize(tabNames[i]).x;
+      label(x0 + ((x1 - x0) - tw) * .5f, t + 14.f, tabNames[i],
+            active ? IM_COL32_WHITE : meterMuted);
+    }
+    contentTop = t + 44.f;
+  }
+
+  if (hub.tab == 0) {
+    auto option = [&](float x, float y, const char *name, QuickAction action) {
+      label(x - ImGui::CalcTextSize(name).x * .5f, y, name,
+            action == selection ? IM_COL32(70, 255, 205, 255)
+                                : IM_COL32(230, 239, 248, 255));
+    };
+    option(width * .5f, contentTop + 2.f, text("↑ Kamera", "↑ Camera"), QuickAction::Camera);
+    option(l + w * .23f, contentTop + 38.f, text("← Ayna", "← Mirrors"), QuickAction::Mirror);
+    option(l + w * .77f, contentTop + 38.f, text("Pit bilgisi →", "Pit info →"), QuickAction::Pit);
+    char hint[128];
+    if (hasLists)
+      std::snprintf(hint, sizeof(hint),
+                    text("%s bırak: uygula   |   %s/%s: tüm kısayollar",
+                         "Release %s: apply   |   %s/%s: all shortcuts"),
+                    quickButtonCaption(), buttonCaption(PadLB), buttonCaption(PadRB));
+    else
+      std::snprintf(hint, sizeof(hint),
+                    text("%s tuşunu bırak: uygula   |   Ortada: iptal",
+                         "Release %s to apply   |   Center stick to cancel"),
+                    quickButtonCaption());
+    label(width * .5f - ImGui::CalcTextSize(hint).x * .5f, contentTop + 76.f, hint, meterMuted);
+    return;
+  }
+
+  const auto &cat = drivingShortcutCategories[hub.tab - 1];
+  const int selRow = std::clamp(hub.row[hub.tab - 1], 0, cat.count - 1);
+  constexpr int visibleRows = 7;
+  const int start = std::clamp(selRow - visibleRows / 2, 0, std::max(0, cat.count - visibleRows));
+  const int end = std::min(cat.count, start + visibleRows);
+  for (int r = start; r < end; ++r) {
+    const float y = contentTop + float(r - start) * 29.f;
+    if (r == selRow)
+      draw->AddRectFilled({l + 14.f, y - 1.f}, {l + w - 14.f, y + 25.f},
+                          IM_COL32(35, 110, 94, 255), 5);
+    const auto &sc = drivingShortcuts[cat.first + r];
+    label(l + 22.f, y + 2.f, sc.label.get(cfg.language),
+          r == selRow ? IM_COL32_WHITE : IM_COL32(226, 235, 244, 255));
+    const auto keyW = ImGui::CalcTextSize(sc.keyHint).x;
+    label(l + w - 24.f - keyW, y + 2.f, sc.keyHint,
+          r == selRow ? IM_COL32(190, 255, 232, 255) : meterMuted);
+  }
+  char footer[128];
+  std::snprintf(footer, sizeof(footer),
+                text("%s Uygula   |   %s/%s Sekme   |   %s Kapat",
+                     "%s Trigger   |   %s/%s Tab   |   %s Close"),
+                buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
+                buttonCaption(PadB));
+  label(width * .5f - ImGui::CalcTextSize(footer).x * .5f, t + h - 30.f, footer, meterMuted);
 }
 static void applyQuickAction(QuickAction action) {
   switch (action) {
@@ -2924,54 +3144,142 @@ void frame(IDXGISwapChain *swap) {
   // available while the quick menu is open.
   static double quickHeldAt = 0;
   static bool quickOpen = false, quickStickArmed = false, quickDrain = false;
-  static bool diagnosticQuick = false;
+  static bool diagnosticQuick = false, quickChordConsumed = false;
   static QuickAction quickAction = QuickAction::None;
-  const bool quickAllowed = foreground && !menu && !playingReplay && !recoveryConsumesConfirm &&
+  static QuickHubState quickHub;
+  static Repeat quickNavRepeat[2];
+  static bool quickStickNavArmed = true;
+  const bool onTrackReady = foreground && !menu && !playingReplay && !recoveryConsumesConfirm &&
       sim.known && !replay.active && (sim.flags & 1) &&
-      !(sim.flags & (8 | 16 | 256 | 32768)) && sim.mode == 0 && cfg.quickButton &&
-      quickMasks[cfg.quickButton] != binding(Menu) &&
+      !(sim.flags & (8 | 16 | 256 | 32768)) && sim.mode == 0 &&
       (!native || knownPlayStationButtonLayout(nativeVidPid)) &&
       ((connected && singlePad) || cfg.diagnostics);
+  const bool quickAllowed = onTrackReady && cfg.quickButton &&
+      quickMasks[cfg.quickButton] != binding(Menu);
+  const bool drivingShortcutAllowed =
+      onTrackReady && cfg.drivingShortcutsMode != DrivingShortcutMode::Off;
+  if (!onTrackReady)
+    drivingToastUntil = 0;
   const auto quickMask = quickMasks[cfg.quickButton];
   const float quickX = analog(state.Gamepad.sThumbRX, cfg.deadzone);
   const float quickY = analog(state.Gamepad.sThumbRY, cfg.deadzone);
   if (!quickAllowed || contextChanged || menuPressed) {
     quickHeldAt = 0;
     quickOpen = diagnosticQuick = quickStickArmed = false;
+    if (!quickAllowed)
+      quickChordConsumed = false;
   } else if (diagnostic & (1 << 14)) {
     quickOpen = diagnosticQuick = !diagnosticQuick;
     quickAction = QuickAction::None;
     quickStickArmed = true;
+    quickStickNavArmed = true;
+    if (quickOpen)
+      quickHub.reset();
   } else if (diagnosticQuick) {
-    if (nav[0]) quickAction = QuickAction::Camera;
-    if (nav[2]) quickAction = QuickAction::Mirror;
-    if (nav[3]) quickAction = QuickAction::Pit;
-    if (confirm || back) {
-      if (confirm && !back)
-        applyQuickAction(quickAction);
-      quickOpen = diagnosticQuick = false;
+    if (cfg.drivingShortcutsMode != DrivingShortcutMode::Off &&
+        ((pressed & (XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER)) ||
+         (diagnostic & ((1u << 10) | (1u << 11))))) {
+      const bool next = (pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) || (diagnostic & (1u << 11));
+      quickHub.switchTab(next ? 1 : -1);
+    }
+    if (quickHub.tab == 0) {
+      if (nav[0]) quickAction = QuickAction::Camera;
+      if (nav[2]) quickAction = QuickAction::Mirror;
+      if (nav[3]) quickAction = QuickAction::Pit;
+      if (confirm || back) {
+        if (confirm && !back)
+          applyQuickAction(quickAction);
+        quickOpen = diagnosticQuick = false;
+      }
+    } else {
+      if (nav[0] != nav[1])
+        quickHub.moveRow(nav[0] ? -1 : 1);
+      if (confirm)
+        executeDrivingShortcut(quickHub.activeShortcutIndex(), time);
+      if (back)
+        quickOpen = diagnosticQuick = false;
     }
   } else if ((quickHeldAt != 0 ? buttons : held) & quickMask) {
-    if (quickHeldAt == 0)
+    if (quickHeldAt == 0) {
       quickHeldAt = time;
-    if (!quickOpen && time - quickHeldAt >= .28) {
-      quickOpen = true;
-      quickDrain = connected;
-      quickAction = QuickAction::None;
+      quickChordConsumed = false;
     }
-    if (quickX == 0 && quickY == 0)
-      quickStickArmed = true;
-    if (quickOpen && quickStickArmed)
-      quickAction = quickDirection(quickX, quickY);
+    if (!quickOpen && !quickChordConsumed) {
+      const auto dpadPressed = pressed & dpad;
+      if (drivingShortcutAllowed && dpadPressed) {
+        const int sc = resolveDrivingShortcutTrigger(
+            cfg.drivingShortcutsMode, cfg.drivingShortcuts, true, buttons & dpad, dpadPressed);
+        if (sc >= 0) {
+          executeDrivingShortcut(sc, time);
+          quickChordConsumed = true;
+        }
+      }
+      if (!quickChordConsumed && time - quickHeldAt >= .28) {
+        quickOpen = true;
+        quickDrain = connected;
+        quickAction = QuickAction::None;
+        quickHub.reset();
+        quickNavRepeat[0] = {};
+        quickNavRepeat[1] = {};
+        quickStickNavArmed = (quickY == 0);
+      }
+    }
+    if (quickOpen) {
+      if (cfg.drivingShortcutsMode != DrivingShortcutMode::Off) {
+        if (pressed & XINPUT_GAMEPAD_LEFT_SHOULDER)
+          quickHub.switchTab(-1);
+        if (pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER)
+          quickHub.switchTab(1);
+      }
+      if (quickHub.tab == 0) {
+        if (quickX == 0 && quickY == 0)
+          quickStickArmed = true;
+        if (quickStickArmed)
+          quickAction = quickDirection(quickX, quickY);
+      } else {
+        if (std::abs(quickY) < .35f)
+          quickStickNavArmed = true;
+        const bool upHeld = ((buttons & XINPUT_GAMEPAD_DPAD_UP) != 0) ||
+                            (quickStickNavArmed && quickY > .55f);
+        const bool downHeld = ((buttons & XINPUT_GAMEPAD_DPAD_DOWN) != 0) ||
+                              (quickStickNavArmed && quickY < -.55f);
+        if (quickNavRepeat[0].update(upHeld, time, true))
+          quickHub.moveRow(-1);
+        if (quickNavRepeat[1].update(downHeld, time, true))
+          quickHub.moveRow(1);
+        if ((pressed & XINPUT_GAMEPAD_A) || diagnosticConfirm)
+          executeDrivingShortcut(quickHub.activeShortcutIndex(), time);
+        if (pressed & XINPUT_GAMEPAD_B) {
+          quickOpen = false;
+          quickChordConsumed = true;
+        }
+      }
+    }
   } else {
-    if (quickOpen)
+    if (quickOpen && quickHub.tab == 0)
       applyQuickAction(quickAction);
     quickHeldAt = 0;
-    quickOpen = quickStickArmed = false;
+    quickOpen = quickStickArmed = quickChordConsumed = false;
+  }
+  if (!quickOpen && quickHeldAt == 0 && !quickChordConsumed && drivingShortcutAllowed) {
+    const auto dpadPressed = pressed & dpad;
+    if (dpadPressed) {
+      const int sc = resolveDrivingShortcutTrigger(
+          cfg.drivingShortcutsMode, cfg.drivingShortcuts, false, buttons & dpad, dpadPressed);
+      if (sc >= 0)
+        executeDrivingShortcut(sc, time);
+    }
   }
   if (!foreground || !connected || oldSlot != activeSlot ||
       (!quickOpen && quickX == 0 && quickY == 0))
     quickDrain = false;
+  const bool quickFilterDirectPov =
+      (drivingShortcutAllowed &&
+       drivingShortcutsUseDirectDpad(cfg.drivingShortcutsMode, cfg.drivingShortcuts)) ||
+      quickHeldAt != 0 || quickOpen || quickChordConsumed;
+  const unsigned quickHubCapture =
+      (quickOpen ? ((1u << 0) | (1u << 1) | (1u << 4) | (1u << 5) | drivingPovMask) : 0u) |
+      (quickFilterDirectPov ? drivingPovMask : 0u);
   static GarageViewInput garageViewInput;
   if (!connected || oldSlot != activeSlot)
     garageViewInput = {};
@@ -3232,10 +3540,12 @@ void frame(IDXGISwapChain *swap) {
             ((pressed & (XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER)) ||
              (diagnostic & ((1u << 10) | (1u << 11))));
         const bool pressX = (pressed & XINPUT_GAMEPAD_X) || diagnosticAssign;
-        const int mainFirst = controllerSetting, mainEnd = firstBindingSetting;
-        const int bindFirst = firstBindingSetting, bindEnd = settingCount;
-        const int rangeFirst = settingsNav.view == SettingsView::Main ? mainFirst : bindFirst;
-        const int rangeEnd = settingsNav.view == SettingsView::Main ? mainEnd : bindEnd;
+        const int rangeFirst = settingsNav.view == SettingsView::Main ? controllerSetting
+            : settingsNav.view == SettingsView::Bindings ? firstBindingSetting
+                                                         : firstDrivingShortcutSetting;
+        const int rangeEnd = settingsNav.view == SettingsView::Main ? firstBindingSetting
+            : settingsNav.view == SettingsView::Bindings ? firstDrivingShortcutSetting
+                                                         : settingCount;
         const auto inRange = [&](unsigned base) {
           return nativeAction >= base + rangeFirst && nativeAction < base + rangeEnd;
         };
@@ -3243,8 +3553,16 @@ void frame(IDXGISwapChain *swap) {
         auto syncRightIndex = [&](unsigned act) {
           if (settingsNav.view == SettingsView::Main) {
             constexpr unsigned acts[] = {
-                OpenBindings, OpenShortcuts, OpenControllerCheck, OpenProfileRename,
-                TestVibration, OpenAutoClutch, CheckUpdates, Save, Cancel};
+                OpenBindings, OpenShortcuts, OpenDrivingShortcuts, OpenControllerCheck,
+                OpenProfileRename, TestVibration, OpenAutoClutch, CheckUpdates, Save, Cancel};
+            for (int i = 0; i < int(std::size(acts)); ++i)
+              if (acts[i] == act) {
+                settingsNav.column = SettingsColumn::Right;
+                settingsNav.rightRow = i;
+                break;
+              }
+          } else if (settingsNav.view == SettingsView::Bindings) {
+            constexpr unsigned acts[] = {ResetBindings, BackToMain, Save, Cancel};
             for (int i = 0; i < int(std::size(acts)); ++i)
               if (acts[i] == act) {
                 settingsNav.column = SettingsColumn::Right;
@@ -3252,7 +3570,7 @@ void frame(IDXGISwapChain *swap) {
                 break;
               }
           } else {
-            constexpr unsigned acts[] = {ResetBindings, BackToMain, Save, Cancel};
+            constexpr unsigned acts[] = {ResetDrivingShortcuts, BackToMain, Save, Cancel};
             for (int i = 0; i < int(std::size(acts)); ++i)
               if (acts[i] == act) {
                 settingsNav.column = SettingsColumn::Right;
@@ -3264,11 +3582,11 @@ void frame(IDXGISwapChain *swap) {
 
         unsigned pendingAct = None;
         if (nativeAction != None) {
-          if (settingsNav.view == SettingsView::Main && inRange(ToggleRow)) {
+          if (settingsNav.view != SettingsView::Bindings && inRange(ToggleRow)) {
             const int row = int(nativeAction - ToggleRow);
             settingsNav.column = SettingsColumn::Left;
-            settingsNav.leftRow = row;
-            if (row == manualUpdateSetting)
+            settingsNav.leftRow = row - rangeFirst;
+            if (settingsNav.view == SettingsView::Main && row == manualUpdateSetting)
               pendingAct = CheckUpdates;
             else
               adjustSetting(row, 1);
@@ -3296,7 +3614,7 @@ void frame(IDXGISwapChain *swap) {
           clutchUnavailableNotice = rumbleZeroNotice = false;
           blockMenuInput();
         } else if (back) {
-          if (settingsNav.view == SettingsView::Bindings)
+          if (settingsNav.view != SettingsView::Main)
             pendingAct = BackToMain;
           else
             pendingAct = Cancel;
@@ -3306,12 +3624,14 @@ void frame(IDXGISwapChain *swap) {
         } else if (nav[2] != nav[3]) {
           const int step = nav[2] ? -1 : 1;
           const bool canAdjust = settingsNav.column == SettingsColumn::Left &&
-              (settingsNav.view == SettingsView::Bindings ||
+              (settingsNav.view != SettingsView::Main ||
                settingsNav.leftRow != manualUpdateSetting);
           if (settingsNav.moveHorizontal(step, canAdjust)) {
             const int row = settingsNav.view == SettingsView::Main
                 ? settingsNav.leftRow
-                : firstBindingSetting + settingsNav.leftRow;
+                : settingsNav.view == SettingsView::Bindings
+                ? firstBindingSetting + settingsNav.leftRow
+                : firstDrivingShortcutSetting + settingsNav.leftRow;
             adjustSetting(row, step);
           }
           clutchUnavailableNotice = rumbleZeroNotice = false;
@@ -3329,11 +3649,14 @@ void frame(IDXGISwapChain *swap) {
           if (settingsNav.column == SettingsColumn::Right) {
             if (settingsNav.view == SettingsView::Main) {
               constexpr unsigned acts[] = {
-                  OpenBindings, OpenShortcuts, OpenControllerCheck, OpenProfileRename,
-                  TestVibration, OpenAutoClutch, CheckUpdates, Save, Cancel};
+                  OpenBindings, OpenShortcuts, OpenDrivingShortcuts, OpenControllerCheck,
+                  OpenProfileRename, TestVibration, OpenAutoClutch, CheckUpdates, Save, Cancel};
+              pendingAct = acts[settingsNav.rightRow];
+            } else if (settingsNav.view == SettingsView::Bindings) {
+              constexpr unsigned acts[] = {ResetBindings, BackToMain, Save, Cancel};
               pendingAct = acts[settingsNav.rightRow];
             } else {
-              constexpr unsigned acts[] = {ResetBindings, BackToMain, Save, Cancel};
+              constexpr unsigned acts[] = {ResetDrivingShortcuts, BackToMain, Save, Cancel};
               pendingAct = acts[settingsNav.rightRow];
             }
           } else if (settingsNav.view == SettingsView::Main) {
@@ -3345,6 +3668,9 @@ void frame(IDXGISwapChain *swap) {
               adjustSetting(settingsNav.leftRow, 1);
               blockMenuInput();
             }
+          } else if (settingsNav.view == SettingsView::DrivingShortcuts) {
+            adjustSetting(firstDrivingShortcutSetting + settingsNav.leftRow, 1);
+            blockMenuInput();
           } else if (isBindingSetting()) {
             bindingCapture.begin();
           }
@@ -3353,6 +3679,11 @@ void frame(IDXGISwapChain *swap) {
         switch (pendingAct) {
         case OpenBindings:
           settingsNav.openBindings();
+          clutchUnavailableNotice = rumbleZeroNotice = false;
+          blockMenuInput();
+          break;
+        case OpenDrivingShortcuts:
+          settingsNav.openDrivingShortcuts();
           clutchUnavailableNotice = rumbleZeroNotice = false;
           blockMenuInput();
           break;
@@ -3367,6 +3698,10 @@ void frame(IDXGISwapChain *swap) {
           blockMenuInput();
           break;
         }
+        case ResetDrivingShortcuts:
+          cfg.drivingShortcuts = defaultDrivingShortcutSlots;
+          blockMenuInput();
+          break;
         case OpenProfileRename:
           profileNameDraft = profiles.current().name;
           profileKeys = {};
@@ -3738,13 +4073,16 @@ void frame(IDXGISwapChain *swap) {
       heldButtons |= 1u << i;
   const unsigned heldAxes = ((lx || ly) ? leftStickMask : 0u) |
       ((rfsX || rfsY) ? rightStickMask : 0u) | (checkTriggersHeld ? triggerAxisMask : 0u);
-  static InputDrain buttonsDrain, axesDrain;
+  static InputDrain buttonsDrain, axesDrain, quickHubDrain;
   const unsigned draining = buttonsDrain.update(samePad && !drivingAssignmentArmed,
       capturePadButtons, heldButtons) | axesDrain.update(samePad, capturePadAxes, heldAxes);
+  const unsigned quickHubDraining = quickHubDrain.update(
+      samePad && !drivingAssignmentArmed, quickHubCapture != 0,
+      heldButtons & (quickHubCapture | quickHubDrain.held));
   captureButtons.store(capturePadButtons);
   captureRaceAxes.store(capturePadAxes);
   captureQuickInput.store(connected && foreground
-      ? nativeMenuFilter | (singlePad ? draining | quickFilter | viewerMask |
+      ? nativeMenuFilter | (singlePad ? draining | quickFilter | quickHubCapture | quickHubDraining | viewerMask |
           (shortcutInput.stickHeld ? leftStickMask : 0u) : 0u)
       : 0u);
   const bool settingsVisible = foreground && menu && settings;
@@ -3902,9 +4240,15 @@ void frame(IDXGISwapChain *swap) {
               {PadA, text("Seç / değiştir", "Select / adjust")},
               {PadB, text("Vazgeç", "Cancel")},
               {PadLB, text("Sütun", "Column"), PadRB}});
-        else
+        else if (settingsNav.view == SettingsView::Bindings)
           drawCornerHints(width, height, false, {
               {PadA, settingsNav.column == SettingsColumn::Left ? text("Tuş ata", "Assign")
+                                                                : text("Seç", "Select")},
+              {PadB, text("Ayarlara dön", "Back to settings")},
+              {PadLB, text("Sütun", "Column"), PadRB}});
+        else
+          drawCornerHints(width, height, false, {
+              {PadA, settingsNav.column == SettingsColumn::Left ? text("Değiştir", "Cycle")
                                                                 : text("Seç", "Select")},
               {PadB, text("Ayarlara dön", "Back to settings")},
               {PadLB, text("Sütun", "Column"), PadRB}});
@@ -4006,7 +4350,10 @@ void frame(IDXGISwapChain *swap) {
   if (foreground && onTrack && recovery.phase != RecoveryPhase::Idle)
     drawRecovery(width, height, recovery.phase, session, recoveryConnected, canTogglePause);
   if (quickOpen)
-    drawQuickMenu(width, height, quickAction);
+    drawQuickMenu(width, height, quickAction, quickHub);
+  else if (foreground && !menu && !playingReplay && !drivingToastText.empty() &&
+           time < drivingToastUntil)
+    drawDrivingToast(width, height);
   if (foreground && !sim.known) {
     char hint[64];
     std::snprintf(hint, sizeof(hint), text("LfsPad InSim bağlantısı bekliyor (%u)", "LfsPad waiting for InSim (%u)"),

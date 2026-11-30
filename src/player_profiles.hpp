@@ -1,5 +1,6 @@
 #pragma once
 #include "controller_axes.hpp"
+#include "driving_shortcuts.hpp"
 #include "shortcuts.hpp"
 #include <array>
 #include <string>
@@ -14,6 +15,8 @@ struct PlayerInputSettings {
   int rumbleStrength = 50;
   SteeringCurve steeringCurve = SteeringCurve::Linear;
   SteeringHelp steeringHelp = SteeringHelp::Balanced;
+  DrivingShortcutMode drivingShortcutsMode = DrivingShortcutMode::DirectDpad;
+  DrivingShortcutSlots drivingShortcuts = defaultDrivingShortcutSlots;
   bool shortcutSequential = false;
   ShortcutMappings shortcuts = [] {
     ShortcutMappings mappings;

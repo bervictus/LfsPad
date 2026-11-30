@@ -4,6 +4,18 @@
 
 ---
 
+## [v0.5.1] — 2026-11-30
+
+### Türkçe
+- **Tüm 38 LFS klavye sürüş kısayolu gamepad'e eklendi (`driving_shortcuts.hpp`):** Pistte **doğrudan D-pad** (`←/→` sol/sağ sinyal, `↓` dörtlüler, `↑` farlar), **kısayol + D-pad** (`Back + ↑/↓/←/→`: far modu döngüsü, uzun far, ön/arka sis) ve `Back` basılı tutulunca açılan **4 sekmeli Hızlı İşlem Merkezi** (`LB/RB`: *Hızlı*, *Işıklar*, *Görüş / HUD*, *Yarış* — `F9–F12`, ayna, yarış hattı, sürücü adları, HUD gizleme, pit/tekrar/oylama vb.).
+- **Sürüş kısayolları ayarları ve profiller:** **SÜRÜŞ → Sürüş kısayolları** (`D-pad + kısayol` / `Yalnızca kısayol` / `Kapalı`) ve sağ sütunda 8 özelleştirilebilir D-pad/kısayol yuvası içeren yeni yerel alt görünüm eklendi; ayarlar her oyuncu profilinde ayrı saklanır.
+
+### English
+- **All 38 LFS keyboard driving shortcuts on gamepad (`driving_shortcuts.hpp`):** Added on-track **direct D-pad** (`←/→` left/right indicators, `↓` hazards, `↑` headlights), **quick-button + D-pad chord** (`Back + ↑/↓/←/→`: cycle headlights, high/low beam, front/rear fog), and a **4-tab Quick Menu hub** (`LB/RB`: *Quick*, *Lights*, *View / HUD*, *Race* covering `F9–F12`, mirrors, racing line, driver names, HUD toggle, pit/replay/race actions).
+- **Driving shortcuts settings view & profiles:** Added **DRIVING → Driving shortcuts** mode and an 8-slot customization sub-view stored per player profile.
+
+---
+
 ## [v0.5.0] — 2026-11-30
 
 ### Türkçe

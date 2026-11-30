@@ -60,8 +60,8 @@ Launch races, adjust car setups and colours, type with the on-screen keyboard, a
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>⚡ Shortcuts, Profiles &amp; Keyboard</h3>
-      Customisable <code>Back + D-pad</code> or tap-then-choose menu shortcuts, three independent player profiles, 9 remappable menu bindings, and a <strong>Y</strong>-triggered <strong>English QWERTY / Turkish Q</strong> keyboard.
+      <h3>⚡ Shortcuts, Lights &amp; Keyboard</h3>
+      Direct on-track <strong>D-pad</strong> signals &amp; headlights, all <strong>38 LFS keyboard shortcuts</strong> (beams, fog, F9–F12, mirrors, HUD) via <strong>Back + LB/RB</strong>, 3 player profiles, and a <strong>Y</strong>-triggered <strong>English QWERTY / Turkish Q</strong> keyboard.
     </td>
     <td width="50%" valign="top">
       <h3>🔄 Verified Updater &amp; Live Input Display</h3>
@@ -169,6 +169,8 @@ With LFS closed, unzip `LfsPad-<version>-rfs-win32.zip` and run PowerShell from 
 | Pointer mode | `R3` (click right stick) | `R3` |
 | On-screen keyboard | `Y` | `Triangle` |
 | RFS mouse pointer | `LB + RB` | `L1 + R1` |
+| On-track signals &amp; headlights | `D-pad` (`←/→` indicators, `↓` hazards, `↑` lights) | `D-pad` |
+| All 38 LFS driving keyboard shortcuts | Hold `Back` + `D-pad` or `LB/RB` tabs in Quick menu | `Share/Create` + `D-pad` / `L1/R1` |
 
 Read the complete **[Controller &amp; Shortcut Guide (CONTROLS.md)](CONTROLS.md)** for shortcut editing, player profiles, button remapping, steering assist details, and developer diagnostics.
 

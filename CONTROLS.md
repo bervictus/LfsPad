@@ -56,7 +56,13 @@ For RFS, open LFS Options and press **LB + RB** together. Move the pointer to th
 
 ## On track
 
-Hold Back and point the right stick up for the camera, left for mirrors or right for pit information. Release Back to apply. Center the stick before releasing to cancel. The quick menu can also use L3 or R3, or be turned off. Hold the confirm button for about 0.7 seconds to end a race. A single press resumes from the pause menu.
+While driving **on track**, you have three fast ways to trigger LFS keyboard shortcuts:
+
+- **Direct D-pad (signals & headlights):** By default on track, `←` toggles the Left indicator (`7`), `→` Right indicator (`8`), `↓` Hazard lights (`9`), and `↑` Headlights low/off (`3`).
+- **Quick-button + D-pad chord:** Hold `Back` (or your configured Quick actions button) + `↑` to cycle headlights, `↓` low/high beam, `←` front fog lights, and `→` rear fog light.
+- **4-tab Quick Menu hub (`Back` + `LB/RB`):** Hold `Back` (0.28 s) and tilt the right stick for **Camera (`↑`)**, **Mirrors (`←`)**, or **Pit info (`→`)** on release — or press **LB/RB** to switch to **Lights**, **View / HUD**, and **Race** tabs listing all **38 LFS keyboard shortcuts** (`F9` tyres, `F10` damage, `F11` live settings, `F12` pit, `N` names, `4` racing line, `Shift+F` HUD, `Shift+L` suspension, `Shift+H/G/N/P`, etc.) and press **A** to trigger (**B** closes).
+
+In settings, **DRIVING → Driving shortcuts** switches between **D-pad + chord**, **Chord only** (recommended if you bound D-pad natively in LFS), and **Off**, while **Driving shortcuts** in the right column lets you remap all 8 direct and chord slots. Hold the confirm button for about 0.7 seconds to end a race. A single press resumes from the pause menu.
 
 If the active controller disconnects during a solo race, reconnect and confirm to resume. An online race continues. During a replay, A pauses or plays, LT/RT seek five seconds backward/forward, and B or Start opens the replay menu.
 
