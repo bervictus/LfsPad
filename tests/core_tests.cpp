@@ -1124,5 +1124,23 @@ int main() {
             profileShortcuts.slots[1].input.drivingShortcutsMode == DrivingShortcutMode::Off &&
             profileShortcuts.slots[1].input.drivingShortcuts[0] == 30,
         "player profiles store driving shortcuts mode and slots independently");
+
+  std::string offerVersion, offerHash;
+  const std::string sampleHash(64, 'a');
+  check(validUpdateVersion("0.5.1") && validUpdateVersion("0.5.1.1") &&
+            validUpdateVersion("123456789.123456789.123456789.123456789") &&
+            !validUpdateVersion("0.5.01") && !validUpdateVersion("0.5") &&
+            !validUpdateVersion("0.5.1.1.1") && !validUpdateVersion(".0.5.1") &&
+            !validUpdateVersion("0.5.1.") && !validUpdateVersion("0..5.1") &&
+            !validUpdateVersion("1234567890.0.0.0"),
+        "update version validator supports 3-part and 4-part versions strictly");
+  check(parseUpdateOfferPayload("offer 0.5.1.1 " + sampleHash, offerVersion, offerHash) &&
+            offerVersion == "0.5.1.1" && offerHash == sampleHash &&
+            !parseUpdateOfferPayload("offer 0.5.1.1.1 " + sampleHash, offerVersion, offerHash) &&
+            !parseUpdateOfferPayload("offer 0.5.1 " + std::string(64, 'A'), offerVersion, offerHash) &&
+            !parseUpdateOfferPayload("current", offerVersion, offerHash),
+        "update offer payload parser handles 4-part releases and rejects invalid hashes");
+  check(lfsProfiles[0].exitFlag == 0x49ce38 && lfsProfiles[2].exitFlag == 0x49de2c,
+        "verified LFS exit flags are recorded for 0.8C38 and 0.8C40");
   std::cout << checks << " checks passed\n";
 }

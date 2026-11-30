@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $buildRoot=Join-Path $projectRoot 'build'
-$versionLine=Select-String -LiteralPath "$buildRoot\CMakeCache.txt" -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+)$'
+$versionLine=Select-String -LiteralPath "$buildRoot\CMakeCache.txt" -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+(?:\.\d+)?)$'
 if (!$versionLine) { throw 'Run tools/build.ps1 before building the installer.' }
 $version=$versionLine.Matches[0].Groups[1].Value
 $artifactRoot=Join-Path $projectRoot 'artifacts'
@@ -30,13 +30,14 @@ if ($dllHash -ne (Get-FileHash -LiteralPath "$buildRoot\dxgi.dll").Hash) {
     throw 'The package DLL differs from the current build. Run tools/package.ps1 first.'
 }
 
+$assemblyVersion=if ($version.Split('.').Count -ge 4) { $version } else { "$version.0" }
 $versionSource=Join-Path $buildRoot 'LfsPadSetupVersion.cs'
 @"
 using System.Reflection;
 [assembly: AssemblyTitle("LfsPad Setup")]
 [assembly: AssemblyProduct("LfsPad")]
-[assembly: AssemblyVersion("$version.0")]
-[assembly: AssemblyFileVersion("$version.0")]
+[assembly: AssemblyVersion("$assemblyVersion")]
+[assembly: AssemblyFileVersion("$assemblyVersion")]
 [assembly: AssemblyInformationalVersion("$version")]
 "@ | Set-Content -LiteralPath $versionSource -Encoding ascii
 $output=Join-Path $artifactRoot "LfsPad-$version-rfs-setup.exe"

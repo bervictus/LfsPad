@@ -14,6 +14,7 @@ struct LfsBuildProfile {
   std::uintptr_t buttonCount = 0;
   std::uintptr_t buttonTable = 0;
   std::uintptr_t modal = 0;
+  std::uintptr_t exitFlag = 0;
   std::uintptr_t nativeTextDialog = 0;
   std::uintptr_t selectedColour = 0;
 
@@ -83,6 +84,7 @@ inline constexpr std::array<LfsBuildProfile, 3> lfsProfiles{{
         0x28c994, // buttonCount
         0x28ca20, // buttonTable
         0x49c298, // modal
+        0x49ce38, // exitFlag
         0x95ec20, // nativeTextDialog
         0x43b330, // selectedColour
         0x49129c, // optionsWindow
@@ -139,6 +141,7 @@ inline constexpr std::array<LfsBuildProfile, 3> lfsProfiles{{
         0x28c994, // buttonCount
         0x28ca20, // buttonTable
         0x49c298, // modal
+        0,        // exitFlag
         0x95ec40, // nativeTextDialog
         0x43b330, // selectedColour
         0x49129c, // optionsWindow
@@ -195,6 +198,7 @@ inline constexpr std::array<LfsBuildProfile, 3> lfsProfiles{{
         0x28d994, // buttonCount
         0x28da20, // buttonTable
         0x49d294, // modal
+        0x49de2c, // exitFlag
         0x95fc38, // nativeTextDialog
         0x43c330, // selectedColour
         0x492294, // optionsWindow

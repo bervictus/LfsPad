@@ -74,6 +74,8 @@ static void cancelFinishHold() {
 static void releaseKeys(bool all = false);
 static void releaseMouse();
 static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
+  if (message == WM_CLOSE)
+    nativeOptions::closeForExit();
   if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK || message == WM_LBUTTONUP) {
     const POINT p{short(LOWORD(l)), short(HIWORD(l))};
     if (message == WM_LBUTTONUP && overlayOwnsLeft) {
@@ -456,8 +458,9 @@ static bool saveConfig() {
 enum class UpdateView { Idle, Checking, Offer, Downloading, Current, Failed };
 static UpdateView updateView = UpdateView::Idle;
 static HANDLE updateWorker = nullptr;
-static bool updateAutomatic = false, updateExitSent = false;
+static bool updateAutomatic = false, updateExitSent = false, updateCloseSent = false;
 static bool updateAccept = true;
+static ULONGLONG updateExitSentAt = 0;
 static std::wstring updateRequest;
 static std::string updateVersion, updateHash;
 
@@ -468,7 +471,7 @@ static std::string readUpdateSignal(const wchar_t *suffix) {
   if (file == INVALID_HANDLE_VALUE)
     return {};
   BY_HANDLE_FILE_INFORMATION info{};
-  char payload[110]{};
+  char payload[128]{};
   DWORD length = 0;
   const bool read = GetFileInformationByHandle(file, &info) &&
       !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
@@ -479,22 +482,7 @@ static std::string readUpdateSignal(const wchar_t *suffix) {
 }
 
 static bool parseUpdateOffer(const std::string &result) {
-  if (result.compare(0, 6, "offer ") != 0)
-    return false;
-  const auto space = result.find(' ', 6);
-  if (space == std::string::npos)
-    return false;
-  const auto version = result.substr(6, space - 6);
-  const auto hash = result.substr(space + 1);
-  if (version.empty() || version.size() > 29 || version.front() == '.' ||
-      version.back() == '.' || version.find("..") != std::string::npos ||
-      std::count(version.begin(), version.end(), '.') != 2 ||
-      version.find_first_not_of("0123456789.") != std::string::npos ||
-      hash.size() != 64 || hash.find_first_not_of("0123456789abcdef") != std::string::npos)
-    return false;
-  updateVersion = version;
-  updateHash = hash;
-  return true;
+  return parseUpdateOfferPayload(result, updateVersion, updateHash);
 }
 
 static bool startUpdate(bool install, bool automatic) {
@@ -533,7 +521,8 @@ static bool startUpdate(bool install, bool automatic) {
     CloseHandle(process.hThread);
     updateWorker = process.hProcess;
     updateAutomatic = automatic;
-    updateExitSent = false;
+    updateExitSent = updateCloseSent = false;
+    updateExitSentAt = 0;
     updateAccept = false;
     updateView = install ? UpdateView::Downloading : UpdateView::Checking;
     return true;
@@ -550,6 +539,8 @@ static void pollUpdate(bool safeToExit, ULONGLONG now) {
   if (WaitForSingleObject(updateWorker, 0) != WAIT_TIMEOUT) {
     CloseHandle(updateWorker);
     updateWorker = nullptr;
+    updateExitSent = updateCloseSent = false;
+    updateExitSentAt = 0;
     const auto result = readUpdateSignal(L".result");
     DeleteFileW((updateRequest + L".result").c_str());
     if (updateView == UpdateView::Checking && parseUpdateOffer(result)) {
@@ -560,11 +551,25 @@ static void pollUpdate(bool safeToExit, ULONGLONG now) {
     else
       updateView = updateView == UpdateView::Downloading || !updateAutomatic
           ? UpdateView::Failed : UpdateView::Idle;
-  } else if (updateView == UpdateView::Downloading && !updateExitSent && safeToExit &&
-             readUpdateSignal(L".ready") == "ready") {
-    updateExitSent = simCommand("/exit");
-    if (updateExitSent)
-      log("LfsPad update verified; sent LFS a clean exit request");
+  } else if (updateView == UpdateView::Downloading) {
+    if (!updateExitSent && safeToExit && readUpdateSignal(L".ready") == "ready") {
+      nativeOptions::closeForExit();
+      updateExitSent = simCommand("/exit");
+      if (updateExitSent) {
+        updateExitSentAt = now;
+        log("LfsPad update verified; sent LFS a clean exit request");
+      } else if (!updateCloseSent && window) {
+        PostMessageW(window, WM_CLOSE, 0, 0);
+        updateExitSent = updateCloseSent = true;
+        updateExitSentAt = now;
+        log("LfsPad update verified; posted WM_CLOSE (InSim unavailable)");
+      }
+    } else if (updateExitSent && !updateCloseSent && window && now - updateExitSentAt >= 3000) {
+      nativeOptions::closeForExit();
+      PostMessageW(window, WM_CLOSE, 0, 0);
+      updateCloseSent = true;
+      log("LfsPad update exit fallback: posted WM_CLOSE");
+    }
   }
 }
 static bool hasCallback(const NativeItem &item, uintptr_t rva) {
@@ -2278,7 +2283,7 @@ static void drawControllerCheck(float l, float t, float w, const ControllerCheck
   label(l + 22, t + 377, footer, meterMuted);
 }
 
-static void drawUpdate(float width, float height) {
+static void drawUpdate(float width, float height, bool canInstallOffer) {
   const float w = std::min(width - 24, 570.f), h = 194;
   const float l = (width - w) / 2, t = (height - h) / 2;
   auto *draw = ImGui::GetForegroundDrawList();
@@ -2292,8 +2297,12 @@ static void drawUpdate(float width, float height) {
     const auto version = std::string("LfsPad ") + updateVersion +
         text(" yüklenebilir.", " is available.");
     label(l + 22, t + 62, version.c_str());
-    label(l + 22, t + 91, text("Oyun kurulumdan sonra yeniden açılacak.",
-                               "LFS will reopen after installation."));
+    label(l + 22, t + 91,
+          canInstallOffer
+              ? text("Oyun kurulumdan sonra yeniden açılacak.",
+                     "LFS will reopen after installation.")
+              : text("Yüklemek için ana menüye dön.",
+                     "Return to the main menu to install."));
   } else {
     const char *message = updateView == UpdateView::Checking
         ? text("GitHub denetleniyor...", "Checking GitHub...")
@@ -2312,9 +2321,10 @@ static void drawUpdate(float width, float height) {
     draw->AddRectFilled(a, b, focus ? IM_COL32(36, 104, 90, 255) : IM_COL32(47, 55, 65, 255), 4);
     label(x + (122 - ImGui::CalcTextSize(caption).x) / 2, t + 142, caption);
   };
-  button(0, l + w - (offer ? 278 : 144), text("Tamam", "OK"),
-         !offer || updateAccept, OverlayClick::UpdateAccept);
-  if (offer)
+  const bool showLater = offer && canInstallOffer;
+  button(0, l + w - (showLater ? 278 : 144), text("Tamam", "OK"),
+         !showLater || updateAccept, OverlayClick::UpdateAccept);
+  if (showLater)
     button(1, l + w - 144, text("Daha sonra", "Later"), !updateAccept, OverlayClick::UpdateLater);
 }
 static void drawMeterButtons(float x, float y, float width,
@@ -2744,14 +2754,17 @@ void frame(IDXGISwapChain *swap) {
   overlayClick = OverlayClick::None;
   overlayTargets = {};
   overlayShield = {};
-  const bool safeUpdateMenu = foreground && sim.known && menu && !nativeText &&
-      !(sim.flags & (1 | 2 | 512)) &&
-      (profile ? (mainMenuInitial >= 0 || optionsInitial >= 0) : sim.mode == 0);
-  pollUpdate(safeUpdateMenu, GetTickCount64());
+  const bool safeUpdateContext = menu && !nativeText && !(sim.flags & (1 | 2 | 512)) &&
+      (profile ? (mainMenuInitial >= 0 || optionsInitial >= 0 || nativeSettings) : sim.mode == 0);
+  const bool safeUpdateMenu = foreground && sim.known && safeUpdateContext;
+  const bool safeUpdateExit = safeUpdateContext;
+  pollUpdate(safeUpdateExit, GetTickCount64());
+  const bool updateOfferPrompt = safeUpdateMenu && updateView == UpdateView::Offer;
   const bool updateModal = foreground && menu && !nativeText &&
       ((safeUpdateMenu && (updateView == UpdateView::Offer || updateView == UpdateView::Failed)) ||
        updateView == UpdateView::Downloading ||
-       (settings && !updateAutomatic && (updateView == UpdateView::Checking ||
+       (settings && !updateAutomatic &&
+        (updateView == UpdateView::Checking || updateView == UpdateView::Offer ||
          updateView == UpdateView::Current || updateView == UpdateView::Failed)));
   static bool wasUpdateModal = false;
   if (updateModal != wasUpdateModal)
@@ -3331,17 +3344,22 @@ void frame(IDXGISwapChain *swap) {
     blockMenuInput();
   } else if (updateModal && foreground) {
     if (updateView == UpdateView::Offer) {
-      if (nav[2] || nav[3])
-        updateAccept = nav[2];
-      if (back || menuPressed || clicked == OverlayClick::UpdateLater ||
-          (confirm && !updateAccept)) {
-        updateView = UpdateView::Idle;
-        blockMenuInput();
-      } else if (clicked == OverlayClick::UpdateAccept || (confirm && updateAccept)) {
-        if (!startUpdate(true, updateAutomatic)) {
-          updateAutomatic = false;
-          updateView = UpdateView::Failed;
+      if (updateOfferPrompt) {
+        if (nav[2] || nav[3])
+          updateAccept = nav[2];
+        if (back || menuPressed || clicked == OverlayClick::UpdateLater ||
+            (confirm && !updateAccept)) {
+          updateView = UpdateView::Idle;
+          blockMenuInput();
+        } else if (clicked == OverlayClick::UpdateAccept || (confirm && updateAccept)) {
+          if (!startUpdate(true, updateAutomatic)) {
+            updateAutomatic = false;
+            updateView = UpdateView::Failed;
+          }
+          blockMenuInput();
         }
+      } else if (confirm || back || menuPressed || clicked == OverlayClick::UpdateAccept) {
+        updateAutomatic = true;
         blockMenuInput();
       }
     } else if ((updateView == UpdateView::Failed || updateView == UpdateView::Current) &&
@@ -3714,7 +3732,10 @@ void frame(IDXGISwapChain *swap) {
           beginControllerCheck();
           break;
         case CheckUpdates:
-          if (updateView != UpdateView::Offer && !updateWorker && !startUpdate(false, false)) {
+          if (updateView == UpdateView::Offer) {
+            updateAutomatic = false;
+            updateAccept = true;
+          } else if (!updateWorker && !startUpdate(false, false)) {
             updateAutomatic = false;
             updateView = UpdateView::Failed;
           }
@@ -4221,7 +4242,7 @@ void frame(IDXGISwapChain *swap) {
   monitorInput.store(collectInput || learnSteering);
   if (foreground && menu) {
     if (updateModal)
-      drawUpdate(width, height);
+      drawUpdate(width, height, updateOfferPrompt);
     else if (settings && controllerCheckOpen)
       drawControllerCheck(settingsX, settingsY, settingsW, controllerCheck, pad, connected, activeSlot);
     else if (settings && shortcutEditor)

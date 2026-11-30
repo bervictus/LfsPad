@@ -5,14 +5,21 @@ param([int]$GamePid, [string]$RunningVersion,
 
 $ErrorActionPreference='Stop'
 $repo='bervictus/LfsPad'
-$versionPattern='(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})'
+$versionPattern='(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8}))?'
 $maxArchiveSize=24MB
+
+function ConvertTo-ComparableVersion([string]$Text) {
+    $v=[version]$Text
+    if ($v.Revision -lt 0) { return [version]::new($v.Major,$v.Minor,$v.Build,0) }
+    return $v
+}
 
 function Get-ReleaseAsset($Release, [version]$Current) {
     if ($Release.draft -ne $false -or $Release.prerelease -isnot [bool] -or
         $Release.tag_name -cnotmatch "^v($versionPattern)$") { return }
     $version=$Matches[1]
-    if ([version]$version -le $Current) { return }
+    if ($Current.Revision -lt 0) { $Current=[version]::new($Current.Major,$Current.Minor,$Current.Build,0) }
+    if ((ConvertTo-ComparableVersion $version) -le $Current) { return }
     $name="LfsPad-$version-rfs-win32.zip"
     $url="https://github.com/$repo/releases/download/$($Release.tag_name)/$name"
     $assets=@($Release.assets | Where-Object { $_.name -ceq $name })
@@ -158,8 +165,8 @@ try {
     if ($Phase -eq 'Check') {
         $newest=Get-ReleaseMetadata '?per_page=30' |
             Where-Object { $_.draft -eq $false -and $_.tag_name -cmatch "^v$versionPattern$" } |
-            Sort-Object { [version]$_.tag_name.Substring(1) } -Descending | Select-Object -First 1
-        $asset=if ($newest) { Get-ReleaseAsset $newest ([version]$RunningVersion) }
+            Sort-Object { ConvertTo-ComparableVersion $_.tag_name.Substring(1) } -Descending | Select-Object -First 1
+        $asset=if ($newest) { Get-ReleaseAsset $newest (ConvertTo-ComparableVersion $RunningVersion) }
         $outcome=if ($asset) { "offer $($asset.Version) $($asset.Hash)" } else { 'current' }
         return
     }
@@ -167,7 +174,7 @@ try {
         throw 'Invalid update approval.'
     }
     $release=Get-ReleaseMetadata "/tags/v$TargetVersion"
-    $asset=Get-ReleaseAsset $release ([version]$RunningVersion)
+    $asset=Get-ReleaseAsset $release (ConvertTo-ComparableVersion $RunningVersion)
     if (!$asset -or $asset.Version -cne $TargetVersion -or $asset.Hash -cne $ExpectedArchiveHash) {
         throw 'The approved update package changed. Check again before installing.'
     }
@@ -187,7 +194,25 @@ try {
     if ($game.HasExited) { throw 'LFS exited before the update was ready.' }
     Write-UpdateSignal $ready 'ready'
     if (!$game.WaitForExit(45000)) { throw 'LFS did not close within 45 seconds.' }
+    $game.Dispose()
+    $game=$null
     $reopen=$true
+    $currentDll=Join-Path $root 'dxgi.dll'
+    $settleDeadline=[DateTime]::UtcNow.AddSeconds(10)
+    while ([DateTime]::UtcNow -lt $settleDeadline) {
+        $stillRunning=Get-Process LFS -ErrorAction SilentlyContinue |
+            Where-Object { $_.Id -eq $GamePid -or !$_.Path -or $_.Path -eq $gameExe }
+        $dllFree=$false
+        if (!$stillRunning) {
+            try {
+                $probe=[IO.File]::Open($currentDll,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+                $probe.Dispose()
+                $dllFree=$true
+            } catch { }
+        }
+        if ($dllFree) { break }
+        Start-Sleep -Milliseconds 150
+    }
     & "$PSScriptRoot\install.ps1" -GameDirectory $root -DllPath $dll -Update -WorkerSource $stage `
         -ExpectedCurrentHash $installation.CurrentHash -ExpectedNewHash $dllHash -ManualApproval:(!$Automatic) | Out-Null
     $outcome='installed'

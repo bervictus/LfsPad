@@ -4,6 +4,11 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.5.1.1
+
+- `C:\LFS\addons\LfsPad\update\status.log` ve `C:\LFS\LfsPad.log` günlükleri ile `LFS.exe` (`0.8C38` ve `0.8C40`) disassembly incelemesi sonucunda `/exit` sonrası `Seçenekler → LfsPad` alt penceresinin kapanmadığı (`0x89DE2C` / `0x89CE38` çıkış bayrağı denetimi eksikliği) doğrulandı ve `native_options.cpp`, `lfs_profile.hpp`, `runtime.cpp`, `core.hpp` ile `tools/update.ps1` içinde giderildi.
+- Çekirdek birim testleri (3 ve 4 basamaklı `validUpdateVersion` / `parseUpdateOfferPayload` ve `exitFlag` profil RVA kontrolleri dahil), sanal kontrolcü testleri ve hem `0.8C38` hem `0.8C40` üzerinde genişletilmiş `tests/install_tests.ps1` (`ConvertTo-ComparableVersion`, `Get-ReleaseAsset`, 4 parçalı ZIP `Copy-UpdateEntries`) testleri geçti. Oyun içi canlı `0.5.1.1` güncelleme akışı kullanıcı başlatmasına bağlıdır.
+
 ## LfsPad 0.5.1
 
 - Oyundaki tüm **38** klavye sürüş kısayolu (sinyaller, dörtlü, kısa/uzun far, ön/arka sis, ek ışıklar, `F9`–`F12`, görüş/ayna, HUD ve yarış/tekrar komutları) `src/driving_shortcuts.hpp` içinde toplandı; `LFS.exe` (`0.8C38` ve `0.8C40`) içinde `/light` alt komutları (`low_off`, `low_high`, `next`, `ffog`, `rfog`, `extra`, `toggle`) doğrulandı.

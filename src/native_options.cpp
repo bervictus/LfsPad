@@ -30,6 +30,7 @@ const LfsBuildProfile *build = nullptr;
 Window page{};
 unsigned previousPage = 1;
 bool installed = false, openRequested = false;
+std::atomic<bool> closeRequested{false};
 std::atomic<unsigned> action{None};
 using ButtonText = std::array<char, 160>;
 std::array<ButtonText, 192> captions;
@@ -46,6 +47,9 @@ template <typename T> T function(uintptr_t offset) {
   return reinterpret_cast<T>(base + offset);
 }
 Window *owner() { return reinterpret_cast<Window *>(base + build->optionsWindow); }
+bool gameExiting() {
+  return build && build->exitFlag && data<unsigned>(build->exitFlag) != 0;
+}
 bool optionsOpen() {
   return installed && build && data<Window *>(build->optionsRoot) == owner() && owner()->active;
 }
@@ -102,6 +106,12 @@ void addItem(Window *window, Rect rect, const char *text, Event click, unsigned 
 Window *__cdecl drawPage(Window *window) {
   if (!window->active)
     return nullptr;
+  if (closeRequested.exchange(false) || gameExiting()) {
+    if (window->parent)
+      window->parent->pendingPage = 0;
+    window->close(window);
+    return nullptr;
+  }
   addItem(nullptr, {-1.f, -1.f, 1.f, -.85f}, "LfsPad", nullptr, 0, build->paletteHeader, 10);
   paintNativeSettings();
   return window;
@@ -120,6 +130,7 @@ void __fastcall openChild(Window *window) {
   const auto selected = data<unsigned>(build->optionsSelected);
   if (selected >= 1 && selected < settingsPage)
     previousPage = selected;
+  closeRequested.store(false);
   page = {};
   page.parent = window;
   page.active = 1;
@@ -138,6 +149,8 @@ void __fastcall openChild(Window *window) {
 }
 Window *__cdecl drawOptions(Window *window) {
   captionCount = 0;
+  if (closeRequested.load() || gameExiting())
+    openRequested = false;
   if (openRequested && window == owner() && window->active && window->child &&
       !window->child->child && window->child != &page) {
     window->child->close(window->child);
@@ -250,6 +263,11 @@ void open() { openRequested = canOpen(); }
 void leave() {
   if (active())
     function<Event>(build->optionsNativeSelect)(owner(), 0, previousPage);
+}
+void closeForExit() {
+  openRequested = false;
+  if (active())
+    closeRequested.store(true);
 }
 bool isCategory(const NativeItem &item) {
   return installed && item.owner == reinterpret_cast<uintptr_t>(owner()) &&

@@ -40,6 +40,7 @@ bool canOpen();
 bool active();
 void open();
 void leave();
+void closeForExit();
 bool isCategory(const NativeItem &item);
 unsigned takeAction();
 void label(Rect rect, const char *caption, Tone tone);
