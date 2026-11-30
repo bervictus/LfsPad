@@ -34,6 +34,7 @@ struct LfsBuildProfile {
   std::uintptr_t buttonRegister = 0;
   std::uintptr_t paletteHeader = 0;
   std::uintptr_t paletteNormal = 0;
+  std::uintptr_t paletteBlack = 0;
 
   // Screen, list, garage, and controls callback RVAs
   std::uintptr_t mainMenuCallback = 0;
@@ -100,6 +101,7 @@ inline constexpr std::array<LfsBuildProfile, 3> lfsProfiles{{
         0x2ce80,  // buttonRegister
         0x43b378, // paletteHeader
         0x43b380, // paletteNormal
+        0x43b32c, // paletteBlack
         0x84750,  // mainMenuCallback
         0x8e310,  // raceMenuCallback
         0xac200,  // singlePlayerNavCallback
@@ -155,6 +157,7 @@ inline constexpr std::array<LfsBuildProfile, 3> lfsProfiles{{
         0x02cea0, // buttonRegister
         0x43b378, // paletteHeader
         0x43b380, // paletteNormal
+        0x43b32c, // paletteBlack
         0x084d80, // mainMenuCallback
         0x08e940, // raceMenuCallback
         0x0ac8b0, // singlePlayerNavCallback
@@ -210,6 +213,7 @@ inline constexpr std::array<LfsBuildProfile, 3> lfsProfiles{{
         0x02cea0, // buttonRegister
         0x43c378, // paletteHeader
         0x43c380, // paletteNormal
+        0x43c32c, // paletteBlack
         0x084f50, // mainMenuCallback
         0x08eb10, // raceMenuCallback
         0x0aca60, // singlePlayerNavCallback

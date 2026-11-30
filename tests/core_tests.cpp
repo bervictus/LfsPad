@@ -923,7 +923,8 @@ int main() {
             matchedProfile->modal == 0x49c298 &&
             matchedProfile->optionsWindow == 0x49129c &&
             matchedProfile->mainMenuCallback == 0x84750 &&
-            matchedProfile->raceMenuCallback == 0x8e310,
+            matchedProfile->raceMenuCallback == 0x8e310 &&
+            matchedProfile->paletteBlack == 0x43b32c,
         "central build profile resolves all verified 0.8C38 RVAs");
   const auto *matched08C39 = findLfsProfile(lfsProfiles[1].sha256);
   check(matched08C39 == &lfsProfiles[1] &&
@@ -939,7 +940,8 @@ int main() {
             matched08C39->optionsSelectOperand == 0x11165e &&
             matched08C39->mainMenuCallback == 0x084d80 &&
             matched08C39->raceMenuCallback == 0x08e940 &&
-            matched08C39->autoClutchValue == 0x2805bc,
+            matched08C39->autoClutchValue == 0x2805bc &&
+            matched08C39->paletteBlack == 0x43b32c,
         "central build profile resolves all verified 0.8C39 RVAs");
   const auto *matched08C40 = findLfsProfile(lfsProfiles[2].sha256);
   check(matched08C40 == &lfsProfiles[2] &&
@@ -955,7 +957,8 @@ int main() {
             matched08C40->optionsSelectOperand == 0x111b9e &&
             matched08C40->mainMenuCallback == 0x084f50 &&
             matched08C40->raceMenuCallback == 0x08eb10 &&
-            matched08C40->autoClutchValue == 0x2815bc,
+            matched08C40->autoClutchValue == 0x2815bc &&
+            matched08C40->paletteBlack == 0x43c32c,
         "central build profile resolves all verified 0.8C40 RVAs");
   auto wrongDigest = lfsProfiles[0].sha256;
   wrongDigest[0] ^= 0xff;
@@ -973,5 +976,45 @@ int main() {
               "shortcut target callback member resolves to a non-zero RVA");
     }
   }
+  SettingsNavigation nav;
+  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Left &&
+            nav.leftRow == 0 && nav.leftCount() == 14 && nav.rightCount() == 9,
+        "settings navigation initializes cleanly on main left column");
+  nav.moveVertical(-1);
+  check(nav.leftRow == 13, "moving up from top main left row wraps to bottom");
+  nav.moveVertical(1);
+  check(nav.leftRow == 0, "moving down from bottom main left row wraps to top");
+  check(nav.moveHorizontal(1, true) && nav.column == SettingsColumn::Left,
+        "horizontal input on an adjustable left row triggers adjustment");
+  nav.leftRow = 13;
+  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 0,
+        "pressing right on version row moves focus to right action column");
+  nav.moveVertical(-1);
+  check(nav.rightRow == 8, "right column wraps upward onto cancel");
+  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 7,
+        "pressing left on cancel moves onto save");
+  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 8,
+        "pressing right on save moves onto cancel");
+  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 7,
+        "moving back left from cancel reaches save");
+  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
+        "pressing left on save returns focus to left column");
+  nav.switchColumn();
+  check(nav.column == SettingsColumn::Right, "switchColumn toggles to right column");
+  nav.leftRow = 5;
+  nav.openBindings();
+  check(nav.view == SettingsView::Bindings && nav.column == SettingsColumn::Left &&
+            nav.leftRow == 0 && nav.leftCount() == 9 && nav.rightCount() == 4,
+        "openBindings enters bindings view with clean focus");
+  nav.moveVertical(-1);
+  check(nav.leftRow == 8, "bindings left column wraps across all 9 actions");
+  nav.switchColumn();
+  nav.rightRow = 2;
+  check(!nav.moveHorizontal(1, false) && nav.rightRow == 3,
+        "bindings save moves horizontally to cancel");
+  nav.backToMain();
+  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
+            nav.rightRow == 0 && nav.leftRow == 5,
+        "backToMain restores saved main left row and focuses bindings button");
   std::cout << checks << " checks passed\n";
 }

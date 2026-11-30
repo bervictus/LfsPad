@@ -20,13 +20,13 @@ If you installed the first 0.2.0 build, run the new installer once and choose **
 
 Move with the D-pad or left stick. Press A to select and B to go back (Cross and Circle on PlayStation). Click the right stick for a mouse pointer or press Y (Triangle) for the on-screen keyboard.
 
-Hold both triggers in a menu to open LfsPad settings. Use **LB/RB** to switch between **General**, **Controls**, **Driving** and **Shortcuts**. In **General → Language**, use left or right to preview the language, A to save or B to cancel. This also switches the keyboard between English QWERTY and Turkish Q. Hold Back to see shortcuts for the current screen. [Controller guide](CONTROLS.md)
+Hold both triggers in a menu to open LfsPad settings. Left/middle rows show **GENERAL**, **DRIVING**, and **SHORTCUTS & VERSION** (including native sliders), while **LB/RB** switches to the right **SETTINGS** action column (**Button bindings**, **Menu shortcuts**, **Test controller**, **Save / Cancel**). In **GENERAL → Language**, use left, right, or A to switch the language, then choose **Save** to keep it or **B** to cancel. This also switches the keyboard between English QWERTY and Turkish Q. Hold Back to see shortcuts for the current screen. [Controller guide](CONTROLS.md)
 
 ## RFS and updates
 
 With RFS installed, press **LB + RB** together in an LFS menu for the RFS pointer. Move with the right stick, click or drag with **A**, and scroll with the D-pad. Press **B** to return to item navigation.
 
-Select **LfsPad** in the game's **Options** list. Holding **LT + RT** in a menu opens the same page. In **Updates**, choose **Check for updates now** for a manual check. Launch checks include GitHub pre-releases and can be turned off on the same page. When the update prompt appears outside a race, choose **OK** to download and verify the package, install it, and reopen LFS.
+Select **LfsPad** in the game's **Options** list. Holding **LT + RT** in a menu opens the same page. Choose **Check updates** in the right column (or the **Version** row) for a manual check. Launch checks include GitHub pre-releases and can be turned off on the **Check on launch** row. When the update prompt appears outside a race, choose **OK** to download and verify the package, install it, and reopen LFS.
 
 ## Controllers
 

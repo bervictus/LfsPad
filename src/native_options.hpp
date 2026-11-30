@@ -15,9 +15,24 @@ static_assert(sizeof(NativeItem) == 52);
 
 namespace nativeOptions {
 enum Action : unsigned {
-  None, Save, Cancel, SelectTab = 10, SelectRow = 20,
-  Decrease = 60, Increase = 100, Assign = 140
+  None = 0,
+  Save = 1,
+  Cancel = 2,
+  OpenBindings = 3,
+  BackToMain = 4,
+  ResetBindings = 5,
+  OpenShortcuts = 6,
+  OpenControllerCheck = 7,
+  OpenProfileRename = 8,
+  TestVibration = 9,
+  OpenAutoClutch = 10,
+  CheckUpdates = 11,
+  ToggleRow = 100,
+  Decrease = 140,
+  Increase = 180,
+  Assign = 220,
 };
+enum class Tone : unsigned char { Dark, FrostedDark, FrostedLight, Header, Label, Info };
 bool install(unsigned char *image, const LfsBuildProfile &profile);
 bool canOpen();
 bool active();
@@ -25,8 +40,13 @@ void open();
 void leave();
 bool isCategory(const NativeItem &item);
 unsigned takeAction();
+void label(Rect rect, const char *caption, Tone tone);
 void button(Rect rect, const char *caption, unsigned action = None,
-            bool highlighted = false, bool category = false);
+            Tone tone = Tone::FrostedDark, bool category = false);
+void slider(Rect rect, unsigned slot, float value, float minValue, float maxValue);
+void syncSlider(unsigned slot, float value);
+bool takeSliderValue(unsigned slot, float &value);
+void resetSliders();
 }
 void paintNativeSettings();
 }

@@ -81,8 +81,8 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 ## Dosyalar
 
 `lfs_profile.hpp`: desteklenen LFS sürümlerinin SHA-256 ve RVA profilleri (tanınmayan sürümlerde yerel menü yamaları kapatılır, sürüş özellikleri, R3/RFS imleci ve klavye etkin kalır).
-`core.hpp`: gezinme, sekme/kaydırıcı seçimi, tekrar, ölü bölge, geçiş engeli, eşleme.
-`runtime.cpp` oyun menülerini okur, seçim çerçevesini ve klavyeyi çizer. `native_options.cpp`, LFS 0.8C38’in Seçenekler penceresine LfsPad sayfasını ekler. Sayfanın düğmelerini LFS çizer ve fare tıklamalarını LFS işler. RFS ve diğer kategoriler kendi açılış yollarını kullanır. Mod, beklenen kod adresleri ve talimatlar eşleştiğinde sayfayı kaydeder.
+`core.hpp`: gezinme, iki sütunlu ayar gezinmesi (`SettingsNavigation`), sekme/kaydırıcı seçimi, tekrar, ölü bölge, geçiş engeli, eşleme.
+`runtime.cpp` oyun menülerini okur, seçim çerçevesini ve klavyeyi çizer. `native_options.cpp`, desteklenen LFS sürümlerinin Seçenekler penceresine üç sütunlu yerel LfsPad sayfasını (bölüm başlıkları, etiketler, kaydırıcılar, sağ eylem sütunu ve tuş atamaları alt görünümü dahil) ekler. Sayfanın düğmelerini ve kaydırıcılarını LFS çizer ve fare etkileşimlerini LFS işler. RFS ve diğer kategoriler kendi açılış yollarını kullanır. Mod, beklenen kod adresleri ve talimatlar eşleştiğinde sayfayı kaydeder.
 
 `controllers.cpp` XInput ve SDL gamepad’lerini okur ve titreşim komutlarını gönderir.
 `platform.cpp`: yükleme zinciri, hash doğrulama, DirectInput/DXGI kancaları.
