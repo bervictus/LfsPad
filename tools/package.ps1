@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 if (!(Test-Path -LiteralPath "$projectRoot\build\dxgi.dll")) { throw 'Build the DLL first.' }
-$versionLine=Select-String -LiteralPath "$projectRoot\build\CMakeCache.txt" -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+)$'
+$versionLine=Select-String -LiteralPath "$projectRoot\build\CMakeCache.txt" -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+(?:\.\d+)?)$'
 if (!$versionLine) { throw 'CMake build version missing.' }
 $version=$versionLine.Matches[0].Groups[1].Value
 $packageName="LfsPad-$version-rfs"

@@ -4,6 +4,20 @@
 
 ---
 
+## [v0.6.1] — 2026-11-30
+
+### Türkçe
+- **Oyun içi otomatik güncelleme kapanma düzeltmesi (`native_options.cpp`, `lfs_profile.hpp`, `runtime.cpp`):** `Seçenekler → LfsPad` açıkken `/exit` veya `WM_CLOSE` geldiğinde özel ayar sayfasının açık kalıp LFS'nin kapanmasını engellemesi (`LFS did not close within 45 seconds`) giderildi; `drawPage()` artık LFS çıkış bayrağını (`0.8C38`: `0x49ce38`, `0.8C40`: `0x49de2c`) ve kapanma isteğini izleyip alt pencereyi temizce kapatıyor.
+- **Kapanma ve yeniden başlatma dayanıklılığı (`runtime.cpp`, `tools/update.ps1`):** InSim `/exit` komutu 3 saniye içinde kapanmayı tamamlamazsa veya InSim geçici olarak kapalıysa `WM_CLOSE` yedeği eklendi; `update.ps1` kurulumdan önce `$game.Handle` tutamacını bırakıp `dxgi.dll` kilidinin açılmasını bekliyor. Pistten manuel güncelleme denetiminde yeni sürüm bildirimi ve ana menü yönlendirmesi düzeltildi.
+- **4 basamaklı sürüm desteği (`core.hpp`, `update.ps1`, `package.ps1`, `build-setup.ps1`):** `X.Y.Z.W` gibi geriye dönük dört parçalı sürümler tüm sürüm denetimi, paketleme ve kurulum araçlarında desteklendi.
+
+### English
+- **In-game auto-updater exit fix (`native_options.cpp`, `lfs_profile.hpp`, `runtime.cpp`):** Fixed LFS stalling for 45 seconds (`LFS did not close within 45 seconds`) when `/exit` or `WM_CLOSE` ran while **Options → LfsPad** was open; `drawPage()` now checks LFS's exit flag (`0.8C38`: `0x49ce38`, `0.8C40`: `0x49de2c`) and close requests so the child modal unwinds cleanly.
+- **Exit fallback & post-exit settle (`runtime.cpp`, `tools/update.ps1`):** Added a `WM_CLOSE` fallback if InSim is unavailable or `/exit` does not close the window within 3 seconds, disposed the LFS process handle and waited for `dxgi.dll` lock release before running `install.ps1`, and fixed manual update notices while on track.
+- **4-part version support (`core.hpp`, `update.ps1`, `package.ps1`, `build-setup.ps1`):** Added `X.Y.Z.W` version parsing, comparison, packaging, and setup assembly support (backward-compatible `X.Y.Z.W` parser).
+
+---
+
 ## [v0.6.0] — 2026-11-30
 
 ### Türkçe

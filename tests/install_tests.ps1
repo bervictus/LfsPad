@@ -37,6 +37,38 @@ try {
     $published.assets[0].browser_download_url='https://example.com/update.zip'
     Reject { Get-ReleaseAsset $published ([version]'0.3.0') } 'update asset on another host is refused'
 
+    $patchAssetName='LfsPad-0.5.1.1-rfs-win32.zip'
+    $patchRelease=@{tag_name='v0.5.1.1'; draft=$false; prerelease=$false; assets=@(
+        @{name=$patchAssetName; state='uploaded'; size=2000; digest='sha256:'+('b'*64);
+          browser_download_url="https://github.com/bervictus/LfsPad/releases/download/v0.5.1.1/$patchAssetName"}
+    )}
+    $patchOffer=Get-ReleaseAsset $patchRelease (ConvertTo-ComparableVersion '0.5.1')
+    Check ($patchOffer -and $patchOffer.Version -eq '0.5.1.1' -and $patchOffer.Hash -eq ('b'*64)) '4-part update is offered over 3-part version'
+    Check ($null -eq (Get-ReleaseAsset $patchRelease (ConvertTo-ComparableVersion '0.5.1.1'))) 'current 4-part release does not re-offer'
+    Check ($null -eq (Get-ReleaseAsset $patchRelease (ConvertTo-ComparableVersion '0.5.2'))) 'newer 3-part release does not downgrade to 4-part'
+    $zeroFourth=@{tag_name='v0.5.1.0'; draft=$false; prerelease=$false; assets=@(
+        @{name='LfsPad-0.5.1.0-rfs-win32.zip'; state='uploaded'; size=2000; digest='sha256:'+('c'*64);
+          browser_download_url='https://github.com/bervictus/LfsPad/releases/download/v0.5.1.0/LfsPad-0.5.1.0-rfs-win32.zip'}
+    )}
+    Check ($null -eq (Get-ReleaseAsset $zeroFourth (ConvertTo-ComparableVersion '0.5.1'))) '0.5.1.0 is equivalent to 0.5.1 and not offered'
+    $fivePart=@{tag_name='v0.5.1.1.1'; draft=$false; prerelease=$false; assets=@()}
+    Check ($null -eq (Get-ReleaseAsset $fivePart (ConvertTo-ComparableVersion '0.5.1'))) '5-part tag is ignored'
+
+    Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+    $zipStage=Join-Path $fixtureRoot 'zip-stage-0511'
+    $zipSrc=Join-Path $zipStage 'src\LfsPad-0.5.1.1-rfs'
+    $zipDest=Join-Path $zipStage 'dest'
+    [IO.Directory]::CreateDirectory("$zipSrc\tools") | Out-Null
+    [IO.Directory]::CreateDirectory($zipDest) | Out-Null
+    foreach ($rel in @('dxgi.dll','tools\install-common.ps1','tools\install.ps1','tools\update.ps1')) {
+        [IO.File]::WriteAllText((Join-Path $zipSrc $rel), "payload-$rel")
+    }
+    $zipPath=Join-Path $zipStage 'LfsPad-0.5.1.1-rfs-win32.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $zipStage 'src'), $zipPath)
+    Copy-UpdateEntries $zipPath $zipDest '0.5.1.1'
+    Check (([IO.File]::ReadAllText((Join-Path $zipDest 'dxgi.dll')) -eq 'payload-dxgi.dll') -and
+           ([IO.File]::ReadAllText((Join-Path $zipDest 'update.ps1')) -eq 'payload-tools\update.ps1')) 'Copy-UpdateEntries extracts 4-part version package'
+
     $root=New-Fixture 'rfs-loader'
     $directInput="$root\dinput8.dll"
     $dxgi="$root\dxgi.dll"

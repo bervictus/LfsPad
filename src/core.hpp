@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace pad {
@@ -504,4 +506,47 @@ struct SettingsNavigation {
     return false;
   }
 };
+
+inline bool validUpdateVersion(std::string_view version) {
+  if (version.empty() || version.size() > 39)
+    return false;
+  int parts = 0;
+  std::size_t pos = 0;
+  while (pos <= version.size()) {
+    const auto dot = version.find('.', pos);
+    const auto end = dot == std::string_view::npos ? version.size() : dot;
+    const auto part = version.substr(pos, end - pos);
+    if (part.empty() || part.size() > 9)
+      return false;
+    if (part.size() > 1 && part.front() == '0')
+      return false;
+    for (const char ch : part)
+      if (ch < '0' || ch > '9')
+        return false;
+    ++parts;
+    if (dot == std::string_view::npos)
+      break;
+    pos = dot + 1;
+    if (pos == version.size())
+      return false;
+  }
+  return parts == 3 || parts == 4;
+}
+
+inline bool parseUpdateOfferPayload(std::string_view result, std::string &versionOut,
+                                    std::string &hashOut) {
+  if (result.size() < 6 || result.substr(0, 6) != "offer ")
+    return false;
+  const auto space = result.find(' ', 6);
+  if (space == std::string_view::npos)
+    return false;
+  const auto version = result.substr(6, space - 6);
+  const auto hash = result.substr(space + 1);
+  if (!validUpdateVersion(version) || hash.size() != 64 ||
+      hash.find_first_not_of("0123456789abcdef") != std::string_view::npos)
+    return false;
+  versionOut.assign(version.data(), version.size());
+  hashOut.assign(hash.data(), hash.size());
+  return true;
+}
 } // namespace pad
