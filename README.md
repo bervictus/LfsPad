@@ -14,6 +14,9 @@
   <img src="https://img.shields.io/badge/LFS-0.8C38%20%C2%B7%200.8C39%20%C2%B7%200.8C40-D26220?labelColor=0D1520" alt="Desteklenen LFS Sürümleri" />
   <img src="https://img.shields.io/badge/Windows-32--bit-2B6CB0?labelColor=0D1520" alt="Windows 32-bit" />
   <img src="https://img.shields.io/badge/XInput%20%C2%B7%20PlayStation%20%C2%B7%20SDL3-38A169?labelColor=0D1520" alt="Kontrolcü Desteği" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/bervictus/LfsPad?label=Lisans&color=68A8FF&labelColor=0D1520" alt="MIT Lisansı" />
+  </a>
 </p>
 
 **Live for Speed menülerinden garaja, piste ve RFS arayüzüne kadar tam gamepad desteği.**  
@@ -196,3 +199,4 @@ Windows’ta CMake ve Ninja kuruluysa proje dizininde PowerShell açıp şu iki 
 | 📋 [CHANGELOG.md](CHANGELOG.md) | `v0.1.0` sürümünden `v0.5.0` sürümüne değişiklik geçmişi |
 | ✅ [VALIDATION.md](VALIDATION.md) | Otomatik çekirdek, sanal kontrolcü ve kurulum test kayıtları |
 | 🔒 [SECURITY.md](SECURITY.md) | Yerel InSim ağı, SHA-256 doğrulamalı güncelleme politikası ve açık bildirim rehberi |
+| ⚖️ [LICENSE](LICENSE) | MIT Lisansı (üçüncü taraf lisanslar paket içinde yer alır) |
