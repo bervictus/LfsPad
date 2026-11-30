@@ -1,6 +1,6 @@
 # LfsPad mimarisi
 
-LfsPad, Windows için 32 bit LFS **0.8C38** (`77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52`) ve **0.8C39** (`B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881`) sürümlerini doğrulanmış profillerle destekler. Aşağıdaki örnek adresler 0.8C38 baz alınarak listelenmiştir; her iki sürümün RVA eşlemesi `src/lfs_profile.hpp` dosyasında tutulur. Başka bir sürümde aynı adresler farklı kodu gösterebilir. Oyun EXE'si ve oyun varlıkları dağıtıma dahil değildir.
+LfsPad, Windows için 32 bit LFS **0.8C38** (`77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52`), **0.8C39** (`B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881`) ve **0.8C40** (`A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7`) sürümlerini doğrulanmış profillerle destekler. Aşağıdaki örnek adresler 0.8C38 baz alınarak listelenmiştir; desteklenen sürümlerin RVA eşlemeleri `src/lfs_profile.hpp` dosyasında tutulur. Başka bir sürümde aynı adresler farklı kodu gösterebilir. Oyun EXE'si ve oyun varlıkları dağıtıma dahil değildir.
 
 ## Yükleme ve çizim
 

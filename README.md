@@ -20,7 +20,7 @@ Kurucu, LFS’nin başlangıç betiğinde ayarlı olan InSim portunu kullanır. 
 
 ## Hangi kontrolcülerle çalışıyor?
 
-Mod **Windows için Live for Speed 0.8C38 ve 0.8C39’un 32 bit sürümlerine** göre hazırlandı.
+Mod **Windows için Live for Speed 0.8C38, 0.8C39 ve 0.8C40’ın 32 bit sürümlerine** göre hazırlandı.
 
 | Kontrolcü | Bağlantı |
 |---|---|

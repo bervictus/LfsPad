@@ -941,6 +941,22 @@ int main() {
             matched08C39->raceMenuCallback == 0x08e940 &&
             matched08C39->autoClutchValue == 0x2805bc,
         "central build profile resolves all verified 0.8C39 RVAs");
+  const auto *matched08C40 = findLfsProfile(lfsProfiles[2].sha256);
+  check(matched08C40 == &lfsProfiles[2] &&
+            std::string(matched08C40->version) == "0.8C40" &&
+            matched08C40->buttonCount == 0x28d994 &&
+            matched08C40->buttonTable == 0x28da20 &&
+            matched08C40->modal == 0x49d294 &&
+            matched08C40->nativeTextDialog == 0x95fc38 &&
+            matched08C40->optionsWindow == 0x492294 &&
+            matched08C40->optionsRender == 0x111b40 &&
+            matched08C40->optionsRenderOperand == 0x111ab2 &&
+            matched08C40->optionsSelect == 0x1120b0 &&
+            matched08C40->optionsSelectOperand == 0x111b9e &&
+            matched08C40->mainMenuCallback == 0x084f50 &&
+            matched08C40->raceMenuCallback == 0x08eb10 &&
+            matched08C40->autoClutchValue == 0x2815bc,
+        "central build profile resolves all verified 0.8C40 RVAs");
   auto wrongDigest = lfsProfiles[0].sha256;
   wrongDigest[0] ^= 0xff;
   check(findLfsProfile(wrongDigest) == nullptr,
