@@ -25,6 +25,9 @@ DrivingTelemetry drivingTelemetry() {
 }
 
 static SRWLOCK motorsLock = SRWLOCK_INIT;
+static HANDLE watchdogTimer = nullptr;
+static bool watchdogActive = false;
+static constexpr DWORD idleWatchdogMs = 0x7fffffffu;
 static ControllerId motorSlot = -1;
 static MotorLevels motorLevelsSent;
 static ULONGLONG lastCommand = 0, lastWrite = 0;
@@ -43,6 +46,10 @@ static DWORD clearMotors() {
     log("Rumble stop: device=%lld status=%lu", static_cast<long long>(motorSlot), result);
   motorSlot = -1;
   motorLevelsSent = {};
+  if (watchdogTimer && watchdogActive) {
+    ChangeTimerQueueTimer(nullptr, watchdogTimer, idleWatchdogMs, idleWatchdogMs);
+    watchdogActive = false;
+  }
   return result;
 }
 
@@ -59,25 +66,34 @@ void stopMotors() {
   ReleaseSRWLockExclusive(&motorsLock);
 }
 
+void shutdownMotors() {
+  HANDLE timer = nullptr;
+  AcquireSRWLockExclusive(&motorsLock);
+  clearMotors();
+  timer = watchdogTimer;
+  watchdogTimer = nullptr;
+  watchdogActive = false;
+  ReleaseSRWLockExclusive(&motorsLock);
+  if (timer)
+    DeleteTimerQueueTimer(nullptr, timer, INVALID_HANDLE_VALUE);
+}
+
 DWORD driveMotors(ControllerId slot, MotorLevels levels, HWND window, bool diagnostic) {
   if (slot < 0 || (!levels.left && !levels.right)) {
     stopMotors();
     return ERROR_SUCCESS;
   }
-  // The module is loaded for the life of the game. A Windows timer queue
-  // clears any active command even if Present stops delivering frames.
-  static const bool ready = [] {
-    HANDLE timer = nullptr;
-    return CreateTimerQueueTimer(&timer, nullptr, watchdog, nullptr,
-                                 40, 40, WT_EXECUTEDEFAULT);
-  }();
-  if (!ready)
-    return ERROR_NOT_READY;
   AcquireSRWLockExclusive(&motorsLock);
   if (stopping.load() || GetForegroundWindow() != window) {
     clearMotors();
     ReleaseSRWLockExclusive(&motorsLock);
     return ERROR_CANCELLED;
+  }
+  if (!watchdogTimer &&
+      !CreateTimerQueueTimer(&watchdogTimer, nullptr, watchdog, nullptr,
+                             idleWatchdogMs, idleWatchdogMs, WT_EXECUTEDEFAULT)) {
+    ReleaseSRWLockExclusive(&motorsLock);
+    return ERROR_NOT_READY;
   }
   const auto now = GetTickCount64();
   if (motorSlot != slot && clearMotors() == ERROR_BUSY) {
@@ -109,6 +125,9 @@ DWORD driveMotors(ControllerId slot, MotorLevels levels, HWND window, bool diagn
       clearMotors();
     }
   }
+  if (motorSlot >= 0 && !watchdogActive &&
+      ChangeTimerQueueTimer(nullptr, watchdogTimer, 40, 40))
+    watchdogActive = true;
   ReleaseSRWLockExclusive(&motorsLock);
   return result;
 }

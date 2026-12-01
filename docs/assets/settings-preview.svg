@@ -141,7 +141,7 @@
   <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
     <text x="600" y="66" fill="#FFFFFF" font-weight="600">LfsPad v0.5.0</text>
     <text x="600" y="84" fill="#FFFFFF">Kontrolcü: XInput 1</text>
-    <text x="600" y="102" fill="#FFFFFF">LFS 0.8C40</text>
+    <text x="600" y="102" fill="#FFFFFF">LFS 0.8C41</text>
     <text x="600" y="120" fill="#FFFFFF">LT+RT ile ayarları aç/kapat.</text>
     <text x="600" y="138" fill="#FFFFFF">LB/RB ile sütun değiştir.</text>
 

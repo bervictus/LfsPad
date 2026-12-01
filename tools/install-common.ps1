@@ -2,6 +2,7 @@ $script:SupportedGameBuilds = [ordered]@{
     '0.8C38' = '77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52'
     '0.8C39' = 'B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881'
     '0.8C40' = 'A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7'
+    '0.8C41' = 'B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E'
 }
 
 function Get-SupportedGameBuild([string]$ExePath) {
@@ -108,6 +109,25 @@ function New-BackupFolder([string]$Root, [string]$Prefix='') {
     $backup=Join-Path $Root "addons\LfsPad\backups\$name"
     Assert-SafePath $backup -Directory
     [IO.Directory]::CreateDirectory($backup).FullName
+}
+
+function Remove-OldBackups([string]$Root, [string]$KeepBackupDirectory='', [int]$MaxUpdateBackups=3) {
+    $backupsDir=Join-Path $Root 'addons\LfsPad\backups'
+    if (![IO.Directory]::Exists($backupsDir)) { return }
+    Assert-SafePath $backupsDir -Directory
+    $keep=if ($KeepBackupDirectory) { [IO.Path]::GetFullPath($KeepBackupDirectory).TrimEnd('\') } else { '' }
+    $entries=@(Get-ChildItem -LiteralPath $backupsDir -Directory | Where-Object {
+        !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        $_.Name -cmatch '^(update|worker)-' -and
+        (!$keep -or ![String]::Equals([IO.Path]::GetFullPath($_.FullName).TrimEnd('\'), $keep, [StringComparison]::OrdinalIgnoreCase))
+    } | Sort-Object @{Expression={$_.LastWriteTimeUtc}; Descending=$true}, @{Expression={$_.Name}; Descending=$true})
+    if ($entries.Count -le $MaxUpdateBackups) { return }
+    foreach ($stale in $entries[$MaxUpdateBackups..($entries.Count - 1)]) {
+        try {
+            Assert-SafePath $stale.FullName -Directory
+            Remove-Item -LiteralPath $stale.FullName -Recurse -Force
+        } catch { }
+    }
 }
 
 function Add-UpdateWorkerChanges([string]$Root, [string]$Source, [string]$Backup,

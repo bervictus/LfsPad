@@ -961,6 +961,25 @@ int main() {
             matched08C40->autoClutchValue == 0x2815bc &&
             matched08C40->paletteBlack == 0x43c32c,
         "central build profile resolves all verified 0.8C40 RVAs");
+  const auto *matched08C41 = findLfsProfile(lfsProfiles[3].sha256);
+  check(matched08C41 == &lfsProfiles[3] &&
+            std::string(matched08C41->version) == "0.8C41" &&
+            matched08C41->buttonCount == 0x28d9f4 &&
+            matched08C41->buttonTable == 0x28da80 &&
+            matched08C41->modal == 0x49d2fc &&
+            matched08C41->exitFlag == 0x49de98 &&
+            matched08C41->nativeTextDialog == 0x95fcb0 &&
+            matched08C41->optionsWindow == 0x4922fc &&
+            matched08C41->optionsRender == 0x111cb0 &&
+            matched08C41->optionsRenderOperand == 0x111c22 &&
+            matched08C41->optionsSelect == 0x112220 &&
+            matched08C41->optionsSelectOperand == 0x111d0e &&
+            matched08C41->windowClose == 0x129770 &&
+            matched08C41->mainMenuCallback == 0x085010 &&
+            matched08C41->raceMenuCallback == 0x08ebd0 &&
+            matched08C41->autoClutchValue == 0x2815d0 &&
+            matched08C41->paletteBlack == 0x43c394,
+        "central build profile resolves all verified 0.8C41 RVAs");
   auto wrongDigest = lfsProfiles[0].sha256;
   wrongDigest[0] ^= 0xff;
   check(findLfsProfile(wrongDigest) == nullptr,
@@ -979,7 +998,7 @@ int main() {
   }
   SettingsNavigation nav;
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 15 && nav.rightCount() == 10,
+            nav.leftRow == 0 && nav.leftCount() == 15 && nav.rightCount() == 9,
         "settings navigation initializes cleanly on main left column");
   nav.moveVertical(-1);
   check(nav.leftRow == 14, "moving up from top main left row wraps to bottom");
@@ -991,12 +1010,12 @@ int main() {
   check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 0,
         "pressing right on version row moves focus to right action column");
   nav.moveVertical(-1);
-  check(nav.rightRow == 9, "right column wraps upward onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 8,
+  check(nav.rightRow == 8, "right column wraps upward onto cancel");
+  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 7,
         "pressing left on cancel moves onto save");
-  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 9,
+  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 8,
         "pressing right on save moves onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 8,
+  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 7,
         "moving back left from cancel reaches save");
   check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
         "pressing left on save returns focus to left column");

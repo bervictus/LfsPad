@@ -132,7 +132,29 @@ try {
     Check (![IO.File]::Exists($dxgi)) 'uninstall removes only LfsPad loader'
     Check ((Get-FileHash -LiteralPath $directInput).Hash -eq $rfsUpdateHash) 'uninstall preserves latest RFS loader'
     Check (![IO.File]::Exists("$root\addons\LfsPad\installation.json")) 'active manifest removed'
+    Check (![IO.File]::Exists($worker)) 'uninstall cleans update worker files'
+    Check (Test-Path -LiteralPath "$root\addons\LfsPad\backups") 'uninstall retains backup directory'
     Check ((Get-FileHash -LiteralPath $ini).Hash -eq $iniHash) 'uninstall preserves settings'
+
+    . "$projectRoot\tools\install-common.ps1"
+    $pruneRoot=New-Fixture 'prune-backups'
+    $initialBackup="$pruneRoot\addons\LfsPad\backups\20260101-000000-init"
+    [IO.Directory]::CreateDirectory($initialBackup) | Out-Null
+    $staleBackups=@()
+    for ($bi=1; $bi -le 5; $bi++) {
+        $kind=if ($bi -eq 2) { 'worker' } else { 'update' }
+        $dir="$pruneRoot\addons\LfsPad\backups\$kind-20260101-00000$bi-test"
+        $created=[IO.Directory]::CreateDirectory($dir)
+        $created.LastWriteTimeUtc=[DateTime]::new(2026,1,1,0,0,$bi,[DateTimeKind]::Utc)
+        $staleBackups+=$dir
+    }
+    Remove-OldBackups $pruneRoot $initialBackup 3
+    Check ((Test-Path -LiteralPath $initialBackup) -and
+           !(Test-Path -LiteralPath $staleBackups[0]) -and
+           !(Test-Path -LiteralPath $staleBackups[1]) -and
+           (Test-Path -LiteralPath $staleBackups[2]) -and
+           (Test-Path -LiteralPath $staleBackups[3]) -and
+           (Test-Path -LiteralPath $staleBackups[4])) 'Remove-OldBackups keeps initial backup and newest 3 update/worker backups'
 
     foreach ($restored in @($false,$true)) {
         $root=New-Fixture "legacy-$restored"

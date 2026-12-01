@@ -32,8 +32,26 @@ std::wstring path(const wchar_t *name) {
   std::wstring s(p, length);
   return s.substr(0, s.find_last_of(L"\\/") + 1) + name;
 }
+static std::mutex logMutex;
+
 void log(const char *fmt, ...) {
-  FILE *f = _wfopen(path(L"LfsPad.log").c_str(), L"ab");
+  std::lock_guard<std::mutex> lock(logMutex);
+  const auto logPath = path(L"LfsPad.log");
+  if (logPath.empty())
+    return;
+  static unsigned logWriteCount = 0;
+  if ((logWriteCount++ & 63u) == 0) {
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    constexpr DWORD maxLogBytes = 512 * 1024;
+    if (GetFileAttributesExW(logPath.c_str(), GetFileExInfoStandard, &info) &&
+        !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
+        (info.nFileSizeHigh || info.nFileSizeLow >= maxLogBytes)) {
+      const auto prevPath = path(L"LfsPad.previous.log");
+      if (!prevPath.empty())
+        MoveFileExW(logPath.c_str(), prevPath.c_str(), MOVEFILE_REPLACE_EXISTING);
+    }
+  }
+  FILE *f = _wfopen(logPath.c_str(), L"ab");
   if (!f)
     return;
   std::fprintf(f, "[%llu] ", GetTickCount64());
@@ -83,11 +101,10 @@ const LfsBuildProfile *activeBuildProfile() {
   static const LfsBuildProfile *const profile = detectBuildProfile();
   return profile;
 }
-bool supportedBuild() {
-  return activeBuildProfile() != nullptr;
-}
 
 static bool patch(void **slot, void *value, void **old) {
+  static std::mutex patchMutex;
+  std::lock_guard<std::mutex> lock(patchMutex);
   DWORD prot;
   if (!VirtualProtect(slot, sizeof(void *), PAGE_READWRITE, &prot))
     return false;
@@ -118,7 +135,7 @@ static HRESULT STDMETHODCALLTYPE resizeHook(IDXGISwapChain *s, UINT n, UINT w,
   releaseTarget();
   return resizeOriginal(s, n, w, h, format, flags);
 }
-void installGraphicsHook() {
+static void installGraphicsHook() {
   if (graphicsInstalled)
     return;
   WNDCLASSW cls{};
@@ -901,23 +918,29 @@ static HRESULT STDMETHODCALLTYPE swapHook(IDXGIFactory *f, IUnknown *d,
   }
   return hr;
 }
-static HRESULT createGameFactory(Factory factory, REFIID iid, void **out) {
-  const HRESULT hr = factory(iid, out);
-  if (SUCCEEDED(hr) && out && *out && IsEqualGUID(iid, __uuidof(IDXGIFactory1))) {
-    (void)activeBuildProfile();
-    static std::once_flag networkHooks;
-    std::call_once(networkHooks, [] {
-      processCompatibility();
-      installNetworkHooks();
-    });
-    static const bool swapHooked = [&] {
-      auto t = *reinterpret_cast<void ***>(*out);
-      return patch(t + 10, reinterpret_cast<void *>(swapHook),
-                   reinterpret_cast<void **>(&swapOriginal));
-    }();
-    (void)swapHooked;
+static void hookGameFactory(void *factoryObject) {
+  if (!factoryObject)
+    return;
+  IDXGIFactory1 *factory1 = nullptr;
+  if (FAILED(reinterpret_cast<IUnknown *>(factoryObject)
+                 ->QueryInterface(__uuidof(IDXGIFactory1),
+                                  reinterpret_cast<void **>(&factory1))) ||
+      !factory1)
+    return;
+  (void)activeBuildProfile();
+  static std::once_flag networkHooks;
+  std::call_once(networkHooks, [] {
+    processCompatibility();
+    installNetworkHooks();
+  });
+  {
+    std::lock_guard<std::mutex> lock(hooksMutex);
+    auto t = *reinterpret_cast<void ***>(factory1);
+    if (t[10] != reinterpret_cast<void *>(swapHook))
+      patch(t + 10, reinterpret_cast<void *>(swapHook),
+            reinterpret_cast<void **>(&swapOriginal));
   }
-  return hr;
+  factory1->Release();
 }
 // Only exchange an already resolved import here. All loading, hashing and
 // graphics work is deferred until the game calls an import outside the
@@ -970,12 +993,18 @@ extern "C" HRESULT WINAPI forwardFactory(REFIID iid, void **out) {
 }
 extern "C" HRESULT WINAPI forwardFactory1(REFIID iid, void **out) {
   static const auto factory = reinterpret_cast<pad::Factory>(pad::systemDxgiProc("CreateDXGIFactory1"));
-  return factory ? pad::createGameFactory(factory, iid, out) : DXGI_ERROR_UNSUPPORTED;
+  const HRESULT hr = factory ? factory(iid, out) : DXGI_ERROR_UNSUPPORTED;
+  if (SUCCEEDED(hr) && out && *out && IsEqualGUID(iid, __uuidof(IDXGIFactory1)))
+    pad::hookGameFactory(*out);
+  return hr;
 }
 extern "C" HRESULT WINAPI forwardFactory2(UINT flags, REFIID iid, void **out) {
   using Fn = HRESULT(WINAPI *)(UINT, REFIID, void **);
   static const auto factory = reinterpret_cast<Fn>(pad::systemDxgiProc("CreateDXGIFactory2"));
-  return factory ? factory(flags, iid, out) : DXGI_ERROR_UNSUPPORTED;
+  const HRESULT hr = factory ? factory(flags, iid, out) : DXGI_ERROR_UNSUPPORTED;
+  if (SUCCEEDED(hr) && out && *out)
+    pad::hookGameFactory(*out);
+  return hr;
 }
 extern "C" HRESULT WINAPI forwardAdapterRemoval() {
   using Fn = HRESULT(WINAPI *)();

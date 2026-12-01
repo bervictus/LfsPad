@@ -4,6 +4,12 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.7.0
+
+- **LFS 0.8C41 (32 bit, SHA-256: `B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E`)** çalıştırılabilir dosyası `0.8C38` referansıyla karşılaştırılarak tüm 49 RVA ve `native_options.cpp` (`0x68` / `0xE8`) çalışma zamanı değişmezleri (`optionsRenderOperand`, `optionsSelectOperand`, `windowClose`, `exitFlag`, `nativeTextDialog`, renk paletleri, garaj/liste/menü callback'leri ve `autoClutchValue`) `dumpbin /DISASM` üzerinden doğrulandı ve `src/lfs_profile.hpp` ile `tests/core_tests.cpp` dosyalarına eklendi.
+- **Kararlılık, temizlik ve modülerleştirme (Aşama 1–3):** Dinamik yazı tipi yolu, çift tamponlu kaplama, D3D11/ImGui kapanış temizliği, `log()` kilidi/döndürmesi, `CreateDXGIFactory2` kancası, boşta uyuyan titreşim zamanlayıcısı, sağ sütun/yedek temizliği ve `src/runtime.cpp` → 7 modül ayrımı derlenerek test edildi.
+- `core_tests.exe` (**1237** kontrol, `0.8C38`–`0.8C41` RVA doğrulamaları dahil), `controller_tests.exe` ve `tests/install_tests.ps1` hem `0.8C38` hem `0.8C41` `LFS.exe` üzerinde geçti. Oyun içi canlı `0.7.0` / `0.8C41` testi kullanıcı başlatmasına bağlıdır.
+
 ## LfsPad 0.6.1
 
 - `C:\LFS\addons\LfsPad\update\status.log` ve `C:\LFS\LfsPad.log` günlükleri ile `LFS.exe` (`0.8C38` ve `0.8C40`) disassembly incelemesi sonucunda `/exit` sonrası `Seçenekler → LfsPad` alt penceresinin kapanmadığı (`0x89DE2C` / `0x89CE38` çıkış bayrağı denetimi eksikliği) doğrulandı ve `native_options.cpp`, `lfs_profile.hpp`, `runtime.cpp`, `core.hpp` ile `tools/update.ps1` içinde giderildi.

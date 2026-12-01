@@ -67,6 +67,7 @@ try {
             $backup=New-BackupFolder $gameRoot 'worker-'
             Add-UpdateWorkerChanges $gameRoot $WorkerSource $backup $changes
             Set-InstallationFiles $gameRoot $backup $changes
+            Remove-OldBackups $gameRoot $old.BackupDirectory 3
         }
         Write-Output 'This LfsPad build is already installed.'
         return
@@ -120,6 +121,7 @@ try {
     $changes[$manifestFile]="$backup\installation.new"
     Add-UpdateWorkerChanges $gameRoot $WorkerSource $backup $changes
     Set-InstallationFiles $gameRoot $backup $changes -NewLoader:$newLoader
+    if ($Update) { Remove-OldBackups $gameRoot $manifest.BackupDirectory 3 }
     $operation=if ($Update) { 'Updated' } else { 'Installed' }
     Write-Output "$operation LfsPad. Backup: $backup"
 } finally { $lock.Dispose() }

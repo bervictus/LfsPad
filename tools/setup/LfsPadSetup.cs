@@ -51,7 +51,8 @@ namespace LfsPadSetup
         {
             "77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52",
             "B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881",
-            "A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7"
+            "A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7",
+            "B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E"
         };
 
         private enum Page { Welcome, Folder, Working, Finished }
@@ -318,7 +319,7 @@ namespace LfsPadSetup
         private void RefreshActions()
         {
             Text = Ui.T("LfsPad Kurulumu", "LfsPad Setup");
-            subtitle.Text = "LfsPad " + Application.ProductVersion + "  •  Live for Speed 0.8C38–0.8C40";
+            subtitle.Text = "LfsPad " + Application.ProductVersion + "  •  Live for Speed 0.8C38–0.8C41";
             folder.AccessibleName = folderLabel.Text = Ui.T("Oyun klasörü", "Game folder");
             browse.Text = Ui.T("Göz at…", "Browse…");
             remove.Text = Ui.T("LfsPad’i kaldır…", "Uninstall LfsPad…");
