@@ -25,7 +25,7 @@ Copy-Item -LiteralPath $license -Destination "$packageRoot\Dear-ImGui-LICENSE.tx
 Copy-Item -LiteralPath "$projectRoot\CMakeLists.txt","$projectRoot\.gitignore" -Destination $sourceRoot -Force
 Get-ChildItem -LiteralPath "$projectRoot\src" -File | Copy-Item -Destination "$sourceRoot\src" -Force
 Get-ChildItem -LiteralPath "$projectRoot\tools" -Filter '*.ps1' -File | Copy-Item -Destination "$sourceRoot\tools" -Force
-Copy-Item -LiteralPath "$projectRoot\tools\setup\LfsPadSetup.cs" -Destination "$sourceRoot\tools\setup" -Force
+Get-ChildItem -LiteralPath "$projectRoot\tools\setup" -File | Copy-Item -Destination "$sourceRoot\tools\setup" -Force
 Get-ChildItem -LiteralPath "$projectRoot\tests" -File | Copy-Item -Destination "$sourceRoot\tests" -Force
 Copy-Item -LiteralPath $license -Destination "$sourceRoot\Dear-ImGui-LICENSE.txt" -Force
 foreach ($root in @($packageRoot,$sourceRoot)) {

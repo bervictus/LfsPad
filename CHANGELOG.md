@@ -4,6 +4,22 @@
 
 ---
 
+## [v0.5.2.1] — 2026-12-01
+
+### Türkçe
+- **Modern Kurulum Sihirbazı (`tools/setup/LfsPadSetup.cs`, `lfspad.ico`, `LfsPadSetup.manifest`):** Eski basit form yerine klasik InstallShield / Windows 11 tarzında iki panelli yeni kurulum sihirbazı tasarlandı:
+  - Koyu motorsport sol yan panel, LfsPad amblemi, sürüm rozeti ve 4 adımlı canlı ilerleme göstergesi.
+  - Yüksek DPI (`PerMonitorV2`) bildirimi ve çok boyutlu özel `lfspad.ico` uygulama simgesi.
+  - Modern Windows klasör seçici (`IFileOpenDialog`), seçilen `LFS.exe` sürümünü (`0.8C38`–`0.8C41`) hash ile doğrulayan canlı durum kartı, özel yuvarlatılmış düğmeler ve akıcı ilerleme çubuğu.
+
+### English
+- **Modern Setup Wizard (`tools/setup/LfsPadSetup.cs`, `lfspad.ico`, `LfsPadSetup.manifest`):** Replaced the legacy basic dialog with a clean two-pane InstallShield / Windows 11-style setup wizard:
+  - Dark motorsport left sidebar featuring the LfsPad emblem, version pill, and 4-step progress tracker.
+  - High-DPI (`PerMonitorV2`) Win32 manifest and custom multi-size `lfspad.ico` application icon.
+  - Native Windows `IFileOpenDialog` folder picker, live SHA-256 build verification card (`0.8C38`–`0.8C41`), custom rounded buttons, and smooth progress indicator.
+
+---
+
 ## [v0.5.2] — 2026-12-01
 
 ### Türkçe
