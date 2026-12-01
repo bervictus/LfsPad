@@ -11,7 +11,7 @@
   <a href="https://github.com/bervictus/LfsPad/releases">
     <img src="https://img.shields.io/github/downloads/bervictus/LfsPad/total?label=Downloads&color=DAFF57&labelColor=0D1520" alt="Total Downloads" />
   </a>
-  <img src="https://img.shields.io/badge/LFS-0.8C38%20%C2%B7%200.8C39%20%C2%B7%200.8C40-D26220?labelColor=0D1520" alt="Supported LFS Builds" />
+  <img src="https://img.shields.io/badge/LFS-0.8C38%20%C2%B7%200.8C39%20%C2%B7%200.8C40%20%C2%B7%200.8C41-D26220?labelColor=0D1520" alt="Supported LFS Builds" />
   <img src="https://img.shields.io/badge/Windows-32--bit-2B6CB0?labelColor=0D1520" alt="Windows 32-bit" />
   <img src="https://img.shields.io/badge/XInput%20%C2%B7%20PlayStation%20%C2%B7%20SDL3-38A169?labelColor=0D1520" alt="Controller Support" />
   <a href="LICENSE">
@@ -139,6 +139,7 @@ With LFS closed, unzip `LfsPad-<version>-rfs-win32.zip` and run PowerShell from 
 | **0.8C38** | Full support | Verified menu, garage, list, native Options, and auto-clutch profiles |
 | **0.8C39** | Full support | Full verified RVA profile (`src/lfs_profile.hpp`) |
 | **0.8C40** | Full support | Full verified RVA profile (`src/lfs_profile.hpp`) |
+| **0.8C41** | Full support | Full verified RVA profile (`src/lfs_profile.hpp`) |
 | Other / newer builds | Safe fallback | Native menu patches disable cleanly; driving features, `R3` / RFS pointer, and keyboard stay active |
 
 ### Controllers

@@ -75,7 +75,7 @@ inline constexpr std::uintptr_t resolveProfileRva(const LfsBuildProfile &profile
   return member ? profile.*member : 0;
 }
 
-inline constexpr std::array<LfsBuildProfile, 3> lfsProfiles{{
+inline constexpr std::array<LfsBuildProfile, 4> lfsProfiles{{
     {
         "0.8C38",
         {0x77, 0x60, 0x6E, 0x57, 0x88, 0x5F, 0xEC, 0x33, 0xCD, 0xDA, 0xBD,
@@ -246,6 +246,63 @@ inline constexpr std::array<LfsBuildProfile, 3> lfsProfiles{{
         0x137bb0, // replaysListCallback
         0x0a75b0, // serversListCallback
         0x0f4960, // modsListCallback
+    },
+    {
+        "0.8C41",
+        {0xB5, 0x92, 0x12, 0x80, 0x78, 0xE3, 0x3D, 0x30, 0xD3, 0x97, 0x1E,
+         0xE1, 0xFA, 0x81, 0xA4, 0xBC, 0x61, 0x32, 0x29, 0x31, 0x2F, 0x12,
+         0x67, 0xD1, 0x09, 0x69, 0x42, 0xA8, 0xE7, 0x49, 0x92, 0x3E},
+        0x28d9f4, // buttonCount
+        0x28da80, // buttonTable
+        0x49d2fc, // modal
+        0x49de98, // exitFlag
+        0x95fcb0, // nativeTextDialog
+        0x43c398, // selectedColour
+        0x4922fc, // optionsWindow
+        0x4922f8, // optionsRoot
+        0x111cb0, // optionsRender
+        0x112220, // optionsSelect
+        0x111c22, // optionsRenderOperand
+        0x111d0e, // optionsSelectOperand
+        0x112160, // optionsNativeSelect
+        0x2b0590, // optionsSelected
+        0x2b0594, // optionsDisplayed
+        0x129770, // windowClose
+        0x12c700, // windowKey
+        0x12c7b0, // windowMouse
+        0x129660, // windowAttachChild
+        0x02cea0, // buttonRegister
+        0x43c3e0, // paletteHeader
+        0x43c3e8, // paletteNormal
+        0x43c394, // paletteBlack
+        0x085010, // mainMenuCallback
+        0x08ebd0, // raceMenuCallback
+        0x0acbb0, // singlePlayerNavCallback
+        0x0aca70, // singlePlayerGoCallback
+        0x10b5a0, // controlsTabCallback
+        0x10b5c0, // controlsAssignCallback
+        0x0c9860, // autoClutchCallback
+        0x2815d0, // autoClutchValue
+        0x0b47c0, // garageOkCallback
+        0x141ee0, // garageTabCallback
+        0x0b2140, // garageViewerCallback
+        0x0b60f0, // garageSkinsOpenCallback
+        0x142000, // garageSkinPrefixCallback
+        0x13e860, // garageSkinsModalCallback
+        0x13e8a0, // garageSkinsRowCallback
+        0x0b4dd0, // garageSetupCallback1
+        0x0b4df0, // garageSetupCallback2
+        0x0b5000, // garageColourCallback
+        0x0b4ff0, // garagePresetCallback
+        0x0b3790, // garageViewerLightCallback
+        0x0b37a0, // garageViewerLodCallback
+        0x0b5220, // garageColourSlider1
+        0x0b52d0, // garageColourSlider2
+        0x0b37c0, // garageViewerSlider
+        0x04ca80, // modsSearchClearCallback
+        0x137fa0, // replaysListCallback
+        0x0a7700, // serversListCallback
+        0x0f4a80, // modsListCallback
     },
 }};
 

@@ -6,6 +6,7 @@
 namespace pad {
 static SOCKET socketFd = INVALID_SOCKET;
 static bool connecting = false, ready = false;
+static bool initLogged = false, hadKnownState = false;
 static ULONGLONG retry = 0, last = 0;
 static ULONGLONG lastState = 0;
 static SimState state;
@@ -22,6 +23,10 @@ static void disconnect() {
     closesocket(socketFd);
   socketFd = INVALID_SOCKET;
   connecting = ready = false;
+  if (hadKnownState) {
+    initLogged = false;
+    hadKnownState = false;
+  }
   state = {};
   replay = {};
   carTelemetry = {};
@@ -145,7 +150,10 @@ SimState pollSim() {
     connecting = false;
     ready = true;
     last = lastState = now;
-    log("Local InSim UDP initialisation sent");
+    if (!initLogged) {
+      log("Local InSim UDP initialisation sent");
+      initLogged = true;
+    }
   }
   if (ready) {
     if (now - lastState > 5000) {
@@ -178,6 +186,7 @@ SimState pollSim() {
           state.flags = (unsigned short)(p[8] | p[9] << 8);
           state.viewedPlayer = p[11];
           state.known = true;
+          hadKnownState = true;
           lastState = now;
         }
         // IS_NPL marks AI and remote drivers in PType. OutSim in single

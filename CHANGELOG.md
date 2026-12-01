@@ -4,6 +4,25 @@
 
 ---
 
+## [v0.5.2] — 2026-12-01
+
+### Türkçe
+- **LFS 0.8C41 (32-bit) tam desteği (`src/lfs_profile.hpp`, `tools/install-common.ps1`, `tools/setup/LfsPadSetup.cs`):** `0.8C38`, `0.8C39` ve `0.8C40` yanında **Live for Speed 0.8C41** (`B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E`) için doğrulanmış tam RVA profili eklendi; yerel **Seçenekler → LfsPad**, menü, garaj, liste ve otomatik debriyaj özellikleri güncellendi.
+- **Kararlılık, iş parçacığı ve kaynak güvenliği:**
+  - `runtime.cpp`: Windows yazı tipi klasörü dinamik (`GetWindowsDirectoryA` + `arial.ttf` yedeği) çözüldü; ImGui glif aralığı Türkçe/Avrupa/ok simgelerini kapsayacak şekilde genişletildi; `overlayTargets`/`overlayShield` çift tamponlandı; `renderMutex` ve `WM_DESTROY`/`WM_NCDESTROY` kapatma (`shutdownRuntime()`) eklendi; gereksiz tıklama/kısayol günlükleri `Diagnostics=1` altına alındı.
+  - `platform.cpp`: `logMutex` ve 512 KB `LfsPad.previous.log` döndürme eklendi; `CreateDXGIFactory2` kanca desteği eklendi.
+  - `rumble.cpp`, `insim.cpp`, `native_options.cpp`: Boşta sıfır CPU tüketen titreşim watchdog zamanlayıcısı (`shutdownMotors()`), tekilleştirilmiş InSim başlatma günlüğü ve atomik `openRequested` eklendi.
+- **Arayüz, kurulum ve yedek temizliği:** Sağ sütundaki yinelenen `"Güncelleme denetle"` düğmesi kaldırıldı; `QuickMenu=Off` + `Yalnızca kısayol` çakışma uyarısı eklendi; `LfsPad.ini` içine `DrivingShortcutsMode` ve `DrivingShortcuts` varsayılanları belgelendi; eski `update-*`/`worker-*` yedek klasörleri otomatik budanıyor (orijinal + en yeni 3 korunuyor) ve kaldırmada `addons\LfsPad\update\*` temizleniyor; kullanıcı ZIP paketinden `VALIDATION.md` çıkarıldı.
+- **Kod modülerleştirmesi:** Monolitik `src/runtime.cpp` dosyası 7 odaklı modüle bölündü (`runtime_state.hpp`, `config.cpp`, `updater.cpp`, `menu_nav.cpp`, `hud.cpp`, `keyboard.cpp`, `settings_ui.cpp`) ve `CMakeLists.txt` / `ARCHITECTURE.md` güncellendi.
+
+### English
+- **Full LFS 0.8C41 (32-bit) support (`src/lfs_profile.hpp`, `tools/install-common.ps1`, `tools/setup/LfsPadSetup.cs`):** Added a verified full RVA profile for **Live for Speed 0.8C41** (`B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E`) alongside `0.8C38`, `0.8C39`, and `0.8C40`.
+- **Stability, thread & resource safety:** Dynamic Windows Fonts path (`GetWindowsDirectoryA` + `arial.ttf` fallback), expanded ImGui glyph ranges, double-buffered overlay state, `renderMutex` + full D3D11/ImGui shutdown cleanup, thread-safe `log()` with 512 KB `LfsPad.previous.log` rotation, `CreateDXGIFactory2` hook support, zero-CPU idle rumble watchdog timer, deduplicated InSim init logs, diagnostic-gated click/shortcut logging, and atomic `openRequested`.
+- **UX & backup hygiene:** Removed duplicate right-column "Check updates" button, added `QuickMenu=Off` + `ChordOnly` conflict warnings, documented `DrivingShortcutsMode`/`DrivingShortcuts` in `LfsPad.ini`, pruned old `update-*`/`worker-*` backup directories (keeping original + newest 3), cleaned `addons\LfsPad\update\*` on uninstall, and excluded `VALIDATION.md` from end-user binary ZIPs.
+- **Code modularization:** Split monolithic `src/runtime.cpp` into 7 focused modules (`runtime_state.hpp`, `config.cpp`, `updater.cpp`, `menu_nav.cpp`, `hud.cpp`, `keyboard.cpp`, `settings_ui.cpp`).
+
+---
+
 ## [v0.5.1.1] — 2026-11-30
 
 ### Türkçe

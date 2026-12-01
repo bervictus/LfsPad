@@ -29,7 +29,8 @@ unsigned char *base = nullptr;
 const LfsBuildProfile *build = nullptr;
 Window page{};
 unsigned previousPage = 1;
-bool installed = false, openRequested = false;
+bool installed = false;
+std::atomic<bool> openRequested{false};
 std::atomic<bool> closeRequested{false};
 std::atomic<unsigned> action{None};
 using ButtonText = std::array<char, 160>;
@@ -59,7 +60,7 @@ void __cdecl onButton(Window *window, unsigned, unsigned value) {
 }
 void __cdecl selectCategory(Window *window, unsigned, unsigned) {
   if (window == owner() && optionsOpen())
-    openRequested = true;
+    openRequested.store(true);
 }
 void __cdecl onSlider(Window *, unsigned, unsigned) {}
 void addItem(Window *window, Rect rect, const char *text, Event click, unsigned value,
@@ -150,15 +151,14 @@ void __fastcall openChild(Window *window) {
 Window *__cdecl drawOptions(Window *window) {
   captionCount = 0;
   if (closeRequested.load() || gameExiting())
-    openRequested = false;
-  if (openRequested && window == owner() && window->active && window->child &&
-      !window->child->child && window->child != &page) {
+    openRequested.store(false);
+  if (window == owner() && window->active && window->child &&
+      !window->child->child && window->child != &page && openRequested.exchange(false)) {
     window->child->close(window->child);
     window->pendingPage = settingsPage;
-    openRequested = false;
   }
   if (!window->active)
-    openRequested = false;
+    openRequested.store(false);
   const int first = data<int>(build->buttonCount);
   auto *result = function<Renderer>(build->optionsRender)(window);
   if (!result && data<unsigned>(build->optionsSelected) == settingsPage)
@@ -259,13 +259,13 @@ bool install(unsigned char *image, const LfsBuildProfile &profile) {
 }
 bool canOpen() { return optionsOpen() && owner()->child && !owner()->child->child; }
 bool active() { return optionsOpen() && owner()->child == &page && page.active; }
-void open() { openRequested = canOpen(); }
+void open() { openRequested.store(canOpen()); }
 void leave() {
   if (active())
     function<Event>(build->optionsNativeSelect)(owner(), 0, previousPage);
 }
 void closeForExit() {
-  openRequested = false;
+  openRequested.store(false);
   if (active())
     closeRequested.store(true);
 }

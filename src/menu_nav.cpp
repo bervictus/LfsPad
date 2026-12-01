@@ -1,0 +1,750 @@
+#include "runtime_state.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace pad {
+std::vector<Item> items;
+ListView list;
+std::array<ListView, 3> garageLists;
+ListKind scrollKind = ListKind::None, previousList = ListKind::None;
+int garageViewerItem = -1;
+bool garageViewer = false, garageRoot = false, garageSkins = false, garageModal = false;
+Rect viewerArea{};
+bool viewerDrag = false, colourDragging = false, colourMoved = false, editingGarageColour = false;
+POINT colourDestination{};
+double colourDragTime = 0;
+unsigned garageReturnCallback = 0, garageReturnValue = 0;
+int garageReturnType = -1;
+uintptr_t garageSkinPrefix = 0, garageSkinName = 0;
+std::string lastGarageSkin;
+std::array<ListSelection, 4> listSelections;
+int scrollTarget = -1, scrollSlot = 0, sentOffset = -1;
+double scrollSentAt = 0;
+bool restoreAfterScroll = false;
+int mainMenuInitial = -1, raceFinishItem = -1, raceResumeItem = -1, optionsInitial = -1;
+bool pedalCalibration = false, nativeButtonAssignment = false;
+unsigned mainMenuSelection = 5;
+bool mouseDown = false, cursorDragging = false;
+double mouseRelease = 0;
+
+bool hasCallback(const NativeItem &item, uintptr_t rva) {
+  return rva && item.callback == uintptr_t(imageBase) + rva;
+}
+bool validMenuRect(const Rect &r) {
+  return std::isfinite(r.l) && std::isfinite(r.t) && std::isfinite(r.r) &&
+         std::isfinite(r.b) && r.r - r.l >= .001f && r.b - r.t >= .001f &&
+         r.l >= -1.01f && r.r <= 1.01f && r.t >= -1.01f && r.b <= 1.01f;
+}
+void clearGatheredState() {
+  items.clear();
+  list.kind = ListKind::None;
+  list.entries.clear();
+  list.first = list.visible = list.total = 0;
+  list.columns = 1;
+  for (auto &view : garageLists) {
+    view.entries.clear();
+    view.kind = ListKind::None;
+    view.first = view.visible = view.total = 0;
+    view.scrollUp = view.scrollDown = {};
+  }
+  garageViewer = garageRoot = garageSkins = garageModal = false;
+  garageViewerItem = -1;
+  viewerArea = {-1, -1, 1, 1};
+  garageSkinPrefix = garageSkinName = 0;
+  mainMenuInitial = -1;
+  optionsInitial = -1;
+  modsText = false;
+  pedalCalibration = nativeButtonAssignment = false;
+  raceFinishItem = -1;
+  raceResumeItem = -1;
+}
+bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) {
+  const bool garageContext = garageRoot || garageViewer || garageSkins || garageModal;
+  clearGatheredState();
+  if (!profile.buttonCount || !profile.buttonTable)
+    return false;
+  bool raceMenu = false;
+  const int count = *reinterpret_cast<const int *>(imageBase + profile.buttonCount);
+  if (count < 0 || count > 1024)
+    return false;
+  auto native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
+  const auto raceMenuCallback = profile.raceMenuCallback ? uintptr_t(imageBase + profile.raceMenuCallback) : 0;
+  bool viewerLight = false, viewerLod = false;
+  for (int i = 0; modal && i < count; ++i) {
+    const auto &n = native[i];
+    if (n.owner != modal)
+      continue;
+    garageRoot |= n.type == 0 && hasCallback(n, profile.garageViewerCallback) && n.value == 1;
+    garageSkins |= n.type == 0 && hasCallback(n, profile.garageSkinsModalCallback);
+    viewerLight |= n.type == 0 && hasCallback(n, profile.garageViewerLightCallback);
+    viewerLod |= n.type == 0 && hasCallback(n, profile.garageViewerLodCallback);
+  }
+  garageViewer = viewerLight && viewerLod && !garageRoot;
+  garageModal = modal && inGarageMode && garageContext &&
+                !garageRoot && !garageViewer && !garageSkins;
+  unsigned listOwner = 0;
+  for (int i = 0; i < count; ++i) {
+    auto &n = native[i];
+    auto r = n.rect;
+    // Mods' Search and Author fields become an inline editor without
+    // changing owner or opening the standard text dialog. The native clear
+    // button remains immediately to the right of either focused field.
+    if (modal && n.owner == modal && n.type == 14 && !n.callback && n.value == 0 &&
+        i + 1 < count && validMenuRect(r)) {
+      const auto &clear = native[i + 1];
+      modsText |= clear.owner == modal && clear.type == 0 &&
+          hasCallback(clear, profile.modsSearchClearCallback) &&
+          (clear.value == 1 || clear.value == 2) &&
+          std::abs(r.r - clear.rect.l) < .002f && std::abs(r.t - clear.rect.t) < .002f &&
+          std::abs(r.b - clear.rect.b) < .002f;
+    }
+    if (!n.owner || !n.callback || !validMenuRect(r))
+      continue;
+    if ((garageRoot || garageViewer || garageSkins || garageModal) && n.owner != modal)
+      continue;
+    auto sig = n.callback ^ (n.owner * 16777619u) ^ (unsigned(n.type) << 24) ^
+               unsigned(i * 31);
+    if (n.owner == modal && hasCallback(n, profile.mainMenuCallback) &&
+        n.type == 9 && (n.value == mainMenuSelection ||
+                       (n.value == 5 && mainMenuInitial < 0)))
+      mainMenuInitial = int(items.size());
+    // LFS leaves ISS_GAME set and ISS_DIALOG clear in the race menu. Match
+    // visible controls owned by this modal, not merely any driving HUD item.
+    if (n.owner == modal && raceMenuCallback && n.callback == raceMenuCallback) {
+      raceMenu = true;
+      if (n.type == 3 && n.value == 5)
+        raceFinishItem = int(items.size());
+      if (n.type == 5 && n.value == 0)
+        raceResumeItem = int(items.size());
+    }
+    ListKind kind = ListKind::None;
+    const bool active = profile.selectedColour && n.colour == uintptr_t(imageBase) + profile.selectedColour;
+    const bool optionsTab = nativeOptions::isCategory(n) ||
+                           (profile.optionsWindow &&
+                            n.owner == uintptr_t(imageBase) + profile.optionsWindow &&
+                            hasCallback(n, profile.optionsNativeSelect) && n.type == 4 &&
+                            n.value >= 1 && n.value <= 9);
+    if (optionsTab && (active || optionsInitial < 0))
+      optionsInitial = int(items.size());
+    // LT+RT is a real pedal input while the native Axes / FF page is active.
+    if (active && n.owner == modal && hasCallback(n, profile.controlsTabCallback) &&
+        n.type == 0 && n.value == 5)
+      pedalCalibration = true;
+    if (active && n.owner == modal && n.type == 0 && hasCallback(n, profile.controlsAssignCallback))
+      nativeButtonAssignment = true;
+    if (garageRoot && n.type == 0 && hasCallback(n, profile.garageViewerCallback) && n.value == 1)
+      garageViewerItem = int(items.size());
+    if (garageRoot && n.type == 0 && hasCallback(n, profile.garageSkinPrefixCallback))
+      garageSkinPrefix = n.text;
+    if (garageRoot && n.type == 0 && hasCallback(n, profile.garageSkinsOpenCallback) && n.value == 0)
+      garageSkinName = n.text;
+    if (garageViewer)
+      viewerArea.b = std::min(viewerArea.b, r.t);
+    ListKind garageKind = ListKind::None;
+    if (garageRoot && n.type == 0) {
+      if (hasCallback(n, profile.garageSetupCallback1) || hasCallback(n, profile.garageSetupCallback2))
+        garageKind = ListKind::Setups;
+      else if (hasCallback(n, profile.garageColourCallback))
+        garageKind = ListKind::Colours;
+    } else if (garageSkins && n.type == 0 && hasCallback(n, profile.garageSkinsRowCallback)) {
+      garageKind = ListKind::Skins;
+    }
+    if (garageKind != ListKind::None) {
+      auto &view = garageList(garageKind);
+      view.kind = garageKind;
+      view.entries.push_back({int(items.size()), n.value, n.text});
+    }
+    // A preset is drawn as a marker and a swatch with the same action.
+    bool selectedPreset = false;
+    if (garageRoot && n.type == 2 && hasCallback(n, profile.garagePresetCallback)) {
+      if (n.style != 1 || i == 0)
+        continue;
+      const auto &marker = native[i - 1];
+      if (marker.callback != n.callback || marker.owner != n.owner ||
+          marker.value != n.value || marker.style != 0)
+        continue;
+      r.l = marker.rect.l >= -1.01f && marker.rect.l < r.l ? marker.rect.l : r.l;
+      selectedPreset = profile.selectedColour && marker.colour == uintptr_t(imageBase + profile.selectedColour);
+    }
+    if (hasCallback(n, profile.replaysListCallback) && n.type == 0 && r.r - r.l > .2f)
+      kind = ListKind::Replays; // Use the name column, which shares a callback.
+    if (hasCallback(n, profile.serversListCallback) && n.type == 0)
+      kind = ListKind::Servers;
+    if (hasCallback(n, profile.modsListCallback) && n.type == 0)
+      kind = ListKind::Mods;
+    if (kind != ListKind::None &&
+        (listOwner == 0 || (listOwner == n.owner && list.kind == kind))) {
+      list.kind = kind;
+      listOwner = n.owner;
+      list.entries.push_back({int(items.size()), n.value, n.text});
+    }
+    items.push_back(
+        {r, i, sig, n.type,
+         optionsTab || (hasCallback(n, profile.garageTabCallback) && n.type == 0),
+         selectedPreset || active});
+  }
+  for (auto &view : garageLists) {
+    if (view.entries.empty())
+      continue;
+    const Rect &first = items[view.entries.front().item].rect;
+    const Rect &last = items[view.entries.back().item].rect;
+    for (int i = 1; i + 1 < count; ++i) {
+      const auto &bar = native[i], &up = native[i - 1], &down = native[i + 1];
+      if (bar.type != 42 || bar.owner != modal || bar.callback ||
+          bar.text >= bar.extra || bar.extra > bar.style || bar.style > 100000 ||
+          bar.extra - bar.text != view.entries.size() ||
+          up.type != 49 || down.type != 50 || up.owner != modal ||
+          down.owner != modal || up.value != bar.value || down.value != bar.value ||
+          !validMenuRect(up.rect) || !validMenuRect(down.rect) ||
+          up.rect.r <= last.r || up.rect.l - last.r > (view.kind == ListKind::Skins ? .3f : .007f) ||
+          std::abs(up.rect.t - first.t) > .003f ||
+          std::abs(down.rect.b - last.b) > .003f)
+        continue;
+      view.first = int(bar.text);
+      view.visible = int(bar.extra - bar.text);
+      view.total = int(bar.style);
+      view.scrollUp = up.rect;
+      view.scrollDown = down.rect;
+      break;
+    }
+  }
+  if (listOwner) {
+    for (int i = 0; i < count; ++i) {
+      const auto &n = native[i];
+      if (n.type == 42 && n.owner == listOwner && !n.callback &&
+          n.text < n.extra && n.extra <= n.style && n.style <= 100000 &&
+          n.rect.r > n.rect.l &&
+          n.rect.b > n.rect.t && n.rect.l >= -1.01f && n.rect.r <= 1.01f &&
+          n.rect.t >= -1.01f && n.rect.b <= 1.01f) {
+        list.first = int(n.text);
+        list.visible = int(n.extra - n.text);
+        list.total = int(n.style);
+        break;
+      }
+    }
+    if (list.kind == ListKind::Mods) {
+      const auto top = items[list.entries.front().item].rect.y();
+      list.columns = int(std::count_if(list.entries.begin(), list.entries.end(),
+                                      [&](const ListItem &entry) {
+        return std::abs(items[entry.item].rect.y() - top) < .002f;
+      }));
+    }
+  }
+  return raceMenu;
+}
+void releaseMouse() {
+  if (mouseDown) {
+    INPUT i{};
+    i.type = INPUT_MOUSE;
+    i.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    SendInput(1, &i, sizeof(i));
+    mouseDown = false;
+  }
+  cursorDragging = false;
+  viewerDrag = false;
+  colourDragging = false;
+}
+void clickAt(float x, float y, bool right, bool hold) {
+  if (GetForegroundWindow() != window)
+    return;
+  RECT r;
+  GetClientRect(window, &r);
+  POINT p{LONG(std::clamp(x, 0.f, float(r.right - 1))),
+          LONG(std::clamp(y, 0.f, float(r.bottom - 1)))};
+  ClientToScreen(window, &p);
+  SetCursorPos(p.x, p.y);
+  INPUT i{};
+  i.type = INPUT_MOUSE;
+  i.mi.dwFlags = right ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN;
+  SendInput(1, &i, sizeof(i));
+  if (right) {
+    i.mi.dwFlags = MOUSEEVENTF_RIGHTUP;
+    SendInput(1, &i, sizeof(i));
+  } else {
+    mouseDown = true;
+    cursorDragging = hold;
+    mouseRelease = ImGui::GetTime() + .075;
+  }
+}
+void activate(const Item &item, float width, float height) {
+  clickAt((item.rect.x() + 1) * .5f * width,
+          (item.rect.y() + 1) * .5f * height);
+  gate.blocked = 0xffff;
+  stickArmed = false;
+  if (cfg.diagnostics)
+    log("Activate native item %d (%.3f, %.3f)", item.id, item.rect.x(),
+        item.rect.y());
+}
+void wheel(int amount) {
+  INPUT i{};
+  i.type = INPUT_MOUSE;
+  i.mi.dwFlags = MOUSEEVENTF_WHEEL;
+  i.mi.mouseData = (DWORD)amount;
+  SendInput(1, &i, sizeof(i));
+}
+POINT moveMenuCursor(float rx, float ry, float width, float height, float dt) {
+  POINT p{};
+  GetCursorPos(&p);
+  ScreenToClient(window, &p);
+  p.x = LONG(std::clamp(p.x + rx * cfg.cursorSpeed * dt, 0.f, width - 1));
+  p.y = LONG(std::clamp(p.y - ry * cfg.cursorSpeed * dt, 0.f, height - 1));
+  ImGui::GetForegroundDrawList()->AddCircle({float(p.x), float(p.y)}, 8,
+                                            IM_COL32(70, 255, 205, 255), 0, 2);
+  if ((rx || ry) && GetForegroundWindow() == window) {
+    POINT screen = p;
+    ClientToScreen(window, &screen);
+    SetCursorPos(screen.x, screen.y);
+  }
+  return p;
+}
+int listSlot(int item, const ListView &view) {
+  const auto it = std::find_if(view.entries.begin(), view.entries.end(),
+                               [&](const ListItem &entry) { return entry.item == item; });
+  return it == view.entries.end() ? -1 : int(it - view.entries.begin());
+}
+std::string nativeLabel(uintptr_t addressValue) {
+  // Only the verified list label descriptors carry plain text here.
+  MEMORY_BASIC_INFORMATION region{};
+  auto address = reinterpret_cast<const char *>(addressValue);
+  if (!address || !VirtualQuery(address, &region, sizeof(region)) ||
+      region.State != MEM_COMMIT || (region.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+    return {};
+  auto room = reinterpret_cast<uintptr_t>(region.BaseAddress) + region.RegionSize - addressValue;
+  char name[128]{};
+  auto size = std::min(sizeof(name) - 1, size_t(room));
+  if (!ReadProcessMemory(GetCurrentProcess(), address, name, size, nullptr))
+    return {};
+  return name;
+}
+static unsigned listLabel(const ListItem &entry) {
+  auto name = nativeLabel(entry.text);
+  if (name.empty())
+    return 0;
+  unsigned hash = 2166136261u;
+  for (unsigned char c : name)
+    hash = (hash ^ c) * 16777619u;
+  return hash;
+}
+void rememberList(int slot) {
+  const auto &entry = list.entries[slot];
+  auto &saved = listSelections[size_t(list.kind)];
+  saved = {entry.value, listLabel(entry), list.first};
+}
+int restoreList() {
+  const auto &saved = listSelections[size_t(list.kind)];
+  if (!saved.labelHash)
+    return -1;
+  for (int slot = 0; slot < int(list.entries.size()); ++slot)
+    if (list.entries[slot].value == saved.value &&
+        listLabel(list.entries[slot]) == saved.labelHash)
+      return slot;
+  int match = -1;
+  for (int slot = 0; slot < int(list.entries.size()); ++slot)
+    if (listLabel(list.entries[slot]) == saved.labelHash) {
+      if (match >= 0)
+        return -1;
+      match = slot;
+    }
+  return match;
+}
+void beginListScroll(int target, int slot, ListKind kind) {
+  scrollTarget = target;
+  scrollSlot = slot;
+  scrollKind = kind;
+  sentOffset = -1;
+}
+static void positionListPointer(float width, float height) {
+  const auto &first = items[list.entries.front().item].rect;
+  const auto &last = items[list.entries.back().item].rect;
+  POINT point{LONG((first.x() + 1) * width * .5f),
+              LONG((first.y() + last.y() + 2) * height * .25f)};
+  ClientToScreen(window, &point);
+  const int left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+  const int top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+  const int spanX = std::max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
+  const int spanY = std::max(1, GetSystemMetrics(SM_CYVIRTUALSCREEN));
+  INPUT move{};
+  move.type = INPUT_MOUSE;
+  move.mi.dx = LONG((double(point.x - left) + .5) * 65536 / spanX);
+  move.mi.dy = LONG((double(point.y - top) + .5) * 65536 / spanY);
+  move.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+  SendInput(1, &move, sizeof(move));
+}
+void updateListScroll(float width, float height, double time) {
+  if (scrollTarget < 0)
+    return;
+  const bool garage = scrollKind >= ListKind::Setups;
+  const auto &view = garage ? garageList(scrollKind) : list;
+  if (view.kind != scrollKind || view.entries.empty()) {
+    restoreAfterScroll = false;
+    scrollTarget = -1;
+    return;
+  }
+  if (!view.total || view.first == scrollTarget ||
+      (view.first == sentOffset && time - scrollSentAt >= .26)) {
+    const int restored = restoreAfterScroll ? restoreList() : -1;
+    int slot = restored;
+    if (slot < 0)
+      slot = std::min(scrollSlot, int(view.entries.size()) - 1);
+    selected = view.entries[slot].item;
+    if (!garage && (!restoreAfterScroll || restored >= 0))
+      rememberList(slot);
+    restoreAfterScroll = false;
+    scrollTarget = -1;
+    return;
+  }
+  if (view.first == sentOffset || time - scrollSentAt < .016)
+    return;
+  if (garage) {
+    if (mouseDown)
+      return;
+    const auto &arrow = view.first < scrollTarget ? view.scrollDown : view.scrollUp;
+    clickAt((arrow.x() + 1) * width * .5f, (arrow.y() + 1) * height * .5f);
+    sentOffset = view.first;
+    scrollSentAt = time;
+    return;
+  }
+  if (sentOffset == -1) {
+    // The mods grid routes the wheel by the last processed mouse position.
+    // Move inside it and let the window process that move before scrolling.
+    positionListPointer(width, height);
+    sentOffset = -2;
+    scrollSentAt = time;
+    return;
+  }
+  wheel(list.first < scrollTarget ? -WHEEL_DELTA : WHEEL_DELTA);
+  sentOffset = list.first;
+  scrollSentAt = time;
+}
+const ListView &focusedList() {
+  for (const auto &view : garageLists)
+    if (listSlot(selected, view) >= 0)
+      return view;
+  return list;
+}
+bool moveList(Direction direction) {
+  const auto &view = focusedList();
+  const int slot = listSlot(selected, view);
+  if (slot < 0)
+    return false;
+  if (direction == Direction::Left || direction == Direction::Right) {
+    const int next = slot + (direction == Direction::Left ? -1 : 1);
+    if (view.columns <= 1 || next < 0 || next >= int(view.entries.size()) ||
+        next / view.columns != slot / view.columns)
+      return false;
+    selected = view.entries[next].item;
+    return true;
+  }
+  const int step = direction == Direction::Up ? -1 : 1;
+  const int row = slot / view.columns;
+  int next = (row + step) * view.columns;
+  if (next >= 0 && next < int(view.entries.size())) {
+    next = std::min(next + slot % view.columns, int(view.entries.size()) - 1);
+    selected = view.entries[next].item;
+    return true;
+  }
+  if (!view.total || view.first + step < 0 ||
+      view.first + step > view.total - view.visible)
+    return false;
+  beginListScroll(view.first + step, slot, view.kind);
+  return true;
+}
+bool isGarageColourSlider(const LfsBuildProfile &profile, const Item &item) {
+  if ((!garageRoot && !garageViewer) ||
+      (item.nativeType != 38 && item.nativeType != 39) ||
+      !profile.buttonTable)
+    return false;
+  const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
+  const auto &entry = native[item.id];
+  return hasCallback(entry, profile.garageColourSlider1) ||
+         hasCallback(entry, profile.garageColourSlider2) ||
+         hasCallback(entry, profile.garageViewerSlider);
+}
+int garageEntryFocus(const LfsBuildProfile &profile) {
+  if (garageSkins) {
+    const auto &view = garageList(ListKind::Skins);
+    for (const auto &row : view.entries)
+      if (!lastGarageSkin.empty() &&
+          _stricmp(nativeLabel(row.text).c_str(), lastGarageSkin.c_str()) == 0)
+        return row.item;
+    if (!view.entries.empty())
+      return view.entries.front().item;
+    return -1;
+  }
+  const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
+  for (int i = 0; i < int(items.size()); ++i) {
+    const auto &n = native[items[i].id];
+    if (n.callback == garageReturnCallback && n.type == garageReturnType &&
+        n.value == garageReturnValue)
+      return i;
+  }
+  for (const auto &row : garageList(ListKind::Setups).entries)
+    if (items[row.item].active)
+      return row.item;
+  return -1;
+}
+int findShortcutItem(const LfsBuildProfile &profile, const ShortcutTarget &target,
+                            uintptr_t owner) {
+  if (!target.callback) {
+    const auto &setups = garageList(ListKind::Setups).entries;
+    const auto active = std::find_if(setups.begin(), setups.end(),
+                                    [](const ListItem &row) { return items[row.item].active; });
+    return active != setups.end() ? active->item
+           : setups.empty() ? -1 : setups.front().item;
+  }
+  const auto callbackRva = resolveProfileRva(profile, target.callback);
+  if (!callbackRva || !profile.buttonTable)
+    return -1;
+  const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
+  for (int i = 0; i < int(items.size()); ++i) {
+    const auto &n = native[items[i].id];
+    if (n.owner == owner && hasCallback(n, callbackRva) &&
+        n.type == target.type && n.value == target.value)
+      return i;
+  }
+  return -1;
+}
+const ShortcutMenu &shortcutMenu(ShortcutScreen screen) {
+  return shortcutMenus[std::size_t(screen)];
+}
+ShortcutScreen findShortcutScreen(const LfsBuildProfile &profile, uintptr_t modal,
+                                         bool raceMenu) {
+  if (!modal)
+    return ShortcutScreen::None;
+  if (mainMenuInitial >= 0)
+    return ShortcutScreen::Main;
+  if (raceMenu)
+    return ShortcutScreen::Race;
+  if (optionsInitial >= 0)
+    return ShortcutScreen::Options;
+  if (garageRoot)
+    return ShortcutScreen::Garage;
+  const auto &garage = shortcutMenu(ShortcutScreen::SinglePlayer).targets[1];
+  return findShortcutItem(profile, garage, modal) >= 0 ? ShortcutScreen::SinglePlayer
+                                                       : ShortcutScreen::None;
+}
+static constexpr ShortcutTarget axesTab{L"axes", axesLabel, &LfsBuildProfile::controlsTabCallback, 0, 5};
+static constexpr ShortcutTarget driverTab{L"driver", {"Sürücü", "Driver"}, &LfsBuildProfile::optionsNativeSelect, 4, 6};
+
+int nativeClutchItem(const LfsBuildProfile &profile, uintptr_t modal) {
+  if (!profile.autoClutchCallback || !profile.autoClutchValue)
+    return -1;
+  // Verified builds expose this toggle only when the current car and gearbox support it.
+  const ShortcutTarget toggle{L"auto-clutch", clutchLabel, &LfsBuildProfile::autoClutchCallback, 23,
+                              unsigned(uintptr_t(imageBase) + profile.autoClutchValue)};
+  return findShortcutItem(profile, toggle, modal);
+}
+
+static bool editableGarageColourSelected() {
+  const auto &colours = garageList(ListKind::Colours).entries;
+  return std::any_of(colours.begin(), colours.end(),
+                     [](const ListItem &colour) { return items[colour.item].active; });
+}
+
+int favoriteItem(const LfsBuildProfile &profile, FavoritePage destination,
+                        ShortcutScreen source, uintptr_t modal) {
+  switch (destination) {
+  case FavoritePage::Options:
+    if (source == ShortcutScreen::Main)
+      return findShortcutItem(profile, shortcutMenu(source).targets[2], modal);
+    if (source == ShortcutScreen::Race)
+      return findShortcutItem(profile, shortcutMenu(source).targets[3], modal);
+    break;
+  case FavoritePage::Controls: {
+    const auto &menu = shortcutMenu(ShortcutScreen::Options);
+    const auto ownerRva = resolveProfileRva(profile, menu.ownerRva);
+    return ownerRva ? findShortcutItem(profile, menu.targets[1], uintptr_t(imageBase) + ownerRva) : -1;
+  }
+  case FavoritePage::Driver: {
+    const auto ownerRva = resolveProfileRva(profile, shortcutMenu(ShortcutScreen::Options).ownerRva);
+    return ownerRva ? findShortcutItem(profile, driverTab, uintptr_t(imageBase) + ownerRva) : -1;
+  }
+  case FavoritePage::Axes:
+    return findShortcutItem(profile, axesTab, modal);
+  case FavoritePage::Colours:
+    if (editableGarageColourSelected())
+      return findShortcutItem(profile, shortcutMenu(ShortcutScreen::Garage).targets[3], modal);
+    break;
+  case FavoritePage::Skins:
+    if (editableGarageColourSelected())
+      return findShortcutItem(profile, shortcutMenu(ShortcutScreen::Garage).targets[5], modal);
+    break;
+  default:
+    break;
+  }
+  return -1;
+}
+
+FavoritePage favoritePage(const LfsBuildProfile &profile, Favorite favorite,
+                                 ShortcutScreen source, uintptr_t sourceOwner,
+                                 ShortcutScreen screen, uintptr_t modal) {
+  if (items.empty())
+    return FavoritePage::Transition;
+  if (favorite == Favorite::Skins) {
+    if (garageSkins)
+      return FavoritePage::Skins;
+    if (screen != ShortcutScreen::Garage || modal != sourceOwner)
+      return FavoritePage::Other;
+    const int colours = favoriteItem(profile, FavoritePage::Colours, source, modal);
+    return colours >= 0 && items[colours].active ? FavoritePage::Colours
+                                                 : FavoritePage::Garage;
+  }
+  if (screen == source && screen != ShortcutScreen::Options && modal == sourceOwner)
+    return FavoritePage::Entry;
+  // Options draws the current page before its fixed-owner category bar. The
+  // modal points to the page itself and changes when a category is selected.
+  if (screen != ShortcutScreen::Options || optionsInitial < 0 ||
+      !items[optionsInitial].active || !profile.buttonTable)
+    return FavoritePage::Other;
+  const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
+  const bool ownsPage = std::any_of(items.begin(), items.begin() + optionsInitial,
+      [&](const Item &item) { return native[item.id].owner == modal; });
+  if (!ownsPage)
+    return FavoritePage::Other;
+  if (favorite == Favorite::Clutch) {
+    const int driver = favoriteItem(profile, FavoritePage::Driver, source, modal);
+    return driver >= 0 && items[driver].active ? FavoritePage::Driver : FavoritePage::Options;
+  }
+  const int controls = favoriteItem(profile, FavoritePage::Controls, source, modal);
+  if (controls >= 0 && items[controls].active)
+    return pedalCalibration ? FavoritePage::Axes : FavoritePage::Controls;
+  return FavoritePage::Options;
+}
+
+ResolvedShortcuts findMenuShortcuts(const LfsBuildProfile &profile,
+                                           ShortcutScreen screen, uintptr_t modal) {
+  if (screen == ShortcutScreen::None)
+    return {};
+  const auto index = std::size_t(screen);
+  const auto &menu = shortcutMenus[index];
+  const auto ownerRva = resolveProfileRva(profile, menu.ownerRva);
+  const auto owner = ownerRva ? uintptr_t(imageBase) + ownerRva : modal;
+  return resolveShortcuts(menu, cfg.shortcuts[index], [&](const ShortcutTarget &target) {
+    if (target.favorite != Favorite::None) {
+      const auto page = favoritePage(profile, target.favorite, screen, modal, screen, modal);
+      return favoriteItem(profile, nextFavoritePage(target.favorite, page), screen, modal);
+    }
+    return findShortcutItem(profile, target, owner);
+  });
+}
+void adjustGarageColour(const LfsBuildProfile &profile, const Item &item,
+                               int direction, float width, float height) {
+  if (!profile.buttonTable)
+    return;
+  const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
+  const auto &control = native[item.id];
+  if (!control.extra || control.extra > 255)
+    return;
+  unsigned char rgb[3]{};
+  if (!ReadProcessMemory(GetCurrentProcess(),
+                         reinterpret_cast<const void *>(control.value), rgb,
+                         item.nativeType == 38 ? 1 : 3, nullptr))
+    return;
+  const unsigned current = std::max({rgb[0], rgb[1], rgb[2]});
+  if (current > control.extra ||
+      (direction < 0 && !current) ||
+      (direction > 0 && current == control.extra))
+    return;
+  const auto r = item.rect;
+  const auto t = colourSliderPosition(current, control.extra, direction);
+  // The colored bar has a small inset for the native thumb.
+  const float left = (r.l + 1) * width * .5f;
+  const float right = (r.r + 1) * width * .5f;
+  const float inset = std::min((r.b - r.t) * height * .25f, (right - left) * .1f);
+  const float span = right - left - 2 * inset;
+  const float y = (r.y() + 1) * height * .5f;
+  clickAt(left + inset + span * (float(current) / control.extra), y, false, true);
+  if (cursorDragging) {
+    colourDestination = {std::lround(left + inset + span * t), std::lround(y)};
+    ClientToScreen(window, &colourDestination);
+    colourDragging = true;
+    colourMoved = false;
+    colourDragTime = ImGui::GetTime() + .025;
+  }
+}
+void moveGarageViewer(float x, float y, int zoom, float width,
+                             float height, float dt, double time) {
+  static double lastZoom = -1;
+  static int lastDirection = 0;
+  static float dragX = 0, dragY = 0;
+  const float middleX = width * .5f, middleY = (viewerArea.y() + 1) * height * .5f;
+  const float bottom = (viewerArea.b + 1) * height * .5f;
+  if (bottom < 64 || GetForegroundWindow() != window)
+    return;
+  if (x || y) {
+    if (!viewerDrag && !mouseDown) {
+      dragX = middleX;
+      dragY = middleY;
+      clickAt(dragX, dragY, false, true);
+      viewerDrag = cursorDragging;
+    } else if (viewerDrag) {
+      dragX += x * width * .28f * dt;
+      dragY -= y * height * .28f * dt;
+      if (dragX <= 8 || dragX >= width - 8 || dragY <= 8 || dragY >= bottom - 8) {
+        // Restart the drag in the free viewing area on the next frame.
+        releaseMouse();
+      } else {
+        POINT target{std::lround(dragX), std::lround(dragY)};
+        ClientToScreen(window, &target);
+        SetCursorPos(target.x, target.y);
+      }
+    }
+  } else if (viewerDrag) {
+    releaseMouse();
+  }
+  if (zoom && (zoom != lastDirection || time >= lastZoom + .14)) {
+    if (!mouseDown) {
+      POINT target{std::lround(middleX), std::lround(middleY)};
+      ClientToScreen(window, &target);
+      SetCursorPos(target.x, target.y);
+    }
+    wheel(zoom * WHEEL_DELTA);
+    lastZoom = time;
+  }
+  lastDirection = zoom;
+}
+void character(wchar_t ch) {
+  if (GetForegroundWindow() != window)
+    return;
+  INPUT i[2]{};
+  for (auto &e : i) {
+    e.type = INPUT_KEYBOARD;
+    e.ki.wScan = ch;
+    e.ki.dwFlags = KEYEVENTF_UNICODE;
+  }
+  i[1].ki.dwFlags |= KEYEVENTF_KEYUP;
+  SendInput(2, i, sizeof(INPUT));
+}
+struct PendingKey {
+  WORD vk;
+  ULONGLONG until;
+};
+static std::vector<PendingKey> pendingKeys;
+void releaseKeys(bool all) {
+  auto now = GetTickCount64();
+  for (auto it = pendingKeys.begin(); it != pendingKeys.end();) {
+    if (all || now >= it->until) {
+      INPUT i{};
+      i.type = INPUT_KEYBOARD;
+      i.ki.wVk = it->vk;
+      i.ki.dwFlags = KEYEVENTF_KEYUP;
+      SendInput(1, &i, sizeof(i));
+      it = pendingKeys.erase(it);
+    } else
+      ++it;
+  }
+}
+void localKey(WORD vk) {
+  if (GetForegroundWindow() != window)
+    return;
+  for (auto &key : pendingKeys)
+    if (key.vk == vk)
+      return;
+  INPUT i{};
+  i.type = INPUT_KEYBOARD;
+  i.ki.wVk = vk;
+  if (SendInput(1, &i, sizeof(i)))
+    pendingKeys.push_back({vk, GetTickCount64() + 75});
+}
+} // namespace pad

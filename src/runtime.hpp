@@ -31,8 +31,6 @@ inline HMODULE loadSystemLibrary(const wchar_t *name) {
 }
 void log(const char *fmt, ...);
 const LfsBuildProfile *activeBuildProfile();
-bool supportedBuild();
-void installGraphicsHook();
 void frame(IDXGISwapChain *swap);
 void releaseTarget();
 void observeOutSim(const char *data, int size);
@@ -40,6 +38,7 @@ DrivingTelemetry drivingTelemetry();
 DrivingTelemetry pollInSimCarTelemetry(bool enabled);
 DWORD driveMotors(ControllerId slot, MotorLevels levels, HWND window, bool diagnostic);
 void stopMotors();
+void shutdownMotors();
 struct DrivingInputSample {
   ULONGLONG tick = 0;
   float steering = 0, rawSteering = 0, triggers = 0, throttle = 0, brake = 0;
