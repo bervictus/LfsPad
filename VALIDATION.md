@@ -4,6 +4,11 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.8.0
+
+- Yeniden tasarlanan `tools/setup/LfsPadSetup.cs` (yüksek DPI `LfsPadSetup.manifest`, `lfspad.ico`, `IFileOpenDialog`, 4 adımlı yan panel, canlı SHA-256 doğrulama kartı) `.NET Framework v4.0.30319 csc.exe` ile sıfır uyarı/hata ile derlendi ve *Welcome*, *Folder*, *Finished* ekranları çizdirilerek görsel yerleşim açısından doğrulandı.
+- `build\dxgi.dll` (`0.8.0`), `core_tests.exe`, `controller_tests.exe`, `tests/install_tests.ps1` (`0.8C38` ve `0.8C41`) ve `tools/package.ps1` / `tools/build-setup.ps1` paketleme kontrolleri geçti.
+
 ## LfsPad 0.7.0
 
 - **LFS 0.8C41 (32 bit, SHA-256: `B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E`)** çalıştırılabilir dosyası `0.8C38` referansıyla karşılaştırılarak tüm 49 RVA ve `native_options.cpp` (`0x68` / `0xE8`) çalışma zamanı değişmezleri (`optionsRenderOperand`, `optionsSelectOperand`, `windowClose`, `exitFlag`, `nativeTextDialog`, renk paletleri, garaj/liste/menü callback'leri ve `autoClutchValue`) `dumpbin /DISASM` üzerinden doğrulandı ve `src/lfs_profile.hpp` ile `tests/core_tests.cpp` dosyalarına eklendi.

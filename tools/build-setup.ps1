@@ -40,8 +40,13 @@ using System.Reflection;
 [assembly: AssemblyFileVersion("$assemblyVersion")]
 [assembly: AssemblyInformationalVersion("$version")]
 "@ | Set-Content -LiteralPath $versionSource -Encoding ascii
+$iconPath=Join-Path $PSScriptRoot 'setup\lfspad.ico'
+$manifestPath=Join-Path $PSScriptRoot 'setup\LfsPadSetup.manifest'
+$extraFlags=@()
+if (Test-Path -LiteralPath $iconPath -PathType Leaf) { $extraFlags += "/win32icon:$iconPath" }
+if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { $extraFlags += "/win32manifest:$manifestPath" }
 $output=Join-Path $artifactRoot "LfsPad-$version-rfs-setup.exe"
-& $compiler /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 `
+& $compiler /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 @extraFlags `
     /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "/out:$output" `
     @resourceFlags "$PSScriptRoot\setup\LfsPadSetup.cs" $versionSource
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
