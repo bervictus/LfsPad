@@ -980,6 +980,27 @@ int main() {
             matched08C41->autoClutchValue == 0x2815d0 &&
             matched08C41->paletteBlack == 0x43c394,
         "central build profile resolves all verified 0.8C41 RVAs");
+  const auto *matched08C43 = findLfsProfile(lfsProfiles[4].sha256);
+  check(matched08C43 == &lfsProfiles[4] &&
+            std::string(matched08C43->version) == "0.8C43" &&
+            matched08C43->buttonCount == 0x28da34 &&
+            matched08C43->buttonTable == 0x28dac0 &&
+            matched08C43->modal == 0x49d344 &&
+            matched08C43->exitFlag == 0x49dee0 &&
+            matched08C43->nativeTextDialog == 0x95fd00 &&
+            matched08C43->optionsWindow == 0x492348 &&
+            matched08C43->optionsRender == 0x111a60 &&
+            matched08C43->optionsRenderOperand == 0x1119d2 &&
+            matched08C43->optionsSelect == 0x111fd0 &&
+            matched08C43->optionsSelectOperand == 0x111abe &&
+            matched08C43->windowClose == 0x1295b0 &&
+            matched08C43->windowAttachChild == 0x1294a0 &&
+            matched08C43->mainMenuCallback == 0x085040 &&
+            matched08C43->raceMenuCallback == 0x08ec00 &&
+            matched08C43->autoClutchValue == 0x2815e4 &&
+            matched08C43->paletteBlack == 0x43c3d8 &&
+            matched08C43->garageViewerSlider == 0x0b37e0,
+        "central build profile resolves all verified 0.8C43 RVAs");
   auto wrongDigest = lfsProfiles[0].sha256;
   wrongDigest[0] ^= 0xff;
   check(findLfsProfile(wrongDigest) == nullptr,

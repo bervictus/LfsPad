@@ -4,6 +4,11 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.8.1
+
+- **LFS 0.8C43 (32 bit, SHA-256: `E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC`)** çalıştırılabilir dosyası `0.8C38` referansıyla karşılaştırılarak tüm 49 RVA ve `native_options.cpp` (`0x68` / `0xE8`) çalışma zamanı değişmezleri (`optionsRenderOperand`: `0x1119d2`, `optionsSelectOperand`: `0x111abe`, `windowClose`: `0x1295b0`, `exitFlag`: `0x49dee0`, `nativeTextDialog`: `0x95fd00`, renk paletleri, garaj/liste/menü callback'leri ve `autoClutchValue`: `0x2815e4`) `dumpbin /DISASM` üzerinden doğrulandı.
+- `core_tests.exe` (`0.8C38`–`0.8C41` + `0.8C43` RVA doğrulamaları dahil), `controller_tests.exe`, `build\dxgi.dll` (`0.8.1` DLL doğrulaması + gömülü `"LfsPad 0.8.1 active:"`) ve `tests/install_tests.ps1` hem `0.8C38` hem `0.8C43` `LFS.exe` üzerinde geçti. Oyun içi canlı `0.8.1` / `0.8C43` testi kullanıcı başlatmasına bağlıdır.
+
 ## LfsPad 0.8.0
 
 - Yeniden tasarlanan `tools/setup/LfsPadSetup.cs` (yüksek DPI `LfsPadSetup.manifest`, `lfspad.ico`, `IFileOpenDialog`, 4 adımlı yan panel, canlı SHA-256 doğrulama kartı) `.NET Framework v4.0.30319 csc.exe` ile sıfır uyarı/hata ile derlendi ve *Welcome*, *Folder*, *Finished* ekranları çizdirilerek görsel yerleşim açısından doğrulandı.

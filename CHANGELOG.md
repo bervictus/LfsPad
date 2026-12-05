@@ -4,6 +4,16 @@
 
 ---
 
+## [v0.8.1] — 2026-12-05
+
+### Türkçe
+- **LFS 0.8C43 (32-bit) tam desteği (`src/lfs_profile.hpp`, `tools/install-common.ps1`, `tools/setup/LfsPadSetup.cs`):** `0.8C38`–`0.8C41` yanında **Live for Speed 0.8C43** (`E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC`) için doğrulanmış tüm 49 RVA eklendi; yerel **Seçenekler → LfsPad**, menü kısayolları, garaj, listeler ve otomatik debriyaj desteği bu yeni oyun sürümünde tam çalışacak şekilde güncellendi.
+
+### English
+- **Full LFS 0.8C43 (32-bit) support (`src/lfs_profile.hpp`, `tools/install-common.ps1`, `tools/setup/LfsPadSetup.cs`):** Added a verified full 49-RVA profile for **Live for Speed 0.8C43** (`E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC`) alongside `0.8C38`–`0.8C41` (native `Options → LfsPad`, menu navigation, garage, lists, and auto-clutch).
+
+---
+
 ## [v0.8.0] — 2026-12-01
 
 ### Türkçe

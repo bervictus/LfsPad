@@ -11,7 +11,7 @@
   <a href="https://github.com/bervictus/LfsPad/releases">
     <img src="https://img.shields.io/github/downloads/bervictus/LfsPad/total?label=%C4%B0ndirme&color=DAFF57&labelColor=0D1520" alt="Toplam İndirme" />
   </a>
-  <img src="https://img.shields.io/badge/LFS-0.8C38%20%C2%B7%200.8C39%20%C2%B7%200.8C40%20%C2%B7%200.8C41-D26220?labelColor=0D1520" alt="Desteklenen LFS Sürümleri" />
+  <img src="https://img.shields.io/badge/LFS-0.8C38%E2%80%930.8C41%20%C2%B7%200.8C43-D26220?labelColor=0D1520" alt="Desteklenen LFS Sürümleri" />
   <img src="https://img.shields.io/badge/Windows-32--bit-2B6CB0?labelColor=0D1520" alt="Windows 32-bit" />
   <img src="https://img.shields.io/badge/XInput%20%C2%B7%20PlayStation%20%C2%B7%20SDL3-38A169?labelColor=0D1520" alt="Kontrolcü Desteği" />
   <a href="LICENSE">
@@ -140,6 +140,7 @@ LFS kapalıyken `LfsPad-<sürüm>-rfs-win32.zip` arşivini açtığın klasörde
 | **0.8C39** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
 | **0.8C40** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
 | **0.8C41** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
+| **0.8C43** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
 | Diğer / yeni sürümler | Güvenli mod | Yerel bellek yamaları kapatılır; sürüş özellikleri, `R3` / RFS imleci ve klavye çalışmaya devam eder |
 
 ### Kontrolcüler

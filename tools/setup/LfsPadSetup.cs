@@ -663,7 +663,8 @@ namespace LfsPadSetup
             new GameBuild("0.8C38", "77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52"),
             new GameBuild("0.8C39", "B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881"),
             new GameBuild("0.8C40", "A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7"),
-            new GameBuild("0.8C41", "B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E")
+            new GameBuild("0.8C41", "B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E"),
+            new GameBuild("0.8C43", "E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC")
         };
 
         private enum Page { Welcome, Folder, Working, Finished }
@@ -1136,7 +1137,7 @@ namespace LfsPadSetup
                 TextRenderer.DrawText(g, ver, pillFont, Rectangle.Round(pillRect), Color.FromArgb(65, 255, 196),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
-                TextRenderer.DrawText(g, "Live for Speed 0.8C38–0.8C41", subFont, new Point(20, 86),
+                TextRenderer.DrawText(g, "LFS 0.8C38–0.8C41 · 0.8C43", subFont, new Point(20, 86),
                     Color.FromArgb(148, 174, 200), TextFormatFlags.NoPadding);
             }
 
@@ -1362,8 +1363,8 @@ namespace LfsPadSetup
                         titleCol = Color.FromArgb(146, 64, 14);
                         detailCol = Color.FromArgb(180, 83, 9);
                         badgeTitle = Ui.T("LFS.exe bulundu (doğrulanmamış sürüm)", "LFS.exe found (unverified build)");
-                        badgeDetail = Ui.T("Kurulum betiği yalnızca doğrulanmış 0.8C38–0.8C41 sürümlerini kurar.",
-                            "Setup only installs onto verified LFS 0.8C38–0.8C41 builds.");
+                        badgeDetail = Ui.T("Kurulum betiği yalnızca doğrulanmış 0.8C38–0.8C41 / 0.8C43 sürümlerini kurar.",
+                            "Setup only installs onto verified LFS 0.8C38–0.8C41 / 0.8C43 builds.");
                     }
                 }
                 else

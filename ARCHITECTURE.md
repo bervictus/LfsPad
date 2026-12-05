@@ -2,7 +2,7 @@
 
 [Ana Sayfa (TR)](README.md) · [Home (EN)](README.en.md)
 
-LfsPad, Windows için 32 bit LFS **0.8C38** (`77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52`), **0.8C39** (`B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881`), **0.8C40** (`A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7`) ve **0.8C41** (`B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E`) sürümlerini doğrulanmış profillerle destekler. Aşağıdaki örnek adresler 0.8C38 baz alınarak listelenmiştir; desteklenen sürümlerin RVA eşlemeleri `src/lfs_profile.hpp` dosyasında tutulur. Başka bir sürümde aynı adresler farklı kodu gösterebilir. Oyun EXE'si ve oyun varlıkları dağıtıma dahil değildir.
+LfsPad, Windows için 32 bit LFS **0.8C38** (`77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52`), **0.8C39** (`B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881`), **0.8C40** (`A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7`), **0.8C41** (`B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E`) ve **0.8C43** (`E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC`) sürümlerini doğrulanmış profillerle destekler. Aşağıdaki örnek adresler 0.8C38 baz alınarak listelenmiştir; desteklenen sürümlerin RVA eşlemeleri `src/lfs_profile.hpp` dosyasında tutulur. Başka bir sürümde aynı adresler farklı kodu gösterebilir. Oyun EXE'si ve oyun varlıkları dağıtıma dahil değildir.
 
 ## Yükleme ve çizim
 
@@ -12,7 +12,7 @@ Oyun `CreateDXGIFactory1` çağırdığında factory `CreateSwapChain`, swapchai
 
 ## Sürüş titreşimi
 
-Doğrulanmış LFS **0.8C38–0.8C41** çalıştırılabilir dosyalarındaki Winsock gönderme çağrıları, belgelenen `OutSimPack2` (`LFST`, 280 bayt) telemetrisinin bir kopyasını motor sürücüsüne aktarır. Var olan UDP hedefi, paket ve gönderme sonucu korunur. Sürüş verisinin sahibi InSim'de yerel insan sürücünün kimliği ile görünen sürücünün kimliği karşılaştırılarak doğrulanır.
+Doğrulanmış LFS **0.8C38–0.8C43** çalıştırılabilir dosyalarındaki Winsock gönderme çağrıları, belgelenen `OutSimPack2` (`LFST`, 280 bayt) telemetrisinin bir kopyasını motor sürücüsüne aktarır. Var olan UDP hedefi, paket ve gönderme sonucu korunur. Sürüş verisinin sahibi InSim'de yerel insan sürücünün kimliği ile görünen sürücünün kimliği karşılaştırılarak doğrulanır.
 
 `rumble.hpp` paket çözümleme ve titreşim hesabını, `rumble.cpp` iki XInput motoruna çıkışı yönetir. Odak kaybı ve pencere kapanışında motorlar sıfırlanır. Görüntü karesi gelmediğinde son çıkış 160 ms sonra süresi dolmuş sayılır ve Windows zamanlayıcısı motorları sıfırlar.
 
@@ -64,13 +64,13 @@ Doğrudan tuş ataması, atanabilen tüm tuşlar bırakılınca tek bir yeni tu�
 
 ### InSim bağlantısı
 
-LfsPad, oyun durumunu InSim v10 üzerinden UDP ile okur. Desteklenen LFS **0.8C38–0.8C41** sürümlerinde modun kullandığı portun TCP ve UDP dinleyicileri varsayılan olarak `127.0.0.1` adresine bağlanır. Başka bir bilgisayardaki InSim aracı bu porta bağlanacaksa `LfsPad.ini` dosyasının `[General]` bölümüne `AllowRemoteInSim=1` yazıp LFS’yi yeniden aç. Bu ayar, portun LFS’nin normal ağ ayarlarıyla açılmasını sağlar. LfsPad’in kendi bağlantısı yine yerel kalır.
+LfsPad, oyun durumunu InSim v10 üzerinden UDP ile okur. Desteklenen LFS **0.8C38–0.8C43** sürümlerinde modun kullandığı portun TCP ve UDP dinleyicileri varsayılan olarak `127.0.0.1` adresine bağlanır. Başka bir bilgisayardaki InSim aracı bu porta bağlanacaksa `LfsPad.ini` dosyasının `[General]` bölümüne `AllowRemoteInSim=1` yazıp LFS’yi yeniden aç. Bu ayar, portun LFS’nin normal ağ ayarlarıyla açılmasını sağlar. LfsPad’in kendi bağlantısı yine yerel kalır.
 
 STA ve CIM paketlerinden oyun, menü ve metin durumu okunur. Her UDP datagramının paket sınırları işlenmeden önce doğrulanır. Bilinmeyen veya beş saniye güncellenmeyen durumda normal sürüş girişleri serbest bırakılır. Native metin penceresi ayrıca algılanır. Soket miras bırakılamaz. Mevcut LfsAutomatic yardımcısının CreateProcessA çağrısında parent handle mirası kapatılır; diğer süreç başlatma çağrıları aynen iletilir.
 
 DirectInput vtable'ları nesne kimliğini koruyacak şekilde yerinde yönlendirilir. XInput olarak tanınan cihazlarda `SetDataFormat` ile oyunun istediği kontrol konumları kaydedilir. Menüde düğmeler ve POV nötrlenir. Yarış içi durdurma menüsünde eksenler de nötrlenir. Konum eksenleri `DIPROP_RANGE` ile okunan aralığın merkezine, göreli ve türetilmiş eksenler sıfıra alınır. `GetDeviceData` olayları da aynı menü politikasına göre süzülür. Menüden sürüşe geçişte tüketilmiş düğmeler bırakılana kadar düğme filtresi sürer.
 
-LFS **0.8C38–0.8C41** bir `GUID_Slider` nesnesi bulunduğunda `DIJOYSTATE2` içindeki iki kaydırıcıyı kaydeder. Doğrulanmış mutlak veri biçiminde bu alanlar boşsa ve XInput cihazı yerel bir kaydırıcı sunmuyorsa mod bir kaydırıcı tanımlar. Sağ ve sol tetik, gaz ve fren için ayrı ayrı 0–65535 aralığına çevrilir. Menü süzmesi, odak veya bağlantı kaybı ve belirsiz cihaz eşlemesi halinde iki pedal da bırakılmış değerini alır. Eksenler / FF sayfası LT+RT'yi pedal testi için kullanır.
+LFS **0.8C38–0.8C43** bir `GUID_Slider` nesnesi bulunduğunda `DIJOYSTATE2` içindeki iki kaydırıcıyı kaydeder. Doğrulanmış mutlak veri biçiminde bu alanlar boşsa ve XInput cihazı yerel bir kaydırıcı sunmuyorsa mod bir kaydırıcı tanımlar. Sağ ve sol tetik, gaz ve fren için ayrı ayrı 0–65535 aralığına çevrilir. Menü süzmesi, odak veya bağlantı kaybı ve belirsiz cihaz eşlemesi halinde iki pedal da bırakılmış değerini alır. Eksenler / FF sayfası LT+RT'yi pedal testi için kullanır.
 
 Canlı giriş göstergesi açıkken XInput sütunu ham kare örneğini çizer. DirectInput sütunu, `GetDeviceState` çağrısının filtrelerden geçmiş tamponundan beslenir. Direksiyon ve ortak Z, `DIPROP_RANGE` aralıklarına göre sıfır merkezli yüzdeye çevrilir. Ayrı pedal eksenleri kendi aralıklarında gösterilir. Basılıp süzülen düğmeler, tampon değişmeden önce işaretlenir. Son örnek 500 ms geçerlidir. Birden çok XInput yuvası veya aynı anda birden çok yeni DirectInput örneği bulunduğunda cihaz eşlemesi belirsiz sayılır ve çıktı değerleri gizlenir. Odak kaybında örnekleme durur. Ham girişler günlüğe yazılmaz. [XUSB eşlemesi](https://learn.microsoft.com/en-us/windows/win32/xinput/directinput-and-xusb-devices) · [DirectInput durum tamponu](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee418260(v=vs.85))
 
