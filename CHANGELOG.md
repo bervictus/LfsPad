@@ -2,6 +2,20 @@
 
 **Türkçe / English** · [Ana Sayfa (TR)](README.md) · [Home (EN)](README.en.md)
 
+> **SemVer:** Sürümler 3 basamaklı (MAJOR.MINOR.PATCH) olarak ilerler.
+
+---
+
+## [v0.8.2] — 2026-12-05
+
+### Türkçe
+- **Matematiksel kübik hıza duyarlı direksiyon yardımı (`src/steering_help.hpp`, `src/controller_axes.hpp`, `src/rumble.hpp`, `src/runtime.cpp`):** LFS'nin **Turn Compensation** kübik direksiyon eğrisini (`|δ(u)| = a|u| + b|u|³`) canlı 2×2 düzenlileştirilmiş RLS kestirimi ile öğrenme, Newton-Raphson kübik eksen terslemesi, kararlı durum kapısı (`|u - prev| <= 0.04`), `OutSimInputs::InputSteer` direksiyon açısı tercihi ve `rackA / (rackA + rackB)` yumuşatma ölçeklemesi eklendi; **Dengeli** ve **Güçlü** modlarında yüksek hızlı viraj dönüşleri doğru hale getirildi.
+- **DirectInput kontrolcü yenileme (`yenile` / `SHIFT+C`) çökme düzeltmesi (`src/core.hpp`, `src/platform.cpp`):** Başka bir modül/eklenti (`RFS` vb.) `IDirectInputDevice8` vtable yuvalarını (`GetDeviceState` / `GetDeviceData`) sardıktan sonra `yenile`ye basıldığında `createHook` ve `inputHook` işlevlerinin kayıtlı orijinal işaretçileri `LfsPad`'in kendi kancalarıyla ezmesini (`formatHook` sonsuz özyineleme / yığın taşması) önleyen `hookVtableSlot()` eklendi; tüm DirectInput kancalarındaki kontrolsüz `.at(...)` erişimleri güvenli `.find(...)` + null/self korumalarıyla değiştirildi.
+
+### English
+- **Mathematical cubic speed-sensitive steering assist (`src/steering_help.hpp`, `src/controller_axes.hpp`, `src/rumble.hpp`, `src/runtime.cpp`):** Added live 2×2 regularized RLS cubic rack identification (`|δ(u)| = a|u| + b|u|³` matching LFS's Turn Compensation), Newton-Raphson cubic axis inversion, steady-state gating, `OutSimInputs::InputSteer` angle preference, and `rackA / (rackA + rackB)` softening scaling so Balanced and Strong modes deliver accurate high-speed cornering.
+- **DirectInput controller refresh (`Refresh` / `SHIFT+C`) crash fix (`src/core.hpp`, `src/platform.cpp`):** Added `hookVtableSlot()` so external/RFS hooks wrapping `IDirectInputDevice8` slots (`GetDeviceState`/`GetDeviceData`) no longer cause `createHook` or `inputHook` to overwrite saved originals with `LfsPad`'s own hooks (fixing infinite `formatHook` recursion / stack overflow), and replaced unchecked `.at(...)` lookups with safe `.find(...)` + null/self guards.
+
 ---
 
 ## [v0.8.1] — 2026-12-05

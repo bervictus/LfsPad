@@ -4,6 +4,11 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.8.2
+
+- `core_tests.exe` (**1286** kontrol; kübik `|δ(u)| = a|u| + b|u|³` RLS kestirimi, Newton-Raphson eksen terslemesi, yüksek hızlı viraj/yumuşatma regresyonları ve `hookVtableSlot` dış sarmalama / kendini üzerine yazmama doğrulamaları dahil), `controller_tests.exe` ve `tests/install_tests.ps1` (**77** kontrol, `0.8C38` ve `0.8C43`) geçti.
+- **Live for Speed 0.8C43** üzerinde canlı doğrulama: `Seçenekler → Kontroller → yenile` art arda **3 kez** çökmeden/donmadan çalıştırıldı ve DirectInput biçimi (`272 bytes, 164 controls`) ile ayrık pedallar (`Slider 0=throttle, Slider 1=brake`) yeniden kuruldu; `Seçenekler → LfsPad → Titreşimi dene` (`status=0`) ve pistte `OutSim Pack2`, `Steering assist: mode=2` ile sürüş titreşimi (`local=1 viewed=1 rumble=1`, `status=0`) doğrulandı.
+
 ## LfsPad 0.8.1
 
 - **LFS 0.8C43 (32 bit, SHA-256: `E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC`)** çalıştırılabilir dosyası `0.8C38` referansıyla karşılaştırılarak tüm 49 RVA ve `native_options.cpp` (`0x68` / `0xE8`) çalışma zamanı değişmezleri (`optionsRenderOperand`: `0x1119d2`, `optionsSelectOperand`: `0x111abe`, `windowClose`: `0x1295b0`, `exitFlag`: `0x49dee0`, `nativeTextDialog`: `0x95fd00`, renk paletleri, garaj/liste/menü callback'leri ve `autoClutchValue`: `0x2815e4`) `dumpbin /DISASM` üzerinden doğrulandı.

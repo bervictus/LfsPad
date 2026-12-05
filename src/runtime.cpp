@@ -1772,15 +1772,16 @@ void frame(IDXGISwapChain *swap) {
     steeringHelp = {};
     steeringPlayer = sim.localPlayer;
   }
-  const bool learnSteering = assistDriving && !steeringHelp.polarity;
-  const auto input = learnSteering ? drivingInputSample(tick - std::min<ULONGLONG>(tick, 80))
-                                  : DrivingInputSample{};
-  const double axis = input.steeringAvailable && !input.axesFiltered ? input.rawSteering : 0.;
+  const auto input = assistDriving ? drivingInputSample(tick - std::min<ULONGLONG>(tick, 80))
+                                   : DrivingInputSample{};
+  const bool validSteeringSample = input.steeringAvailable && !input.axesFiltered;
+  const double axis = validSteeringSample ? input.rawSteering : 0.;
+  const double sentAxis = validSteeringSample ? input.steering : 0.;
   const auto curve = steeringArmed ? cfg.steeringCurve : SteeringCurve::Linear;
   if (!assistDriving)
     steeringHelp.suspend();
   const auto response = assistDriving
-      ? steeringHelp.update(cfg.steeringHelp, curve, telemetry.sample, fresh, axis, dt)
+      ? steeringHelp.update(cfg.steeringHelp, curve, telemetry.sample, fresh, axis, dt, sentAxis)
       : SteeringResponse{curve};
   const auto steering = steeringAllowed && GetForegroundWindow() == window
       ? steeringRequest(response, !native, nativeVidPid) : 0;
@@ -1794,8 +1795,9 @@ void frame(IDXGISwapChain *swap) {
     const auto mode = assistDriving ? cfg.steeringHelp : SteeringHelp::Off;
     if (mode != reportedMode || (assistDriving &&
         (reportedFresh != fresh || reportedPolarity != steeringHelp.polarity))) {
-      log("Steering assist: mode=%u range=%.1f%% source=%s polarity=%d", unsigned(mode),
-          response.limit / 10., assistDriving && fresh ? (telemetry.sample.hasWheels ? "OutSim" : "InSim") : "none",
+      log("Steering assist: mode=%u range=%.1f%% rack=%.2f+%.2f source=%s polarity=%d", unsigned(mode),
+          response.limit / 10., steeringHelp.rackA, steeringHelp.rackB,
+          assistDriving && fresh ? (telemetry.sample.hasWheels ? "OutSim" : "InSim") : "none",
           steeringHelp.polarity);
       reportedMode = mode;
     }
@@ -1853,7 +1855,7 @@ void frame(IDXGISwapChain *swap) {
   if (collectInput && !wasCollectingInput)
     meterSince = tick;
   wasCollectingInput = collectInput;
-  monitorInput.store(collectInput || learnSteering);
+  monitorInput.store(collectInput || assistDriving);
   if (foreground && menu) {
     if (updateModal)
       drawUpdate(width, height, updateOfferPrompt);

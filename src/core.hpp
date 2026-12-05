@@ -549,4 +549,18 @@ inline bool parseUpdateOfferPayload(std::string_view result, std::string &versio
   hashOut.assign(hash.data(), hash.size());
   return true;
 }
+
+template <typename Fn>
+inline bool hookVtableSlot(void **slot, Fn hook, Fn &original,
+                           bool (*patchSlot)(void **, void *, void **)) {
+  if (!slot || !patchSlot)
+    return false;
+  void *const hookPtr = reinterpret_cast<void *>(hook);
+  // Already hooked (even if another module wraps the slot later) or already
+  // pointing at our own hook: never overwrite the saved original pointer.
+  if (original || *slot == hookPtr)
+    return false;
+  return patchSlot(slot, hookPtr, reinterpret_cast<void **>(&original)) &&
+         original != nullptr && reinterpret_cast<void *>(original) != hookPtr;
+}
 } // namespace pad

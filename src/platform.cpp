@@ -190,17 +190,17 @@ using EnumObjects = HRESULT(STDMETHODCALLTYPE *)(void *, LPDIENUMDEVICEOBJECTSCA
                                                  void *, DWORD);
 using ReleaseDevice = ULONG(STDMETHODCALLTYPE *)(void *);
 struct DeviceHooks {
-  GetState state;
-  GetData data;
-  SetFormat format;
-  SetProperty property;
-  GetProperty getProperty;
-  EnumObjects enumerate;
-  ReleaseDevice release;
+  GetState state = nullptr;
+  GetData data = nullptr;
+  SetFormat format = nullptr;
+  SetProperty property = nullptr;
+  GetProperty getProperty = nullptr;
+  EnumObjects enumerate = nullptr;
+  ReleaseDevice release = nullptr;
 };
 struct InputHooks {
-  CreateDevice create;
-  bool ansi;
+  CreateDevice create = nullptr;
+  bool ansi = false;
 };
 enum class ControlKind { Button, Pov, CenteredAxis, ZeroAxis };
 enum class MeterAxis { None, Steering, Triggers };
@@ -269,15 +269,20 @@ static BOOL CALLBACK enumPedalProbe(const DIDEVICEOBJECTINSTANCEA *item, void *c
 }
 static HRESULT STDMETHODCALLTYPE enumObjectsHook(void *obj, LPDIENUMDEVICEOBJECTSCALLBACKA callback,
                                                  void *context, DWORD flags) {
-  EnumObjects original;
+  EnumObjects original = nullptr;
   bool tryPedals = false;
+  auto table = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> lock(hooksMutex);
-    original = deviceHooks.at(*reinterpret_cast<void ***>(obj)).enumerate;
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      original = found->second.enumerate;
     const auto gamepad = gamepads.find(obj);
     tryPedals = gamepad != gamepads.end() && gamepad->second.canSplitPedals &&
                 supportedGamepad(gamepad->second);
   }
+  if (!original || original == enumObjectsHook)
+    return DIERR_GENERIC;
   const bool acceptsAxis = (flags == DIDFT_ALL || (flags & DIDFT_ABSAXIS)) &&
                           !(flags & (DIDFT_FFACTUATOR | DIDFT_FFEFFECTTRIGGER));
   if (!tryPedals || !acceptsAxis || !callback)
@@ -310,10 +315,13 @@ static HRESULT STDMETHODCALLTYPE enumObjectsHook(void *obj, LPDIENUMDEVICEOBJECT
 }
 static HRESULT STDMETHODCALLTYPE getPropertyHook(void *obj, REFGUID property,
                                                  LPDIPROPHEADER value) {
-  GetProperty original;
+  GetProperty original = nullptr;
+  auto table = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> lock(hooksMutex);
-    original = deviceHooks.at(*reinterpret_cast<void ***>(obj)).getProperty;
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      original = found->second.getProperty;
     const auto gamepad = gamepads.find(obj);
     if (&property == &DIPROP_RANGE && value &&
         value->dwSize == sizeof(DIPROPRANGE) && value->dwHeaderSize == sizeof(DIPROPHEADER) &&
@@ -327,14 +335,19 @@ static HRESULT STDMETHODCALLTYPE getPropertyHook(void *obj, REFGUID property,
       return DI_OK;
     }
   }
-  return original(obj, property, value);
+  return original && original != getPropertyHook ? original(obj, property, value) : DIERR_GENERIC;
 }
 static ULONG STDMETHODCALLTYPE releaseDeviceHook(void *obj) {
-  ReleaseDevice original;
+  ReleaseDevice original = nullptr;
+  auto table = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> lock(hooksMutex);
-    original = deviceHooks.at(*reinterpret_cast<void ***>(obj)).release;
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      original = found->second.release;
   }
+  if (!original || original == releaseDeviceHook)
+    return 0;
   const auto count = original(obj);
   if (!count) {
     std::lock_guard<std::mutex> lock(hooksMutex);
@@ -436,11 +449,16 @@ static GamepadFormat describeFormat(const DIDATAFORMAT &format, const GamepadFor
 }
 
 static HRESULT STDMETHODCALLTYPE formatHook(void *obj, LPCDIDATAFORMAT format) {
-  SetFormat original;
+  SetFormat original = nullptr;
+  auto table = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> lock(hooksMutex);
-    original = deviceHooks.at(*reinterpret_cast<void ***>(obj)).format;
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      original = found->second.format;
   }
+  if (!original || original == formatHook)
+    return DIERR_GENERIC;
   auto hr = original(obj, format);
   if (SUCCEEDED(hr) && format && format->dwSize == sizeof(DIDATAFORMAT) &&
       format->dwObjSize == sizeof(DIOBJECTDATAFORMAT) &&
@@ -462,11 +480,16 @@ static HRESULT STDMETHODCALLTYPE formatHook(void *obj, LPCDIDATAFORMAT format) {
 
 static HRESULT STDMETHODCALLTYPE propertyHook(void *obj, REFGUID property,
                                               LPCDIPROPHEADER value) {
-  SetProperty original;
+  SetProperty original = nullptr;
+  auto table = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> lock(hooksMutex);
-    original = deviceHooks.at(*reinterpret_cast<void ***>(obj)).property;
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      original = found->second.property;
   }
+  if (!original || original == propertyHook)
+    return DIERR_GENERIC;
   auto hr = original(obj, property, value);
   if (SUCCEEDED(hr) && &property == &DIPROP_RANGE) {
     std::lock_guard<std::mutex> lock(hooksMutex);
@@ -478,6 +501,8 @@ static HRESULT STDMETHODCALLTYPE propertyHook(void *obj, REFGUID property,
 }
 
 static void readAxisRanges(void *obj, GetProperty getProperty, GamepadFormat &format) {
+  if (!getProperty)
+    return;
   for (auto &control : format.controls) {
     if (control.kind != ControlKind::CenteredAxis)
       continue;
@@ -543,11 +568,18 @@ static void writePedals(const GamepadFormat &format, void *data, bool suppressed
 
 static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
   DeviceHooks hooks;
+  auto table = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> l(hooksMutex);
-    hooks = deviceHooks.at(*reinterpret_cast<void ***>(obj));
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      hooks = found->second;
   }
+  if (!hooks.state || hooks.state == stateHook)
+    return DIERR_GENERIC;
   auto hr = hooks.state(obj, size, data);
+  const auto rangeGetter = hooks.getProperty ? hooks.getProperty
+      : (table[5] != (void *)getPropertyHook ? reinterpret_cast<GetProperty>(table[5]) : nullptr);
   const bool axes = captureRaceAxes.load();
   const bool buttons = captureButtons.load();
   const auto quick = captureQuickInput.load();
@@ -570,7 +602,7 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
       if ((observe || axes || response.active() ||
            (quick & (rightStickMask | triggerAxisMask | leftStickMask))) &&
           !format.rangesKnown)
-        readAxisRanges(obj, hooks.getProperty, format);
+        readAxisRanges(obj, rangeGetter, format);
       DrivingInputSample sample;
       if (observe) {
         sample.tick = GetTickCount64();
@@ -642,11 +674,18 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
 static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
                                           DWORD *count, DWORD flags) {
   DeviceHooks hooks;
+  auto table = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> l(hooksMutex);
-    hooks = deviceHooks.at(*reinterpret_cast<void ***>(obj));
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      hooks = found->second;
   }
+  if (!hooks.data || hooks.data == dataHook)
+    return DIERR_GENERIC;
   auto hr = hooks.data(obj, size, data, count, flags);
+  const auto rangeGetter = hooks.getProperty ? hooks.getProperty
+      : (table[5] != (void *)getPropertyHook ? reinterpret_cast<GetProperty>(table[5]) : nullptr);
   const bool axes = captureRaceAxes.load();
   const bool buttons = captureButtons.load();
   const auto quick = captureQuickInput.load();
@@ -667,7 +706,7 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
     if (!buttons && !quick && !response.active())
       return hr;
     if (response.active() && !format.rangesKnown)
-      readAxisRanges(obj, hooks.getProperty, format);
+      readAxisRanges(obj, rangeGetter, format);
     auto events = static_cast<unsigned char *>(data);
     const auto &controls = format.controls;
     DWORD out = 0;
@@ -700,10 +739,15 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
 static HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
                                             IUnknown *outer) {
   InputHooks hooks;
+  auto inTable = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> l(hooksMutex);
-    hooks = inputHooks.at(*reinterpret_cast<void ***>(obj));
+    const auto found = inputHooks.find(inTable);
+    if (found != inputHooks.end())
+      hooks = found->second;
   }
+  if (!hooks.create || hooks.create == createHook)
+    return DIERR_GENERIC;
   HRESULT hr = hooks.create(obj, guid, out, outer);
   if (SUCCEEDED(hr) && out && *out) {
     std::lock_guard<std::mutex> l(hooksMutex);
@@ -730,23 +774,21 @@ static HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
       format.xinput = xinput;
       format.vidpid = hasId ? vid.dwData : 0;
     }
-    if (table[9] != (void *)stateHook) {
-      deviceHooks[table] = {(GetState)table[9], (GetData)table[10],
-                            (SetFormat)table[11], (SetProperty)table[6],
-                            (GetProperty)table[5], (EnumObjects)table[4],
-                            (ReleaseDevice)table[2]};
-      void *old = nullptr;
-      patch(table + 9, (void *)stateHook, &old);
-      patch(table + 10, (void *)dataHook, &old);
-      patch(table + 11, (void *)formatHook, &old);
-      patch(table + 6, (void *)propertyHook, &old);
-      patch(table + 2, (void *)releaseDeviceHook, &old);
-      if (hooks.ansi) {
-        patch(table + 4, (void *)enumObjectsHook, &old);
-        patch(table + 5, (void *)getPropertyHook, &old);
-      }
-      log("DirectInput device routed through LfsPad (XInput=%d)", xinput);
+    auto &deviceEntry = deviceHooks[table];
+    bool hooked = false;
+    hooked |= hookVtableSlot(table + 9, stateHook, deviceEntry.state, patch);
+    hooked |= hookVtableSlot(table + 10, dataHook, deviceEntry.data, patch);
+    hooked |= hookVtableSlot(table + 11, formatHook, deviceEntry.format, patch);
+    hooked |= hookVtableSlot(table + 6, propertyHook, deviceEntry.property, patch);
+    hooked |= hookVtableSlot(table + 2, releaseDeviceHook, deviceEntry.release, patch);
+    if (hooks.ansi) {
+      hooked |= hookVtableSlot(table + 4, enumObjectsHook, deviceEntry.enumerate, patch);
+      hooked |= hookVtableSlot(table + 5, getPropertyHook, deviceEntry.getProperty, patch);
     }
+    if (hooked)
+      log("DirectInput device routed through LfsPad (XInput=%d)", xinput);
+    else if (xinput || (hasId && vid.dwData))
+      log("DirectInput device refreshed through LfsPad (XInput=%d)", xinput);
   }
   return hr;
 }
@@ -765,11 +807,9 @@ static HRESULT WINAPI inputHook(HINSTANCE instance, DWORD version, REFIID iid, v
   if (SUCCEEDED(hr) && out && *out) {
     auto table = *reinterpret_cast<void ***>(*out);
     std::lock_guard<std::mutex> lock(hooksMutex);
-    if (table[3] != (void *)createHook) {
-      inputHooks[table] = {(CreateDevice)table[3], IsEqualGUID(iid, IID_IDirectInput8A) != 0};
-      void *old = nullptr;
-      patch(table + 3, (void *)createHook, &old);
-    }
+    auto &entry = inputHooks[table];
+    entry.ansi |= IsEqualGUID(iid, IID_IDirectInput8A) != 0;
+    hookVtableSlot(table + 3, createHook, entry.create, patch);
   }
   return hr;
 }

@@ -27,7 +27,7 @@ body:
     id: lfspad_version
     attributes:
       label: LfsPad Sürümü · LfsPad Version
-      placeholder: "örn. / e.g. 0.8.1"
+      placeholder: "örn. / e.g. 0.8.2"
     validations:
       required: true
 

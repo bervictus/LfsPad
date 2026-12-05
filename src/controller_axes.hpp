@@ -52,15 +52,8 @@ inline std::int32_t curvedSteering(std::int32_t value, std::int32_t minimum,
   double shaped = position * (1. - softness * (1. - position * position));
   const double baseLimit = double(response.limit) / fullSteering;
   const double limit = baseLimit + (1. - baseLimit) * restore;
-  // Leave small inputs alone. Compress only the upper part of stick travel
-  // and keep the slope continuous where the compression starts.
-  constexpr double knee = .42;
-  if (limit < 1. && std::abs(shaped) > knee) {
-    const double progress = (std::abs(shaped) - knee) / (1. - knee);
-    const double available = (limit - knee) / (1. - knee);
-    shaped = std::copysign(knee + (1. - knee) * progress /
-                           (1. + (1. / available - 1.) * progress), shaped);
-  }
+  // Scale stick output proportionally to the active speed-sensitive lock limit.
+  shaped *= limit;
   const double driverPriority = std::clamp((.88 - stick) / .62, 0., 1.);
   double correction = response.correction * driverPriority / fullSteering;
   if (!driverCorrecting) {

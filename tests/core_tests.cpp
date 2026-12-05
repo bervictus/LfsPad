@@ -377,13 +377,17 @@ int main() {
   outSim[112 + 29] = char(200);
   outSim[112 + 30] = 1;
   putFloat(112 + 36, .2f);
+  putFloat(112 + 2 * 40 + 4, .18f);
+  putFloat(112 + 3 * 40 + 4, .16f);
   RumbleSample drive;
   check(decodeOutSim(outSim.data(), outSim.size(), drive) &&
             drive.velocity[0] == 20.f && drive.engineSpeed == 400.f &&
             drive.gear == 3 && drive.wheels[0].slip == 200 && drive.wheels[0].touching &&
             drive.yawRate == .3f && drive.hasSteeringAngle && drive.steeringAngle == -.12f &&
-            drive.wheels[0].tanSlipAngle == .2f,
-        "OutSim decodes steering, motion, engine and wheel data at the documented offsets");
+            drive.wheels[0].tanSlipAngle == .2f &&
+            std::abs(drive.wheels[2].steer - .18f) < 1e-6f &&
+            std::abs(drive.wheels[3].steer - .16f) < 1e-6f,
+        "OutSim decodes steering, motion, engine and wheel steer data at the documented offsets");
   RumbleSample partial;
   putFloat(80, INFINITY);
   putFloat(112, INFINITY);
@@ -685,15 +689,20 @@ int main() {
   check(curvedSteering(-1000, -1000, 1000, compression) == -650 &&
             curvedSteering(1000, -1000, 1000, compression) == 650 &&
             curvedSteering(0, -1000, 1000, compression) == 0 &&
-            curvedSteering(200, -1000, 1000, compression) == 200,
-        "assist compresses full lock and retains fine steering around center");
+            curvedSteering(200, -1000, 1000, compression) == 130,
+        "assist scales full lock proportionally and keeps linear center smoothness");
   check(curvedSteering(500, 500, 3500, compression) == 1025 &&
             curvedSteering(3500, 500, 3500, compression) == 2975,
         "compressed steering respects a calibrated unsigned range");
+  const SteeringResponse highSpeedLock{SteeringCurve::Linear, 180};
+  check(curvedSteering(-1000, -1000, 1000, highSpeedLock) == -180 &&
+            curvedSteering(1000, -1000, 1000, highSpeedLock) == 180 &&
+            curvedSteering(500, -1000, 1000, highSpeedLock) == 90,
+        "high-speed lock limit smoothly caps full stick travel down to 18%");
   bool assistMonotonic = true;
-  auto previous = curvedSteering(-1000, -1000, 1000, compression);
+  auto previous = curvedSteering(-1000, -1000, 1000, highSpeedLock);
   for (int value = -999; value <= 1000; ++value) {
-    const auto next = curvedSteering(value, -1000, 1000, compression);
+    const auto next = curvedSteering(value, -1000, 1000, highSpeedLock);
     assistMonotonic &= next >= previous;
     previous = next;
   }
@@ -727,23 +736,161 @@ int main() {
   car.velocity = {0.f, 14.f, 0.f};
   car.gear = 0;
   const auto roadResponse = driveHelp(SteeringHelp::Balanced);
-  check(roadResponse.softening == 120 && roadResponse.limit >= 980 &&
-            curvedSteering(300, -1000, 1000, roadResponse) < 275,
-        "small movements are softened at road speed even if a car reports no forward gear");
+  check(roadResponse.softening == 50 && roadResponse.limit >= 640 && roadResponse.limit <= 700 &&
+            curvedSteering(300, -1000, 1000, roadResponse) < 235,
+        "small movements are softened and Ackermann-limited at 50 km/h even without a forward gear");
   car.gear = 2;
   car.velocity = {0.f, 40.f, 0.f};
-  check(driveHelp(SteeringHelp::Balanced).limit == 880,
-        "clean high-speed corners retain most of the steering range");
+  const unsigned clean40Bal = driveHelp(SteeringHelp::Balanced).limit;
+  const unsigned clean40Str = driveHelp(SteeringHelp::Strong).limit;
+  check(clean40Bal >= 310 && clean40Bal <= 360 &&
+            clean40Str >= 230 && clean40Str <= 280 &&
+            clean40Str < clean40Bal,
+        "physics Ackermann + peak-slip limit scales down cleanly around 144 km/h");
   for (auto &wheel : car.wheels) {
     wheel.slip = 250;
     wheel.tanSlipAngle = .02f;
   }
-  check(driveHelp(SteeringHelp::Balanced).limit == 880,
-        "wheelspin alone does not trigger grip-based steering reduction");
-  car.wheels[2].tanSlipAngle = car.wheels[3].tanSlipAngle = .32f;
-  check(driveHelp(SteeringHelp::Balanced).limit == 700 &&
-            driveHelp(SteeringHelp::Strong).limit == 580,
-        "front tyre scrub progressively tightens the steering range");
+  check(driveHelp(SteeringHelp::Balanced).limit == clean40Bal,
+        "wheelspin alone does not reduce steering below peak grip target");
+  car.wheels[2].tanSlipAngle = car.wheels[3].tanSlipAngle = .35f;
+  const unsigned scrub40Bal = driveHelp(SteeringHelp::Balanced).limit;
+  const unsigned scrub40Str = driveHelp(SteeringHelp::Strong).limit;
+  check(scrub40Bal < clean40Bal && scrub40Bal >= 180 &&
+            scrub40Str < clean40Str && scrub40Str >= 140,
+        "excess front tyre slip trims only over-angle scrub without blocking turn-in");
+  for (auto &wheel : car.wheels)
+    wheel.tanSlipAngle = 0.f;
+  car.velocity = {0.f, 55.6f, 0.f};
+  const unsigned cruiseBal = driveHelp(SteeringHelp::Balanced).limit;
+  const unsigned cruiseStr = driveHelp(SteeringHelp::Strong).limit;
+  check(cruiseBal >= 285 && cruiseBal <= 340 &&
+            cruiseStr >= 210 && cruiseStr <= 265,
+        "200 km/h cruising yields physical target angle for linear steering racks");
+
+  // 1. Cubic Turn Compensation = 1.00 (k = 0.875, 32 deg XF GTI) at 200 km/h:
+  // steady-state 2x2 RLS identifies (a, b), avoids crashing on gentle turns,
+  // stabilizes limit around ~0.57 without oscillation, and hits targetWheelAngle within +-0.5 deg.
+  {
+    SteeringHelpState wtcAssist;
+    RumbleSample wtcCar = car;
+    wtcCar.hasSteeringAngle = true;
+    wtcCar.velocity = {0.f, 55.6f, 0.f};
+    const double expectedAngle = targetWheelAngle(55.6, 12.5, true);
+    const double trueA = 0.56 * (1. - .875);
+    const double trueB = 0.56 * .875;
+    double currentU = 0.30;
+    SteeringResponse resp;
+    // First cruise with gentle turns (0.28..0.40) to verify rack does not crash to minimum lock.
+    for (int f = 0; f < 60; ++f) {
+      const double uGentle = 0.30;
+      wtcCar.steeringAngle = float(-(trueA * uGentle + trueB * uGentle * uGentle * uGentle));
+      resp = wtcAssist.update(SteeringHelp::Strong, SteeringCurve::Linear, wtcCar, true, 0.4, .0167, uGentle);
+    }
+    check(wtcAssist.rackGain() >= 0.40 && resp.limit < fullSteering,
+          "gentle turns under Turn Compensation = 1.00 do not collapse steering rack lock or reset limit to 100%");
+    // Now sweep to full stick hold and verify convergence + stability.
+    unsigned minLim = fullSteering, maxLim = 0;
+    currentU = double(resp.limit) / fullSteering;
+    for (int f = 0; f < 180; ++f) {
+      wtcCar.steeringAngle = float(-(trueA * currentU + trueB * currentU * currentU * currentU));
+      resp = wtcAssist.update(SteeringHelp::Strong, SteeringCurve::Linear, wtcCar, true, 1.0, .0167, currentU);
+      currentU = double(resp.limit) / fullSteering;
+      if (f >= 120) {
+        minLim = std::min(minLim, resp.limit);
+        maxLim = std::max(maxLim, resp.limit);
+      }
+    }
+    const double finalWheelAngle = trueA * currentU + trueB * currentU * currentU * currentU;
+    check(wtcAssist.rackA < 0.15 && wtcAssist.rackB > 0.35 &&
+              currentU >= 0.50 && currentU <= 0.65 && maxLim - minLim <= 5 &&
+              std::abs(finalWheelAngle - expectedAngle) < 0.009,
+          "cubic RLS identification stabilizes XF GTI Turn Compensation = 1.00 near 57% lock (~7.5 deg) without oscillation");
+    // 4. Non-linear rack reduces artificial center softening proportionally to rackA / (rackA + rackB).
+    SteeringHelpState linearAssist;
+    SteeringResponse linearResp;
+    for (int f = 0; f < 60; ++f)
+      linearResp = linearAssist.update(SteeringHelp::Strong, SteeringCurve::Linear, wtcCar, true, 0., .0167, 0.);
+    check(resp.softening < linearResp.softening / 2,
+          "Turn Compensation = 1.00 scales down center softening to avoid double-softening");
+  }
+  // 2. High-lock drift car (52 deg = 0.90 rad) under both Turn Compensation = 1.00 (k=0.90) and 0.00 (k=0.0).
+  {
+    const double expectedAngle = targetWheelAngle(55.6, 12.5, true);
+    for (double k : {0.90, 0.0}) {
+      SteeringHelpState driftAssist;
+      RumbleSample driftCar = car;
+      driftCar.hasSteeringAngle = true;
+      driftCar.velocity = {0.f, 55.6f, 0.f};
+      const double trueA = 0.90 * (1. - k);
+      const double trueB = 0.90 * k;
+      double u = 0.35;
+      SteeringResponse resp;
+      for (int f = 0; f < 180; ++f) {
+        driftCar.steeringAngle = float(-(trueA * u + trueB * u * u * u));
+        resp = driftAssist.update(SteeringHelp::Strong, SteeringCurve::Linear, driftCar, true, 1.0, .0167, u);
+        u = double(resp.limit) / fullSteering;
+      }
+      const double actualAngle = trueA * u + trueB * u * u * u;
+      check(std::abs(actualAngle - expectedAngle) < 0.009,
+            "high-lock 52 deg drift rack converges to physical target wheel angle with and without Turn Compensation");
+    }
+  }
+  // 3. 33ms (2-frame) telemetry latency + rapid left/right stick flicks do not corrupt cubic calibration.
+  {
+    SteeringHelpState latencyAssist;
+    RumbleSample latCar = car;
+    latCar.hasSteeringAngle = true;
+    latCar.velocity = {0.f, 55.6f, 0.f};
+    const double trueA = 0.56 * (1. - .875), trueB = 0.56 * .875;
+    const double expectedAngle = targetWheelAngle(55.6, 12.5, true);
+    double pipe[2]{0., 0.};
+    SteeringResponse resp;
+    for (int f = 0; f < 360; ++f) {
+      const double raw = f < 120 ? 0.45 : (f < 240 ? (((f / 10) % 2) ? 1.0 : -1.0) : 1.0);
+      const double uSent = raw * latencyAssist.limit;
+      const double uDelayed = pipe[0];
+      pipe[0] = pipe[1];
+      pipe[1] = uSent;
+      latCar.steeringAngle = float(-(trueA * uDelayed + trueB * uDelayed * uDelayed * uDelayed));
+      resp = latencyAssist.update(SteeringHelp::Strong, SteeringCurve::Linear, latCar, true, raw, .0167, uSent);
+    }
+    const double uFinal = double(resp.limit) / fullSteering;
+    const double actualAngle = trueA * uFinal + trueB * uFinal * uFinal * uFinal;
+    check(std::abs(actualAngle - expectedAngle) < 0.009,
+          "steady-state gate prevents 33ms latency and rapid stick flicks from corrupting cubic calibration");
+  }
+  // 5. Low-speed calibration (< 5 m/s) still calibrates rack while keeping 100% full lock.
+  {
+    SteeringHelpState pitAssist;
+    RumbleSample pitCar = car;
+    pitCar.hasSteeringAngle = true;
+    pitCar.velocity = {0.f, 3.5f, 0.f};
+    const double trueA = 0.56 * (1. - .875), trueB = 0.56 * .875;
+    SteeringResponse resp;
+    for (int f = 0; f < 80; ++f) {
+      const double u = 0.85;
+      pitCar.steeringAngle = float(-(trueA * u + trueB * u * u * u));
+      resp = pitAssist.update(SteeringHelp::Strong, SteeringCurve::Linear, pitCar, true, u, .0167, u);
+    }
+    check(resp.limit == fullSteering && pitAssist.rackB > 0.30,
+          "low-speed driving below 5 m/s calibrates cubic rack while keeping 100% parking lock");
+  }
+  // High-downforce car test (~3.3g lateral accel): adaptive grip expands steering limit upward.
+  {
+    SteeringHelpState aeroAssist;
+    RumbleSample aeroCar = car;
+    aeroCar.velocity = {0.f, 55.6f, 0.f};
+    SteeringResponse baseline;
+    for (int f = 0; f < 30; ++f)
+      baseline = aeroAssist.update(SteeringHelp::Strong, SteeringCurve::Linear, aeroCar, true, 0., .02, 0.);
+    aeroCar.acceleration = {32.f, 0.f, 0.f};
+    SteeringResponse downforce = baseline;
+    for (int f = 0; f < 40; ++f)
+      downforce = aeroAssist.update(SteeringHelp::Strong, SteeringCurve::Linear, aeroCar, true, 0., .02, 0.);
+    check(downforce.limit > baseline.limit,
+          "adaptive peak lateral acceleration expands available wheel angle for high-downforce cars");
+  }
   car.velocity = {0.f, 12.f, 0.f};
   car.yawRate = -.22f;
   for (auto &wheel : car.wheels)
@@ -1182,5 +1329,43 @@ int main() {
         "update offer payload parser handles 4-part releases and rejects invalid hashes");
   check(lfsProfiles[0].exitFlag == 0x49ce38 && lfsProfiles[2].exitFlag == 0x49de2c,
         "verified LFS exit flags are recorded for 0.8C38 and 0.8C40");
+
+  {
+    using Fn = int (*)();
+    Fn origState = reinterpret_cast<Fn>(0x1001);
+    Fn origFormat = reinterpret_cast<Fn>(0x1002);
+    Fn hookState = reinterpret_cast<Fn>(0x2001);
+    Fn hookFormat = reinterpret_cast<Fn>(0x2002);
+    Fn externalWrap = reinterpret_cast<Fn>(0x3001);
+    void *table[2] = {reinterpret_cast<void *>(origState), reinterpret_cast<void *>(origFormat)};
+    auto mockPatch = [](void **slot, void *val, void **old) -> bool {
+      if (*slot != val) {
+        *old = *slot;
+        *slot = val;
+      }
+      return true;
+    };
+    Fn savedState = nullptr, savedFormat = nullptr;
+    check(hookVtableSlot(table + 0, hookState, savedState, mockPatch) &&
+              hookVtableSlot(table + 1, hookFormat, savedFormat, mockPatch) &&
+              savedState == origState && savedFormat == origFormat &&
+              table[0] == reinterpret_cast<void *>(hookState) &&
+              table[1] == reinterpret_cast<void *>(hookFormat),
+          "hookVtableSlot records original pointers and installs hooks cleanly");
+
+    // Simulate another overlay/plugin wrapping slot[0] while slot[1] remains hooked.
+    table[0] = reinterpret_cast<void *>(externalWrap);
+    check(!hookVtableSlot(table + 0, hookState, savedState, mockPatch) &&
+              !hookVtableSlot(table + 1, hookFormat, savedFormat, mockPatch) &&
+              savedState == origState && savedFormat == origFormat &&
+              table[0] == reinterpret_cast<void *>(externalWrap) &&
+              table[1] == reinterpret_cast<void *>(hookFormat),
+          "hookVtableSlot preserves saved originals when another module wraps a slot");
+
+    Fn unrecorded = nullptr;
+    check(!hookVtableSlot(table + 1, hookFormat, unrecorded, mockPatch) && unrecorded == nullptr,
+          "hookVtableSlot refuses to store our own hook pointer as original");
+  }
+
   std::cout << checks << " checks passed\n";
 }

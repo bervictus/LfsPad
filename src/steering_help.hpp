@@ -1,6 +1,7 @@
 #pragma once
 #include "controller_axes.hpp"
 #include "rumble.hpp"
+#include <cmath>
 
 namespace pad {
 inline double steeringBlend(double value, double start, double end) {
@@ -8,11 +9,45 @@ inline double steeringBlend(double value, double start, double end) {
   return t * t * (3. - 2. * t);
 }
 
+// Ackermann bicycle kinematics + peak tyre slip angle (+ aero downforce scaling).
+// Returns the physical front-wheel steer target (radians) needed for full cornering grip.
+inline double targetWheelAngle(double forwardSpeed, double peakLatAccel, bool strong) {
+  constexpr double wheelbase = 2.65;
+  constexpr double aeroGripFactor = 0.0020;
+  const double peakSlip = strong ? 0.115 : 0.155;
+  const double v = std::max(forwardSpeed, 1.0);
+  const double effectiveLatAccel = peakLatAccel + aeroGripFactor * v * v;
+  return std::atan((wheelbase * effectiveLatAccel) / (v * v)) + peakSlip;
+}
+
+// Solves a * u + b * u^3 = deltaTarget for u in [0, 1].
+inline double solveCubicSteeringAxis(double deltaTarget, double a, double b) {
+  if (deltaTarget <= 0.)
+    return 0.;
+  if (deltaTarget >= a + b)
+    return 1.;
+  double u = std::clamp(std::sqrt(deltaTarget / std::max(a + b, 1e-6)), 0.05, 1.0);
+  for (int i = 0; i < 8; ++i) {
+    const double f = a * u + b * u * u * u - deltaTarget;
+    const double df = a + 3.0 * b * u * u;
+    u = std::clamp(u - f / std::max(df, 1e-6), 0.0, 1.0);
+  }
+  return u;
+}
+
 struct SteeringHelpState {
+  static constexpr double defaultRackLock = 0.56;
   double limit = 1., correction = 0., softening = 0.;
+  double rackA = defaultRackLock, rackB = 0.;
+  double rlsS00 = 0., rlsS01 = 0., rlsS11 = 0., rlsY0 = 0., rlsY1 = 0.;
+  double prevSentAxis = 0.;
+  bool hasPrevSent = false;
+  double observedLatAccel = 0.;
   int polarity = 0;
   double turnTime = 0.;
   int turnEvidence = 0, learnedLeft = 0, learnedRight = 0;
+
+  double rackGain() const { return rackA + rackB; }
 
   void suspend() {
     limit = 1.;
@@ -20,6 +55,64 @@ struct SteeringHelpState {
     softening = 0.;
     turnTime = 0.;
     turnEvidence = 0;
+    prevSentAxis = 0.;
+    hasPrevSent = false;
+  }
+
+  void observeRack(double sentAxis, double deltaSigned, double seconds) {
+    const bool steady = hasPrevSent && std::abs(sentAxis - prevSentAxis) <= 0.04 &&
+                        sentAxis * prevSentAxis > 0.;
+    prevSentAxis = sentAxis;
+    hasPrevSent = true;
+    const double u = std::abs(sentAxis);
+    const double d = std::abs(deltaSigned);
+    if (!steady || seconds <= 0. || u < 0.10 || d < 0.008)
+      return;
+    if (polarity && sentAxis * deltaSigned * polarity > 0.)
+      return;
+    const double y = d / u;
+    if (y > 1.8)
+      return;
+    const double u2 = u * u;
+    const double decay = std::exp(-seconds / 8.0);
+    const double w = seconds / 0.12;
+    rlsS00 = rlsS00 * decay + w;
+    rlsS01 = rlsS01 * decay + w * u2;
+    rlsS11 = rlsS11 * decay + w * u2 * u2;
+    rlsY0 = rlsY0 * decay + w * y;
+    rlsY1 = rlsY1 * decay + w * u2 * y;
+    constexpr double wLock = 0.08, wCubic = 0.002;
+    const double h00 = rlsS00 + wLock;
+    const double h01 = rlsS01 + wLock;
+    const double h11 = rlsS11 + wLock + wCubic;
+    const double g0 = rlsY0 + wLock * defaultRackLock;
+    const double g1 = rlsY1 + wLock * defaultRackLock;
+    const double det = h00 * h11 - h01 * h01;
+    double a = defaultRackLock, b = 0.;
+    if (det > 1e-9) {
+      a = (h11 * g0 - h01 * g1) / det;
+      b = (-h01 * g0 + h00 * g1) / det;
+    }
+    if (b < 0.) {
+      b = 0.;
+      a = g0 / std::max(h00, 1e-6);
+    }
+    if (a < 0.02) {
+      a = 0.02;
+      b = std::max(0., (g1 - a * h01) / std::max(h11, 1e-6));
+    }
+    const double total = a + b;
+    if (total < 0.22) {
+      const double scale = 0.22 / std::max(total, 1e-6);
+      a *= scale;
+      b *= scale;
+    } else if (total > 1.35) {
+      const double scale = 1.35 / total;
+      a *= scale;
+      b *= scale;
+    }
+    rackA = a;
+    rackB = b;
   }
 
   void learnPolarity(double axis, double turn, double seconds) {
@@ -48,15 +141,18 @@ struct SteeringHelpState {
   }
 
   SteeringResponse update(SteeringHelp mode, SteeringCurve curve, const RumbleSample &car,
-                          bool fresh, double axis, double seconds) {
+                          bool fresh, double axis, double seconds, double sentAxis = 0.) {
     if (mode == SteeringHelp::Off) {
       *this = {};
       return {curve};
     }
     seconds = std::clamp(seconds, 0., .05);
     const bool strong = mode == SteeringHelp::Strong;
-    const double forward = car.velocity[1] * std::cos(car.heading) - car.velocity[0] * std::sin(car.heading);
-    const double right = car.velocity[0] * std::cos(car.heading) + car.velocity[1] * std::sin(car.heading);
+    const double cosH = std::cos(car.heading);
+    const double sinH = std::sin(car.heading);
+    const double forward = car.velocity[1] * cosH - car.velocity[0] * sinH;
+    const double right = car.velocity[0] * cosH + car.velocity[1] * sinH;
+    const double latAccel = std::abs(car.acceleration[0] * cosH + car.acceleration[1] * sinH);
     const bool movingForward = fresh && forward > 5.;
     const double slide = movingForward ? std::atan2(right, forward) : 0.;
     if (fresh && car.hasSteeringAngle)
@@ -65,13 +161,26 @@ struct SteeringHelpState {
       learnPolarity(axis, movingForward && std::abs(slide) < .08 && std::abs(car.yawRate) >= .05
                              ? car.yawRate : 0., seconds);
 
+    if (!fresh) {
+      hasPrevSent = false;
+    } else if (car.hasSteeringAngle) {
+      observeRack(sentAxis, double(car.steeringAngle), seconds);
+    } else if (car.hasWheels && car.wheels[2].touching && car.wheels[3].touching) {
+      const double frontSteer = 0.5 * (double(car.wheels[2].steer) + double(car.wheels[3].steer));
+      observeRack(sentAxis, frontSteer, seconds);
+    } else {
+      hasPrevSent = false;
+    }
+
+    const double baseLatAccel = strong ? 12.5 : 16.0;
+    if (observedLatAccel < baseLatAccel)
+      observedLatAccel = baseLatAccel;
+
     double targetLimit = 1., targetCorrection = 0., targetSoftening = 0.;
     if (movingForward) {
-      const double speed = steeringBlend(forward, 6., 38.);
       const double cornerSpeed = steeringBlend(forward, 5., 14.);
-      targetLimit -= speed * (strong ? .20 : .12);
-      targetSoftening = steeringBlend(forward, 5., 23.) * (strong ? .34 : .24);
       double axleSlip[2]{};
+      double frontSlipAngle = 0.;
       bool axleContact[2]{};
       if (car.hasWheels) {
         // OutSim wheel order is rear left/right followed by front left/right.
@@ -81,11 +190,36 @@ struct SteeringHelpState {
             continue;
           const unsigned axle = wheel / 2;
           axleContact[axle] = true;
+          const double slipAngle = std::atan(std::abs(double(tyre.tanSlipAngle)));
+          const double slipWeight = steeringBlend(tyre.slip, 165., 250.);
+          if (axle == 1)
+            frontSlipAngle = std::max(frontSlipAngle, slipAngle * slipWeight);
           const double turningSlip = steeringBlend(std::abs(tyre.tanSlipAngle), .09, .30);
-          axleSlip[axle] = std::max(axleSlip[axle], turningSlip * steeringBlend(tyre.slip, 165., 250.));
+          axleSlip[axle] = std::max(axleSlip[axle], turningSlip * slipWeight);
         }
-        targetLimit -= cornerSpeed * axleSlip[1] * (strong ? .22 : .18);
       }
+      if (!car.hasWheels || axleContact[0] || axleContact[1]) {
+        const double gripTarget = std::clamp(latAccel * 1.15, baseLatAccel, 45.0);
+        if (gripTarget > observedLatAccel)
+          observedLatAccel += (1. - std::exp(-seconds / .25)) * (gripTarget - observedLatAccel);
+        else
+          observedLatAccel += (1. - std::exp(-seconds / 25.0)) * (baseLatAccel - observedLatAccel);
+      }
+
+      const double peakLatAccel = std::max(baseLatAccel, observedLatAccel);
+      const double peakSlip = strong ? .115 : .155;
+      double targetAngle = targetWheelAngle(forward, peakLatAccel, strong);
+      const double kinematicAngle = targetAngle - peakSlip;
+      if (car.hasWheels) {
+        const double excessSlip = std::max(0., frontSlipAngle - peakSlip);
+        const double scrubGain = strong ? .55 : .40;
+        targetAngle = std::max(kinematicAngle + .055, targetAngle - scrubGain * excessSlip);
+      }
+      targetLimit = std::clamp(solveCubicSteeringAxis(targetAngle, rackA, rackB),
+                               strong ? .14 : .18, 1.);
+      const double rackLinearity = rackA / std::max(rackA + rackB, 1e-6);
+      targetSoftening = steeringBlend(forward, 5., 23.) * (strong ? .16 : .10) * rackLinearity;
+
       if (polarity && (!car.hasWheels || axleContact[0] || axleContact[1])) {
         const double angle = std::abs(slide);
         const double rearSlide = axleSlip[0] * steeringBlend(axleSlip[0] - axleSlip[1], .04, .30);
@@ -107,7 +241,7 @@ struct SteeringHelpState {
       correction = 0.;
       softening = 0.;
     } else {
-      limit += std::clamp(targetLimit - limit, -2. * seconds, 1.25 * seconds);
+      limit += std::clamp(targetLimit - limit, -2. * seconds, 2.5 * seconds);
       correction += std::clamp(targetCorrection - correction, -3. * seconds, 3. * seconds);
       softening += std::clamp(targetSoftening - softening, -1.25 * seconds, 1.25 * seconds);
     }

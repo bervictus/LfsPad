@@ -14,7 +14,7 @@ struct RumbleSample {
   unsigned char gear = 0;
   bool hasWheels = false, hasSteeringAngle = false;
   struct Wheel {
-    float deflection = 0, tanSlipAngle = 0;
+    float deflection = 0, steer = 0, tanSlipAngle = 0;
     unsigned char slip = 0;
     bool touching = false;
   };
@@ -61,6 +61,8 @@ inline bool decodeOutSim(const char *data, int size, RumbleSample &sample) {
     const auto offset = 112 + wheel * 40;
     auto &state = next.wheels[wheel];
     state.deflection = telemetryFloat(data + offset);
+    const float wheelSteer = telemetryFloat(data + offset + 4);
+    state.steer = std::isfinite(wheelSteer) ? wheelSteer : 0.f;
     state.slip = static_cast<unsigned char>(data[offset + 29]);
     state.touching = data[offset + 30] != 0;
     const float angle = telemetryFloat(data + offset + 36);
