@@ -198,7 +198,8 @@ extern ListKind scrollKind, previousList;
 extern int garageViewerItem;
 extern bool garageViewer, garageRoot, garageSkins, garageModal;
 extern Rect viewerArea;
-extern bool viewerDrag, colourDragging, colourMoved, editingGarageColour;
+extern std::atomic<bool> viewerDrag, colourDragging;
+extern bool colourMoved, editingGarageColour;
 extern POINT colourDestination;
 extern double colourDragTime;
 extern unsigned garageReturnCallback, garageReturnValue;
@@ -212,7 +213,7 @@ extern bool restoreAfterScroll;
 extern int mainMenuInitial, raceFinishItem, raceResumeItem, optionsInitial;
 extern bool pedalCalibration, nativeButtonAssignment;
 extern unsigned mainMenuSelection;
-extern bool mouseDown, cursorDragging;
+extern std::atomic<bool> mouseDown, cursorDragging;
 extern double mouseRelease;
 
 // Shared state owned by updater.cpp

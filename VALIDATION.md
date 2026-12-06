@@ -4,6 +4,12 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.9.0
+
+- Sıfırdan temiz `build/` derlemesi (`tools/build.ps1` + `zig-ar.cmd` / `zig-ranlib.cmd` ile `LfsPad-0.9.0-rfs-win32.zip` + `LfsPad-0.9.0-rfs-source.zip` + `LfsPad-0.9.0-rfs-setup.exe`) ve hem `LFSPAD_DEV_DIAGNOSTICS=OFF` hem `-DLFSPAD_DEV_DIAGNOSTICS` derleme kipleri hatasız doğrulandı.
+- `core_tests.exe` (**1294** kontrol; saf `targetWheelAngle()`, kübik/yüksek kilitli karşı direksiyon, `steeringRequest()` bit sınırlandırma ve `evaluateGitHubReleasesJson()` / `allowedUpdateHost()` / `compareVersions()` testleri dahil), `controller_tests.exe` ve `tests/install_tests.ps1` (**78** kontrol, `sync-builds.ps1 -VerifyOnly` dahil) geçti.
+- **Live for Speed 0.8C43** üzerinde canlı test: güncellenmiş `dxgi.dll` (`Profile=0.8C43`, `Game swapchain hooks: 1/1`, DirectInput ayrık pedallar, `OutSim Pack2`, yerel WinHTTP güncelleme denetimi ve `Diagnostics=0` günlük temizliği) doğrulandı ve oyun hatasız kapandı.
+
 ## LfsPad 0.8.2
 
 - `core_tests.exe` (**1286** kontrol; kübik `|δ(u)| = a|u| + b|u|³` RLS kestirimi, Newton-Raphson eksen terslemesi, yüksek hızlı viraj/yumuşatma regresyonları ve `hookVtableSlot` dış sarmalama / kendini üzerine yazmama doğrulamaları dahil), `controller_tests.exe` ve `tests/install_tests.ps1` (**77** kontrol, `0.8C38` ve `0.8C43`) geçti.

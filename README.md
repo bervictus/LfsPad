@@ -75,9 +75,9 @@ Yarış aç, araç ayarını ve rengini düzenle, Türkçe Q ekran klavyesiyle y
 ## Oyun İçi Ayarlar Görünümü
 
 <div align="center">
-  <img src="docs/assets/settings-preview.svg" alt="LfsPad 0.5.0 üç sütunlu yerel ayarlar menüsü düzeni" width="96%" />
+  <img src="docs/assets/settings-preview.svg" alt="LfsPad üç sütunlu yerel ayarlar menüsü düzeni" width="96%" />
   <br />
-  <sub><em>LfsPad 0.5.0 ile yeniden tasarlanan yerel üç sütunlu <strong>Seçenekler → LfsPad</strong> arayüzü şeması.</em></sub>
+  <sub><em>Yerel üç sütunlu <strong>Seçenekler → LfsPad</strong> arayüzü şeması.</em></sub>
 </div>
 
 ---
@@ -85,7 +85,7 @@ Yarış aç, araç ayarını ve rengini düzenle, Türkçe Q ekran klavyesiyle y
 ## Hızlı Kurulum
 
 1. **LFS’yi kapat** ve [Son Sürüm sayfasından](https://github.com/bervictus/LfsPad/releases/latest) `LfsPad-<sürüm>-rfs-setup.exe` kurucusunu indirip çalıştır.
-2. Sağ üstten **Türkçe** veya **English** seç, **İleri**’ye bas ve algılanan oyun klasörünü doğrula (gerekirse **Göz at** ile `LFS.exe` klasörünü seç).
+2. Sol alttan **Türkçe** veya **English** seç, **İleri**’ye bas ve algılanan oyun klasörünü doğrula (gerekirse **Göz at** ile `LFS.exe` klasörünü seç).
 3. **Kur**’a bas (zaten kuruluysa **Güncelle**’ye bas) ve oyunu başlat. Tüm ayarların ve tuş atamaların korunur.
 
 > [!TIP]
@@ -200,7 +200,7 @@ Windows’ta CMake ve Ninja kuruluysa proje dizininde PowerShell açıp şu iki 
 |---|---|
 | 📘 [KONTROLLER.md](KONTROLLER.md) / [CONTROLS.md](CONTROLS.md) | Ayrıntılı tuş rehberi, menü kısayolları, profiller, direksiyon yardımı ve titreşim ayarları (TR / EN) |
 | 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Yükleme zinciri, InSim / OutSim telemetrisi, yerel LFS Seçenekler entegrasyonu ve modül yapısı |
-| 📋 [CHANGELOG.md](CHANGELOG.md) | `v0.1.0` sürümünden `v0.8.2` sürümüne değişiklik geçmişi |
+| 📋 [CHANGELOG.md](CHANGELOG.md) | `v0.1.0` sürümünden `v0.9.0` sürümüne değişiklik geçmişi |
 | ✅ [VALIDATION.md](VALIDATION.md) | Otomatik çekirdek, sanal kontrolcü ve kurulum test kayıtları |
 | 🔒 [SECURITY.md](SECURITY.md) | Yerel InSim ağı, SHA-256 doğrulamalı güncelleme politikası ve açık bildirim rehberi |
 | ⚖️ [LICENSE](LICENSE) | MIT Lisansı (üçüncü taraf lisanslar paket içinde yer alır) |

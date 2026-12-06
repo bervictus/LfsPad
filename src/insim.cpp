@@ -191,8 +191,10 @@ SimState pollSim() {
         }
         // IS_NPL marks AI and remote drivers in PType. OutSim in single
         // player can follow an AI, so use the viewed local human only.
-        if (p[1] == 21 && n == 76 && !(p[5] & (2 | 4)) && p[73])
+        if (p[1] == 21 && n == 76 && !(p[5] & (2 | 4)) && p[73]) {
           state.localPlayer = p[3];
+          ++state.localPlayerGeneration;
+        }
         if (((p[1] == 22 || p[1] == 23) && n == 4 && p[3] == state.localPlayer) ||
             (p[1] == 3 && n == 4 && (p[3] == 9 || p[3] == 11 || p[3] == 12)))
           state.localPlayer = 0;

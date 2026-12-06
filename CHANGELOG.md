@@ -6,6 +6,37 @@
 
 ---
 
+## [v0.9.0] — 2026-12-07
+
+### Türkçe
+- **Direksiyon yardımı fizik ve araç değişimi düzeltmeleri (`src/steering_help.hpp`, `src/controller_axes.hpp`, `src/insim.cpp`, `src/runtime.hpp`, `src/runtime.cpp`):**
+  - `targetWheelAngle()` içinde `observedLatAccel` ile çift sayılan `aeroGripFactor * v²` eklemesi kaldırıldı; kübik direksiyon kutusunda (*Turn Compensation*) karşı direksiyon `solveCubicSteeringAxis()` ile ölçeklendi ve `steeringRequest()` bit paketleme öncesi alan taşmaları sınırlandı.
+  - `SimState::localPlayerGeneration` ve garaj (`mode == 3`) geçiş kontrolüyle araç/kurulum değiştiğinde öğrenilen direksiyon durumu otomatik sıfırlanıyor.
+- **Pencere yaşam döngüsü ve iş parçacığı güvenliği (`src/native_options.hpp`, `src/native_options.cpp`, `src/menu_nav.cpp`, `src/runtime.cpp`, `src/runtime_state.hpp`):**
+  - `WM_CLOSE` geldiğinde `exitFlag` destekli sürümlerde açık **Seçenekler → LfsPad** sayfası artık erken kapatılmıyor (çıkış onayı iptal edilirse ayarlar korunuyor); kapanışta `nativeOptions::uninstall()` ile `.text` bellek yamaları orijinaline döndürülüyor.
+  - `WM_ACTIVATEAPP` odaktan çıkma yolu için `mouseDown`/`cursorDragging`/`viewerDrag`/`colourDragging` atomikleştirildi, `pendingKeys` `pendingKeysMutex` ile korundu ve `cancelFinishHold()` çağrısı render iş parçacığına devredildi.
+- **Yerel WinHTTP güncelleme denetimi (`src/update_check.hpp`, `src/updater.cpp`, `CMakeLists.txt`, `tools/update.ps1`):**
+  - Oyun açılışındaki ve ayarlardaki güncelleme denetimi PowerShell alt süreci yerine doğrudan C++ içinde TLS 1.2/1.3 destekli **WinHTTP** + katı RFC-8259 JSON ayrıştırıcı (`evaluateGitHubReleasesJson`) üzerinden çalışacak şekilde yenilendi (`?per_page=100`).
+- **Tek kaynaktan LFS sürüm listesi ve kurulum/derleme düzeltmeleri (`tools/sync-builds.ps1`, `tools/build.ps1`, `tools/build-setup.ps1`, `tools/package.ps1`, `tools/setup/LfsPadSetup.cs`, `src/hud.cpp`):**
+  - Desteklenen LFS SHA-256 listesi yalnızca `src/lfs_profile.hpp` dosyasından okunup kurulum sihirbazına üretiliyor ve paketlemede doğrulanıyor; `LfsPadSetup` doğrulanmamış sürümde **Kur** düğmesini devre dışı bırakıyor ve lisans penceresi fontlarını temizliyor.
+  - `tools/build.ps1` içine `zig-ar.cmd` ve `zig-ranlib.cmd` eklendi; `drawCornerHints()` dizi sınır koruması eklendi ve `Quick action` / `RFS menu cursor` logları `Diagnostics=1` altına alındı.
+- **Mimari sadeleştirme (`src/runtime.cpp`, `CMakeLists.txt`, `docs/assets/settings-preview.svg`, `README.md`, `README.en.md`):**
+  - `frame()` fonksiyonu odaklı yardımcı işlevlere bölündü, `rfs.dll` modül denetimi önbelleklendi ve geliştirici `Ctrl+Shift+*` sentetik giriş kancaları `LFSPAD_DEV_DIAGNOSTICS` (varsayılan `OFF`) CMake seçeneği arkasına alındı.
+
+### English
+- **Steering assist physics & vehicle-switch fixes (`src/steering_help.hpp`, `src/controller_axes.hpp`, `src/insim.cpp`, `src/runtime.hpp`, `src/runtime.cpp`):**
+  - Removed phantom `aeroGripFactor * v²` double-counting in `targetWheelAngle()`, inverted countersteer corrections through the learned cubic steering rack (`solveCubicSteeringAxis()`), clamped `steeringRequest()` bit-fields before packing, and reset learned steering assist state on car/garage transitions (`SimState::localPlayerGeneration` + `mode == 3`).
+- **Window lifecycle & thread safety (`src/native_options.hpp`, `src/native_options.cpp`, `src/menu_nav.cpp`, `src/runtime.cpp`, `src/runtime_state.hpp`):**
+  - Preserved open **Options → LfsPad** state when LFS's `WM_CLOSE` confirmation is cancelled on `exitFlag`-capable builds, restored `.text` operands cleanly in `nativeOptions::uninstall()`, made drag state atomics thread-safe across `WM_ACTIVATEAPP`, synchronized `pendingKeys` with `pendingKeysMutex`, and deferred `cancelFinishHold()` to the render thread.
+- **Native WinHTTP in-game update checking (`src/update_check.hpp`, `src/updater.cpp`, `CMakeLists.txt`, `tools/update.ps1`):**
+  - Replaced the launch/manual update-check `powershell.exe` subprocess with a native **WinHTTP** TLS 1.2/1.3 check thread and strict RFC-8259 JSON parser (`evaluateGitHubReleasesJson`), querying `?per_page=100` directly in C++.
+- **Single-source LFS build sync, installer & build fixes (`tools/sync-builds.ps1`, `tools/build.ps1`, `tools/build-setup.ps1`, `tools/package.ps1`, `tools/setup/LfsPadSetup.cs`, `src/hud.cpp`):**
+  - Generated and verified supported LFS SHA-256 builds from `src/lfs_profile.hpp` for `LfsPadSetup.exe` and `package.ps1`; disabled Install/Update on unverified executables in `LfsPadSetup.cs` while keeping Uninstall available; fixed `CMAKE_AR`/`CMAKE_RANLIB` (`zig-ar.cmd`/`zig-ranlib.cmd`) in `tools/build.ps1`; added `drawCornerHints()` bounds guards and diagnostic log gating.
+- **Architecture cleanup (`src/runtime.cpp`, `CMakeLists.txt`, `docs/assets/settings-preview.svg`, `README.md`, `README.en.md`):**
+  - Split `frame()` into single-purpose helpers, cached `rfs.dll` probing, gated developer `Ctrl+Shift+*` synthetic input hooks behind `LFSPAD_DEV_DIAGNOSTICS` (`OFF` by default), and updated preview captions.
+
+---
+
 ## [v0.8.2] — 2026-12-05
 
 ### Türkçe

@@ -124,25 +124,31 @@ void drawCornerHints(float width, float height, bool right,
   const float budget = (width - 3 * margin) * .5f;
   if (budget < 115)
     return;
-  std::array<float, 8> widths{}, offsets{};
-  std::array<int, 8> rows{};
+  constexpr int maxHints = 8;
+  std::array<float, maxHints> widths{}, offsets{};
+  std::array<int, maxHints> rows{};
   IM_ASSERT(hints.size() <= rows.size());
   int row = 0, i = 0;
   for (const auto &hint : hints) {
     if (!hint.action)
       continue;
+    if (i >= maxHints)
+      break;
     float w = ImGui::CalcTextSize(hint.action).x;
     if (hint.button >= 0)
       w += hudButtonWidth(hint.button) + 4;
     if (hint.second >= 0)
       w += hudButtonWidth(hint.second) + 4;
-    if (widths[row] > 0 && widths[row] + gap + w > budget)
+    if (widths[row] > 0 && widths[row] + gap + w > budget && row + 1 < maxHints)
       ++row;
     offsets[i] = widths[row] > 0 ? widths[row] + gap : 0;
     rows[i] = row;
     widths[row] = offsets[i] + w;
     ++i;
   }
+  const int count = i;
+  if (!count)
+    return;
 
   // Keep each group pinned to its side, raising it only if it covers an
   // actionable game button near the bottom edge.
@@ -175,6 +181,8 @@ void drawCornerHints(float width, float height, bool right,
   for (const auto &hint : hints) {
     if (!hint.action)
       continue;
+    if (i >= count)
+      break;
     const auto r = rows[i];
     float x = (right ? std::max(width - margin - widths[r], width * .5f + 2) : margin) + offsets[i++];
     const float top = chosen + r * lineHeight;
@@ -511,7 +519,8 @@ void applyQuickAction(QuickAction action) {
   case QuickAction::None:
     return;
   }
-  log("Quick action: %u", unsigned(action));
+  if (cfg.diagnostics)
+    log("Quick action: %u", unsigned(action));
 }
 void drawReplay(float width, float height, const ReplayState &replay) {
   char clock[64];

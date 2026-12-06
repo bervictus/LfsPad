@@ -20,7 +20,11 @@ $compiler=Join-Path $toolsRoot 'zig-cxx.cmd'
 Set-Content -LiteralPath $compiler -Encoding ascii -Value ('@"'+$zigDirectory+'\zig.exe" c++ -target x86-windows-gnu %*')
 $cCompiler=Join-Path $toolsRoot 'zig-cc.cmd'
 Set-Content -LiteralPath $cCompiler -Encoding ascii -Value ('@"'+$zigDirectory+'\zig.exe" cc -target x86-windows-gnu %*')
-& cmake -S $projectRoot -B "$projectRoot\build" -G Ninja '-DCMAKE_SYSTEM_NAME=Windows' "-DCMAKE_CXX_COMPILER=$compiler" "-DCMAKE_C_COMPILER=$cCompiler" "-DCMAKE_BUILD_TYPE=$Configuration"
+$archiver=Join-Path $toolsRoot 'zig-ar.cmd'
+Set-Content -LiteralPath $archiver -Encoding ascii -Value ('@"'+$zigDirectory+'\zig.exe" ar %*')
+$ranlib=Join-Path $toolsRoot 'zig-ranlib.cmd'
+Set-Content -LiteralPath $ranlib -Encoding ascii -Value ('@"'+$zigDirectory+'\zig.exe" ranlib %*')
+& cmake -S $projectRoot -B "$projectRoot\build" -G Ninja '-DCMAKE_SYSTEM_NAME=Windows' "-DCMAKE_CXX_COMPILER=$compiler" "-DCMAKE_C_COMPILER=$cCompiler" "-DCMAKE_AR=$archiver" "-DCMAKE_RANLIB=$ranlib" "-DCMAKE_BUILD_TYPE=$Configuration"
 if($LASTEXITCODE -ne 0){throw 'CMake configuration failed'}
 & cmake --build "$projectRoot\build" --parallel 2
 if($LASTEXITCODE -ne 0){throw 'Build failed'}

@@ -9,15 +9,13 @@ inline double steeringBlend(double value, double start, double end) {
   return t * t * (3. - 2. * t);
 }
 
-// Ackermann bicycle kinematics + peak tyre slip angle (+ aero downforce scaling).
+// Ackermann bicycle kinematics + peak tyre slip angle (adaptive observedLatAccel captures downforce).
 // Returns the physical front-wheel steer target (radians) needed for full cornering grip.
 inline double targetWheelAngle(double forwardSpeed, double peakLatAccel, bool strong) {
   constexpr double wheelbase = 2.65;
-  constexpr double aeroGripFactor = 0.0020;
   const double peakSlip = strong ? 0.115 : 0.155;
   const double v = std::max(forwardSpeed, 1.0);
-  const double effectiveLatAccel = peakLatAccel + aeroGripFactor * v * v;
-  return std::atan((wheelbase * effectiveLatAccel) / (v * v)) + peakSlip;
+  return std::atan((wheelbase * peakLatAccel) / (v * v)) + peakSlip;
 }
 
 // Solves a * u + b * u^3 = deltaTarget for u in [0, 1].
@@ -232,7 +230,10 @@ struct SteeringHelpState {
                                          0., strong ? .42 : .32);
         const double stableSlide = steeringBlend(angle, .045, .10) * (1. - steeringBlend(angle, .80, 1.25));
         const double recovery = 1. - .65 * steeringBlend(-yawIntoSlide, 0., .8);
-        targetCorrection = polarity * std::copysign(amount * cornerSpeed * stableSlide * recovery, slide);
+        const double rawCorrection = amount * cornerSpeed * stableSlide * recovery;
+        const double axisCorrection = std::min(
+            solveCubicSteeringAxis(rawCorrection * defaultRackLock, rackA, rackB), 0.50);
+        targetCorrection = polarity * std::copysign(axisCorrection, slide);
       }
     }
     if (fresh && !movingForward) {

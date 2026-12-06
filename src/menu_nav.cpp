@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <mutex>
 
 namespace pad {
 std::vector<Item> items;
@@ -11,7 +12,8 @@ ListKind scrollKind = ListKind::None, previousList = ListKind::None;
 int garageViewerItem = -1;
 bool garageViewer = false, garageRoot = false, garageSkins = false, garageModal = false;
 Rect viewerArea{};
-bool viewerDrag = false, colourDragging = false, colourMoved = false, editingGarageColour = false;
+std::atomic<bool> viewerDrag{false}, colourDragging{false};
+bool colourMoved = false, editingGarageColour = false;
 POINT colourDestination{};
 double colourDragTime = 0;
 unsigned garageReturnCallback = 0, garageReturnValue = 0;
@@ -25,7 +27,7 @@ bool restoreAfterScroll = false;
 int mainMenuInitial = -1, raceFinishItem = -1, raceResumeItem = -1, optionsInitial = -1;
 bool pedalCalibration = false, nativeButtonAssignment = false;
 unsigned mainMenuSelection = 5;
-bool mouseDown = false, cursorDragging = false;
+std::atomic<bool> mouseDown{false}, cursorDragging{false};
 double mouseRelease = 0;
 
 bool hasCallback(const NativeItem &item, uintptr_t rva) {
@@ -234,16 +236,15 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
   return raceMenu;
 }
 void releaseMouse() {
-  if (mouseDown) {
+  if (mouseDown.exchange(false)) {
     INPUT i{};
     i.type = INPUT_MOUSE;
     i.mi.dwFlags = MOUSEEVENTF_LEFTUP;
     SendInput(1, &i, sizeof(i));
-    mouseDown = false;
   }
-  cursorDragging = false;
-  viewerDrag = false;
-  colourDragging = false;
+  cursorDragging.store(false);
+  viewerDrag.store(false);
+  colourDragging.store(false);
 }
 void clickAt(float x, float y, bool right, bool hold) {
   if (GetForegroundWindow() != window)
@@ -677,7 +678,7 @@ void moveGarageViewer(float x, float y, int zoom, float width,
       dragX = middleX;
       dragY = middleY;
       clickAt(dragX, dragY, false, true);
-      viewerDrag = cursorDragging;
+      viewerDrag.store(cursorDragging.load());
     } else if (viewerDrag) {
       dragX += x * width * .28f * dt;
       dragY -= y * height * .28f * dt;
@@ -720,31 +721,47 @@ struct PendingKey {
   WORD vk;
   ULONGLONG until;
 };
+static std::mutex pendingKeysMutex;
 static std::vector<PendingKey> pendingKeys;
 void releaseKeys(bool all) {
-  auto now = GetTickCount64();
-  for (auto it = pendingKeys.begin(); it != pendingKeys.end();) {
-    if (all || now >= it->until) {
-      INPUT i{};
-      i.type = INPUT_KEYBOARD;
-      i.ki.wVk = it->vk;
-      i.ki.dwFlags = KEYEVENTF_KEYUP;
-      SendInput(1, &i, sizeof(i));
-      it = pendingKeys.erase(it);
-    } else
-      ++it;
+  std::vector<WORD> toRelease;
+  const auto now = GetTickCount64();
+  {
+    std::lock_guard<std::mutex> lock(pendingKeysMutex);
+    for (auto it = pendingKeys.begin(); it != pendingKeys.end();) {
+      if (all || now >= it->until) {
+        toRelease.push_back(it->vk);
+        it = pendingKeys.erase(it);
+      } else
+        ++it;
+    }
+  }
+  for (WORD vk : toRelease) {
+    INPUT i{};
+    i.type = INPUT_KEYBOARD;
+    i.ki.wVk = vk;
+    i.ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(1, &i, sizeof(i));
   }
 }
 void localKey(WORD vk) {
   if (GetForegroundWindow() != window)
     return;
-  for (auto &key : pendingKeys)
-    if (key.vk == vk)
-      return;
+  {
+    std::lock_guard<std::mutex> lock(pendingKeysMutex);
+    for (const auto &key : pendingKeys)
+      if (key.vk == vk)
+        return;
+  }
   INPUT i{};
   i.type = INPUT_KEYBOARD;
   i.ki.wVk = vk;
-  if (SendInput(1, &i, sizeof(i)))
+  if (SendInput(1, &i, sizeof(i))) {
+    std::lock_guard<std::mutex> lock(pendingKeysMutex);
+    for (const auto &key : pendingKeys)
+      if (key.vk == vk)
+        return;
     pendingKeys.push_back({vk, GetTickCount64() + 75});
+  }
 }
 } // namespace pad

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 460" width="1000" height="460" role="img" aria-label="LfsPad 0.5.0 native 3-column in-game Settings menu layout">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 460" width="1000" height="460" role="img" aria-label="LfsPad native 3-column in-game Settings menu layout">
   <defs>
     <linearGradient id="skyBg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#35587B"/>
@@ -134,12 +134,12 @@
 
     <text x="180" y="424" fill="#11161C" font-weight="600">Sürüm:</text>
     <rect x="375" y="410" width="200" height="17" rx="2" fill="#DCE2E8" fill-opacity="0.72"/>
-    <text x="475" y="423" text-anchor="middle" fill="#111111" font-weight="600">v0.5.0 - denetle</text>
+    <text x="475" y="423" text-anchor="middle" fill="#111111" font-weight="600">v0.9.0 - denetle</text>
   </g>
 
   <!-- Column 3: Info lines + AYARLAR actions -->
   <g font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
-    <text x="600" y="66" fill="#FFFFFF" font-weight="600">LfsPad v0.5.0</text>
+    <text x="600" y="66" fill="#FFFFFF" font-weight="600">LfsPad v0.9.0</text>
     <text x="600" y="84" fill="#FFFFFF">Kontrolcü: XInput 1</text>
     <text x="600" y="102" fill="#FFFFFF">LFS 0.8C43</text>
     <text x="600" y="120" fill="#FFFFFF">LT+RT ile ayarları aç/kapat.</text>

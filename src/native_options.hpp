@@ -36,6 +36,8 @@ enum Action : unsigned {
 };
 enum class Tone : unsigned char { Dark, FrostedDark, FrostedLight, Header, Label, Info };
 bool install(unsigned char *image, const LfsBuildProfile &profile);
+void uninstall();
+bool hasExitFlag();
 bool canOpen();
 bool active();
 void open();

@@ -282,6 +282,8 @@ try {
     $after=[IO.File]::ReadAllBytes($legacy)
     Check ([Convert]::ToBase64String($after,0,$legacyPrefix.Length) -eq
         [Convert]::ToBase64String($legacyPrefix)) 'autoexec retains original legacy encoded bytes'
+    & "$projectRoot\tools\sync-builds.ps1" -VerifyOnly
+    Check $true 'LFS build hash table stays synchronized across C++ and scripts'
     Write-Output "$script:checks installation checks passed"
 } finally {
     # Resolve and validate the entire recursive deletion target before use.

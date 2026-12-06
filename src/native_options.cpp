@@ -257,6 +257,39 @@ bool install(unsigned char *image, const LfsBuildProfile &profile) {
     owner()->render = drawOptions;
   return true;
 }
+void uninstall() {
+  if (!installed || !build || !base)
+    return;
+  openRequested.store(false);
+  closeRequested.store(true);
+  if (owner()->render == drawOptions)
+    owner()->render = function<Renderer>(build->optionsRender);
+  if (owner()->child == &page) {
+    owner()->child = nullptr;
+    owner()->pendingPage = 0;
+    page.active = 0;
+  }
+  if (data<Window *>(build->modal) == &page)
+    data<Window *>(build->modal) = nullptr;
+  if (data<unsigned>(build->optionsSelected) == settingsPage)
+    data<unsigned>(build->optionsSelected) = previousPage;
+  const auto patchedRender = static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(drawOptions));
+  const auto originalRender =
+      static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(base + build->optionsRender));
+  if (operandAt(build->optionsRenderOperand) == patchedRender)
+    replaceOperand(build->optionsRenderOperand, originalRender);
+  const auto patchedSelect = static_cast<std::uint32_t>(
+      reinterpret_cast<uintptr_t>(openChild) -
+      reinterpret_cast<uintptr_t>(base + build->optionsSelectOperand + 4));
+  const auto originalSelect =
+      static_cast<std::uint32_t>(build->optionsSelect - (build->optionsSelectOperand + 4));
+  if (operandAt(build->optionsSelectOperand) == patchedSelect)
+    replaceOperand(build->optionsSelectOperand, originalSelect);
+  installed = false;
+  build = nullptr;
+  base = nullptr;
+}
+bool hasExitFlag() { return installed && build && build->exitFlag != 0; }
 bool canOpen() { return optionsOpen() && owner()->child && !owner()->child->child; }
 bool active() { return optionsOpen() && owner()->child == &page && page.active; }
 void open() { openRequested.store(canOpen()); }

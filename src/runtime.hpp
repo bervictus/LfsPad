@@ -13,7 +13,9 @@ namespace pad {
 extern HMODULE self;
 extern std::atomic<bool> captureButtons;
 extern std::atomic<bool> captureRaceAxes;
+#ifdef LFSPAD_DEV_DIAGNOSTICS
 extern std::atomic<unsigned> diagnosticDrivingPov;
+#endif
 extern std::atomic<unsigned> captureQuickInput;
 extern std::atomic<bool> monitorInput;
 extern std::atomic<int> pedalSlot;
@@ -53,7 +55,7 @@ struct SimState {
   bool known = false;
   unsigned short flags = 0;
   unsigned mode = 0, subMode = 0;
-  unsigned localPlayer = 0, viewedPlayer = 0;
+  unsigned localPlayer = 0, viewedPlayer = 0, localPlayerGeneration = 0;
 };
 struct ReplayState {
   bool active = false, multiplayer = false, paused = false, seeking = false;

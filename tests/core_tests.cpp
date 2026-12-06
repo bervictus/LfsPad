@@ -8,6 +8,7 @@
 #include "rumble.hpp"
 #include "steering_help.hpp"
 #include "shortcuts.hpp"
+#include "update_check.hpp"
 #include <cstdlib>
 #include <iostream>
 static int checks = 0;
@@ -685,6 +686,14 @@ int main() {
   check(speedOnly && requestedSteering(speedOnly, true, 0).limit == 700 &&
             !steeringRequest({}, true, 0),
         "speed steering also works with the linear curve and can be turned off");
+  const auto clampedReq = steeringRequest({SteeringCurve::ExtraSoft, 2000, 800, 900}, false, 0x0ce6054c);
+  const auto clampedDecoded = requestedSteering(clampedReq, false, 0x0ce6054c);
+  check(clampedDecoded.curve == SteeringCurve::ExtraSoft &&
+            clampedDecoded.limit == fullSteering &&
+            clampedDecoded.correction == 511 &&
+            clampedDecoded.softening == 511 &&
+            !requestedSteering(clampedReq, false, 0x05c4054c).active(),
+        "steeringRequest clamps out-of-range fields without corrupting VID/PID");
   const SteeringResponse compression{SteeringCurve::Linear, 650};
   check(curvedSteering(-1000, -1000, 1000, compression) == -650 &&
             curvedSteering(1000, -1000, 1000, compression) == 650 &&
@@ -767,6 +776,32 @@ int main() {
   check(cruiseBal >= 285 && cruiseBal <= 340 &&
             cruiseStr >= 210 && cruiseStr <= 265,
         "200 km/h cruising yields physical target angle for linear steering racks");
+  check(std::abs(targetWheelAngle(55.6, 16.0, false) -
+                 (std::atan((2.65 * 16.0) / (55.6 * 55.6)) + 0.155)) < 1e-9,
+        "targetWheelAngle uses adaptive peakLatAccel directly without double-counting aero downforce");
+
+  // Countersteer inversion scales through learned cubic and high-lock steering racks cleanly.
+  {
+    RumbleSample slideCar;
+    slideCar.gear = 2;
+    slideCar.velocity = {3.2f, 20.f, 0.f};
+    auto runRackCountersteer = [&](double a, double b) {
+      SteeringHelpState s;
+      s.polarity = 1;
+      s.rackA = a;
+      s.rackB = b;
+      SteeringResponse r;
+      for (int f = 0; f < 30; ++f)
+        r = s.update(SteeringHelp::Balanced, SteeringCurve::Linear, slideCar, true, 0., .02, 0.);
+      return r.correction;
+    };
+    const int linearCorr = runRackCountersteer(SteeringHelpState::defaultRackLock, 0.);
+    const int cubicCorr = runRackCountersteer(0.07, 0.49);
+    const int highLockCorr = runRackCountersteer(0.90, 0.);
+    check(linearCorr > 0 && cubicCorr > linearCorr && cubicCorr <= 500 &&
+              highLockCorr > 0 && highLockCorr < linearCorr,
+          "countersteer scales inversely with rack linearity and high-lock racks within 10-bit bounds");
+  }
 
   // 1. Cubic Turn Compensation = 1.00 (k = 0.875, 32 deg XF GTI) at 200 km/h:
   // steady-state 2x2 RLS identifies (a, b), avoids crashing on gentle turns,
@@ -1365,6 +1400,84 @@ int main() {
     Fn unrecorded = nullptr;
     check(!hookVtableSlot(table + 1, hookFormat, unrecorded, mockPatch) && unrecorded == nullptr,
           "hookVtableSlot refuses to store our own hook pointer as original");
+  }
+
+  {
+    ParsedVersion v051, v0510, v0511, v082, v0100, badVer;
+    check(parseComparableVersion("0.5.1", v051) &&
+              parseComparableVersion("0.5.1.0", v0510) &&
+              parseComparableVersion("0.5.1.1", v0511) &&
+              parseComparableVersion("0.8.2", v082) &&
+              parseComparableVersion("0.10.0", v0100) &&
+              compareVersions(v051, v0510) == 0 &&
+              compareVersions(v0511, v051) > 0 &&
+              compareVersions(v082, v0100) < 0 &&
+              !parseComparableVersion("0.5.01", badVer) &&
+              !parseComparableVersion("0.5", badVer),
+          "native version parser compares 3-part and 4-part SemVer consistently");
+    check(allowedUpdateHost(L"API.GITHUB.COM") &&
+              allowedUpdateHost(L"github.com") &&
+              allowedUpdateHost(L"release-assets.githubusercontent.com") &&
+              allowedUpdateHost(L"Objects.GitHubUserContent.com") &&
+              !allowedUpdateHost(L"evil-github.com") &&
+              !allowedUpdateHost(L"example.com") &&
+              !allowedUpdateHost(L""),
+          "update host allowlist accepts GitHub CDN hosts only");
+
+    const std::string hexUpper = "0123456789ABCDEF" + std::string(48, 'B');
+    const std::string hexLower = "0123456789abcdef" + std::string(48, 'b');
+    const std::string validFeed = R"([
+      {"tag_name":"v9.9.9","draft":true,"prerelease":false,"assets":[]},
+      {"tag_name":"not-a-version","draft":false,"prerelease":false,"assets":[]},
+      {"tag_name":"v0.8.1","draft":false,"prerelease":false,"assets":[]},
+      {
+        "tag_name":"v0.9.0",
+        "draft":false,
+        "prerelease":true,
+        "body":"Line 1 \"quoted\" \\ \u00FC",
+        "author":{"login":"bervictus","nested":{"k":[1,true,null]}},
+        "assets":[
+          {"name":"LfsPad-0.9.0-rfs-setup.exe","state":"uploaded","size":3000000,"digest":"sha256:)" + std::string(64, 'c') + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v0.9.0/LfsPad-0.9.0-rfs-setup.exe"},
+          {"name":"LfsPad-0.9.0-rfs-win32.zip","state":"uploaded","size":1500000,"digest":"sha256:)" + hexUpper + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v0.9.0/LfsPad-0.9.0-rfs-win32.zip","uploader":{"id":1}}
+        ]
+      }
+    ])";
+    const auto offer = evaluateGitHubReleasesJson(validFeed, "0.8.2");
+    check(offer.status == ReleaseCheckStatus::Offer &&
+              offer.version == "0.9.0" && offer.hash == hexLower,
+          "GitHub release parser skips drafts, selects highest version, and normalizes SHA-256");
+
+    const auto current = evaluateGitHubReleasesJson(validFeed, "0.9.0");
+    check(current.status == ReleaseCheckStatus::Current &&
+              evaluateGitHubReleasesJson("[]", "0.8.2").status == ReleaseCheckStatus::Current,
+          "GitHub release parser reports Current when no newer published release exists");
+
+    const std::string wrongUrl = R"([{"tag_name":"v0.9.0","draft":false,"prerelease":false,"assets":[
+      {"name":"LfsPad-0.9.0-rfs-win32.zip","state":"uploaded","size":2000,"digest":"sha256:)" + std::string(64, 'a') + R"(","browser_download_url":"https://example.com/LfsPad-0.9.0-rfs-win32.zip"}
+    ]}])";
+    const std::string oversized = R"([{"tag_name":"v0.9.0","draft":false,"prerelease":false,"assets":[
+      {"name":"LfsPad-0.9.0-rfs-win32.zip","state":"uploaded","size":26000000,"digest":"sha256:)" + std::string(64, 'a') + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v0.9.0/LfsPad-0.9.0-rfs-win32.zip"}
+    ]}])";
+    const std::string duplicateAsset = R"([{"tag_name":"v0.9.0","draft":false,"prerelease":false,"assets":[
+      {"name":"LfsPad-0.9.0-rfs-win32.zip","state":"uploaded","size":2000,"digest":"sha256:)" + std::string(64, 'a') + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v0.9.0/LfsPad-0.9.0-rfs-win32.zip"},
+      {"name":"LfsPad-0.9.0-rfs-win32.zip","state":"uploaded","size":2000,"digest":"sha256:)" + std::string(64, 'a') + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v0.9.0/LfsPad-0.9.0-rfs-win32.zip"}
+    ]}])";
+    const std::string nonUploaded = R"([{"tag_name":"v0.9.0","draft":false,"prerelease":false,"assets":[
+      {"name":"LfsPad-0.9.0-rfs-win32.zip","state":"starter","size":2000,"digest":"sha256:)" + std::string(64, 'a') + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v0.9.0/LfsPad-0.9.0-rfs-win32.zip"}
+    ]}])";
+    const std::string badDigest = R"([{"tag_name":"v0.9.0","draft":false,"prerelease":false,"assets":[
+      {"name":"LfsPad-0.9.0-rfs-win32.zip","state":"uploaded","size":2000,"digest":"sha256:xyz","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v0.9.0/LfsPad-0.9.0-rfs-win32.zip"}
+    ]}])";
+    std::string deepJson(40, '[');
+    deepJson += std::string(40, ']');
+    check(evaluateGitHubReleasesJson(wrongUrl, "0.8.2").status == ReleaseCheckStatus::Error &&
+              evaluateGitHubReleasesJson(oversized, "0.8.2").status == ReleaseCheckStatus::Error &&
+              evaluateGitHubReleasesJson(duplicateAsset, "0.8.2").status == ReleaseCheckStatus::Error &&
+              evaluateGitHubReleasesJson(nonUploaded, "0.8.2").status == ReleaseCheckStatus::Error &&
+              evaluateGitHubReleasesJson(badDigest, "0.8.2").status == ReleaseCheckStatus::Error &&
+              evaluateGitHubReleasesJson("{", "0.8.2").status == ReleaseCheckStatus::Error &&
+              evaluateGitHubReleasesJson(deepJson, "0.8.2").status == ReleaseCheckStatus::Error,
+          "GitHub release parser rejects wrong URLs, oversized/duplicate/unready assets, bad digests, and malformed JSON");
   }
 
   std::cout << checks << " checks passed\n";

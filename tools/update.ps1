@@ -163,7 +163,7 @@ try {
     if ($installation.Legacy) { throw 'Install the latest LfsPad setup before using in-game updates.' }
     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
     if ($Phase -eq 'Check') {
-        $newest=Get-ReleaseMetadata '?per_page=30' |
+        $newest=Get-ReleaseMetadata '?per_page=100' |
             Where-Object { $_.draft -eq $false -and $_.tag_name -cmatch "^v$versionPattern$" } |
             Sort-Object { ConvertTo-ComparableVersion $_.tag_name.Substring(1) } -Descending | Select-Object -First 1
         $asset=if ($newest) { Get-ReleaseAsset $newest (ConvertTo-ComparableVersion $RunningVersion) }

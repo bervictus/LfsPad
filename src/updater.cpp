@@ -1,5 +1,10 @@
 #include "runtime_state.hpp"
+#include "update_check.hpp"
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
+#include <mutex>
+#include <winhttp.h>
 
 namespace pad {
 UpdateView updateView = UpdateView::Idle;
@@ -11,6 +16,245 @@ static ULONGLONG updateExitSentAt = 0;
 static std::wstring updateRequest;
 std::string updateVersion;
 static std::string updateHash;
+
+static std::mutex checkMutex;
+static HANDLE checkThread = nullptr;
+static std::atomic<bool> checkDone{false};
+static std::atomic<bool> checkCancel{false};
+static HINTERNET activeSession = nullptr;
+static HINTERNET activeConnect = nullptr;
+static HINTERNET activeRequest = nullptr;
+static ReleaseCheckResult checkResult{};
+
+static void closeHandleSlot(HINTERNET &slot) {
+  HINTERNET handle = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(checkMutex);
+    handle = slot;
+    slot = nullptr;
+  }
+  if (handle)
+    WinHttpCloseHandle(handle);
+}
+
+static void abortActiveWinHttp() {
+  closeHandleSlot(activeRequest);
+  closeHandleSlot(activeConnect);
+  closeHandleSlot(activeSession);
+}
+
+static bool hasUpdateWorker() {
+  const auto worker = path(L"addons\\LfsPad\\update\\update.ps1");
+  if (worker.empty())
+    return false;
+  const DWORD attrs = GetFileAttributesW(worker.c_str());
+  return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static bool crackHttpsUrl(std::wstring_view url, std::wstring &hostOut, std::wstring &pathOut) {
+  if (url.empty() || url.size() > 2048)
+    return false;
+  URL_COMPONENTSW uc{};
+  uc.dwStructSize = sizeof(uc);
+  wchar_t hostBuf[256]{};
+  wchar_t pathBuf[2048]{};
+  wchar_t extraBuf[1024]{};
+  uc.lpszHostName = hostBuf;
+  uc.dwHostNameLength = _countof(hostBuf);
+  uc.lpszUrlPath = pathBuf;
+  uc.dwUrlPathLength = _countof(pathBuf);
+  uc.lpszExtraInfo = extraBuf;
+  uc.dwExtraInfoLength = _countof(extraBuf);
+  if (!WinHttpCrackUrl(url.data(), DWORD(url.size()), 0, &uc))
+    return false;
+  if (uc.nScheme != INTERNET_SCHEME_HTTPS || uc.nPort != INTERNET_DEFAULT_HTTPS_PORT ||
+      uc.dwUserNameLength != 0 || uc.dwPasswordLength != 0 || !uc.dwHostNameLength)
+    return false;
+  hostOut.assign(uc.lpszHostName, uc.dwHostNameLength);
+  if (!allowedUpdateHost(hostOut))
+    return false;
+  pathOut.assign(uc.lpszUrlPath, uc.dwUrlPathLength);
+  if (uc.dwExtraInfoLength)
+    pathOut.append(uc.lpszExtraInfo, uc.dwExtraInfoLength);
+  if (pathOut.empty())
+    pathOut = L"/";
+  return true;
+}
+
+static bool fetchGitHubReleasesJson(std::string &bodyOut) {
+  bodyOut.clear();
+  std::wstring userAgent = L"LfsPad/";
+  const std::string ver = LFSPAD_VERSION;
+  userAgent.append(ver.begin(), ver.end());
+
+  HINTERNET session = WinHttpOpen(userAgent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+  if (!session)
+    session = WinHttpOpen(userAgent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                          WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+  if (!session)
+    return false;
+  {
+    std::lock_guard<std::mutex> lock(checkMutex);
+    if (checkCancel.load()) {
+      WinHttpCloseHandle(session);
+      return false;
+    }
+    activeSession = session;
+  }
+
+  WinHttpSetTimeouts(session, 15000, 15000, 15000, 15000);
+  DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+  if (!WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols))) {
+    protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+    WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
+  }
+
+  std::wstring currentHost = L"api.github.com";
+  std::wstring currentPath = L"/repos/bervictus/LfsPad/releases?per_page=100";
+  const ULONGLONG deadline = GetTickCount64() + 30000;
+  constexpr DWORD maxPayloadBytes = 1024u * 1024u;
+  bool ok = false;
+
+  for (int redirect = 0; redirect < 5 && !checkCancel.load() && GetTickCount64() < deadline;
+       ++redirect) {
+    HINTERNET connect = WinHttpConnect(session, currentHost.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
+    if (!connect)
+      break;
+    {
+      std::lock_guard<std::mutex> lock(checkMutex);
+      if (checkCancel.load()) {
+        WinHttpCloseHandle(connect);
+        break;
+      }
+      activeConnect = connect;
+    }
+
+    HINTERNET request = WinHttpOpenRequest(
+        connect, L"GET", currentPath.c_str(), nullptr, WINHTTP_NO_REFERER,
+        WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH);
+    if (!request) {
+      closeHandleSlot(activeConnect);
+      break;
+    }
+    {
+      std::lock_guard<std::mutex> lock(checkMutex);
+      if (checkCancel.load()) {
+        WinHttpCloseHandle(request);
+        break;
+      }
+      activeRequest = request;
+    }
+
+    DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
+    static constexpr wchar_t headers[] =
+        L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n";
+
+    bool sent = WinHttpSendRequest(request, headers, DWORD(-1), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                WinHttpReceiveResponse(request, nullptr);
+    DWORD statusCode = 0;
+    DWORD statusSize = sizeof(statusCode);
+    if (sent && !WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                     WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize,
+                                     WINHTTP_NO_HEADER_INDEX)) {
+      sent = false;
+    }
+
+    if (!sent || checkCancel.load()) {
+      closeHandleSlot(activeRequest);
+      closeHandleSlot(activeConnect);
+      break;
+    }
+
+    if (statusCode == 301 || statusCode == 302 || statusCode == 303 ||
+        statusCode == 307 || statusCode == 308) {
+      wchar_t location[2048]{};
+      DWORD locBytes = sizeof(location);
+      const bool hasLoc = WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION,
+                                              WINHTTP_HEADER_NAME_BY_INDEX, location, &locBytes,
+                                              WINHTTP_NO_HEADER_INDEX);
+      closeHandleSlot(activeRequest);
+      closeHandleSlot(activeConnect);
+      if (!hasLoc || !location[0])
+        break;
+      std::wstring nextHost, nextPath;
+      if (location[0] == L'/' && location[1] != L'/') {
+        nextHost = currentHost;
+        nextPath = location;
+      } else if (!crackHttpsUrl(location, nextHost, nextPath)) {
+        break;
+      }
+      currentHost = std::move(nextHost);
+      currentPath = std::move(nextPath);
+      continue;
+    }
+
+    if (statusCode != 200) {
+      closeHandleSlot(activeRequest);
+      closeHandleSlot(activeConnect);
+      break;
+    }
+
+    wchar_t lenBuf[32]{};
+    DWORD lenBufBytes = sizeof(lenBuf);
+    if (WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX,
+                            lenBuf, &lenBufBytes, WINHTTP_NO_HEADER_INDEX)) {
+      wchar_t *end = nullptr;
+      const unsigned long long contentLength = std::wcstoull(lenBuf, &end, 10);
+      if (end != lenBuf && contentLength > maxPayloadBytes) {
+        closeHandleSlot(activeRequest);
+        closeHandleSlot(activeConnect);
+        break;
+      }
+    }
+
+    bool readOk = true;
+    while (!checkCancel.load() && GetTickCount64() < deadline) {
+      DWORD available = 0;
+      if (!WinHttpQueryDataAvailable(request, &available)) {
+        readOk = false;
+        break;
+      }
+      if (!available)
+        break;
+      if (available > maxPayloadBytes || bodyOut.size() + available > maxPayloadBytes) {
+        readOk = false;
+        break;
+      }
+      const std::size_t oldSize = bodyOut.size();
+      bodyOut.resize(oldSize + available);
+      DWORD bytesRead = 0;
+      if (!WinHttpReadData(request, bodyOut.data() + oldSize, available, &bytesRead)) {
+        readOk = false;
+        break;
+      }
+      bodyOut.resize(oldSize + bytesRead);
+    }
+    closeHandleSlot(activeRequest);
+    closeHandleSlot(activeConnect);
+    ok = readOk && !checkCancel.load() && GetTickCount64() < deadline && !bodyOut.empty();
+    break;
+  }
+
+  abortActiveWinHttp();
+  if (!ok)
+    bodyOut.clear();
+  return ok;
+}
+
+static DWORD WINAPI checkThreadProc(LPVOID) {
+  std::string json;
+  ReleaseCheckResult outcome{};
+  if (fetchGitHubReleasesJson(json))
+    outcome = evaluateGitHubReleasesJson(json, LFSPAD_VERSION);
+  if (!checkCancel.load()) {
+    std::lock_guard<std::mutex> lock(checkMutex);
+    checkResult = std::move(outcome);
+  }
+  checkDone.store(true);
+  return 0;
+}
 
 static std::string readUpdateSignal(const wchar_t *suffix) {
   const auto signal = updateRequest + suffix;
@@ -29,12 +273,16 @@ static std::string readUpdateSignal(const wchar_t *suffix) {
   return read ? std::string(payload, length) : std::string{};
 }
 
-static bool parseUpdateOffer(const std::string &result) {
-  return parseUpdateOfferPayload(result, updateVersion, updateHash);
-}
-
-bool updateBusy() { return updateWorker != nullptr; }
+bool updateBusy() { return updateWorker != nullptr || checkThread != nullptr; }
 void closeUpdateWorker() {
+  checkCancel.store(true);
+  abortActiveWinHttp();
+  if (checkThread) {
+    WaitForSingleObject(checkThread, 1500);
+    CloseHandle(checkThread);
+    checkThread = nullptr;
+  }
+  checkDone.store(false);
   if (updateWorker) {
     CloseHandle(updateWorker);
     updateWorker = nullptr;
@@ -42,10 +290,31 @@ void closeUpdateWorker() {
 }
 
 bool startUpdate(bool install, bool automatic) {
-  if (updateWorker)
+  if (updateBusy())
     return false;
+  if (!install) {
+    if (automatic && !hasUpdateWorker())
+      return false;
+    checkCancel.store(false);
+    checkDone.store(false);
+    {
+      std::lock_guard<std::mutex> lock(checkMutex);
+      checkResult = {};
+    }
+    HANDLE thread = CreateThread(nullptr, 0, checkThreadProc, nullptr, 0, nullptr);
+    if (thread) {
+      checkThread = thread;
+      updateAutomatic = automatic;
+      updateAccept = false;
+      updateView = UpdateView::Checking;
+      return true;
+    }
+    log("Update check thread could not start: %lu", GetLastError());
+    return false;
+  }
+
   const auto worker = path(L"addons\\LfsPad\\update\\update.ps1");
-  if (worker.empty() || GetFileAttributesW(worker.c_str()) == INVALID_FILE_ATTRIBUTES)
+  if (!hasUpdateWorker())
     return false;
   wchar_t system[MAX_PATH]{};
   const auto length = GetSystemDirectoryW(system, _countof(system));
@@ -59,16 +328,17 @@ bool startUpdate(bool install, bool automatic) {
   updateRequest = path((L"addons\\LfsPad\\update\\request-" + request).c_str());
   if (updateRequest.empty())
     return false;
+  const std::string runningVer = LFSPAD_VERSION;
   std::wstring command = L"\"" + powershell +
       L"\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \"" +
       worker + L"\" -GamePid " + std::to_wstring(GetCurrentProcessId()) +
-      L" -RunningVersion " L"" LFSPAD_VERSION L" -RequestId " + request;
+      L" -RunningVersion " + std::wstring(runningVer.begin(), runningVer.end()) +
+      L" -RequestId " + request;
   if (automatic)
     command += L" -Automatic";
-  if (install)
-    command += L" -Phase Install -TargetVersion " +
-        std::wstring(updateVersion.begin(), updateVersion.end()) + L" -ExpectedArchiveHash " +
-        std::wstring(updateHash.begin(), updateHash.end());
+  command += L" -Phase Install -TargetVersion " +
+      std::wstring(updateVersion.begin(), updateVersion.end()) + L" -ExpectedArchiveHash " +
+      std::wstring(updateHash.begin(), updateHash.end());
   STARTUPINFOW startup{};
   startup.cb = sizeof(startup);
   PROCESS_INFORMATION process{};
@@ -80,7 +350,7 @@ bool startUpdate(bool install, bool automatic) {
     updateExitSent = updateCloseSent = false;
     updateExitSentAt = 0;
     updateAccept = false;
-    updateView = install ? UpdateView::Downloading : UpdateView::Checking;
+    updateView = UpdateView::Downloading;
     return true;
   }
   log("Update worker could not start: %lu", GetLastError());
@@ -88,6 +358,29 @@ bool startUpdate(bool install, bool automatic) {
 }
 
 void pollUpdate(bool safeToExit, ULONGLONG now) {
+  if (checkThread && checkDone.load()) {
+    WaitForSingleObject(checkThread, INFINITE);
+    CloseHandle(checkThread);
+    checkThread = nullptr;
+    checkDone.store(false);
+    ReleaseCheckResult outcome{};
+    {
+      std::lock_guard<std::mutex> lock(checkMutex);
+      outcome = checkResult;
+    }
+    if (updateView == UpdateView::Checking) {
+      if (outcome.status == ReleaseCheckStatus::Offer) {
+        updateVersion = outcome.version;
+        updateHash = outcome.hash;
+        updateView = UpdateView::Offer;
+        updateAccept = true;
+      } else if (outcome.status == ReleaseCheckStatus::Current) {
+        updateView = updateAutomatic ? UpdateView::Idle : UpdateView::Current;
+      } else {
+        updateView = !updateAutomatic ? UpdateView::Failed : UpdateView::Idle;
+      }
+    }
+  }
   static ULONGLONG nextPoll = 0;
   if (!updateWorker || now < nextPoll)
     return;
@@ -99,14 +392,7 @@ void pollUpdate(bool safeToExit, ULONGLONG now) {
     updateExitSentAt = 0;
     const auto result = readUpdateSignal(L".result");
     DeleteFileW((updateRequest + L".result").c_str());
-    if (updateView == UpdateView::Checking && parseUpdateOffer(result)) {
-      updateView = UpdateView::Offer;
-      updateAccept = true;
-    } else if (updateView == UpdateView::Checking && result == "current")
-      updateView = updateAutomatic ? UpdateView::Idle : UpdateView::Current;
-    else
-      updateView = updateView == UpdateView::Downloading || !updateAutomatic
-          ? UpdateView::Failed : UpdateView::Idle;
+    updateView = UpdateView::Failed;
   } else if (updateView == UpdateView::Downloading) {
     if (!updateExitSent && safeToExit && readUpdateSignal(L".ready") == "ready") {
       nativeOptions::closeForExit();

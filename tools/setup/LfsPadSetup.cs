@@ -398,7 +398,7 @@ namespace LfsPadSetup
             }
 
             var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            float radius = kind == WizardButtonKind.SidebarToggle ? 6f : 6f;
+            const float radius = 6f;
             using (var path = DrawUtil.RoundedRect(rect, radius))
             using (var bgBrush = new SolidBrush(bg))
             using (var pen = new Pen(border, isDefault && Enabled && kind == WizardButtonKind.Primary ? 1.5f : 1f))
@@ -647,26 +647,6 @@ namespace LfsPadSetup
 
     internal sealed class SetupWindow : Form
     {
-        private sealed class GameBuild
-        {
-            internal readonly string Version;
-            internal readonly string Hash;
-            internal GameBuild(string version, string hash)
-            {
-                Version = version;
-                Hash = hash;
-            }
-        }
-
-        private static readonly GameBuild[] SupportedGameBuilds =
-        {
-            new GameBuild("0.8C38", "77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52"),
-            new GameBuild("0.8C39", "B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881"),
-            new GameBuild("0.8C40", "A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7"),
-            new GameBuild("0.8C41", "B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E"),
-            new GameBuild("0.8C43", "E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC")
-        };
-
         private enum Page { Welcome, Folder, Working, Finished }
 
         private readonly DoubleBufferedPanel sidebar = new DoubleBufferedPanel();
@@ -865,15 +845,16 @@ namespace LfsPadSetup
             verifiedHashChecked = false;
             if (!HasGame(root))
             {
-                bodyPanel.Invalidate();
+                RefreshActions();
                 return;
             }
+            RefreshActions();
             string detected = await Task.Run(() => DetectGameBuild(root));
             if (IsDisposed || seq != probeSequence)
                 return;
             verifiedBuildVersion = detected;
             verifiedHashChecked = true;
-            bodyPanel.Invalidate();
+            RefreshActions();
         }
 
         private static string DetectGameBuild(string root)
@@ -887,7 +868,7 @@ namespace LfsPadSetup
                 using (var exe = File.Open(exePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     string hash = BitConverter.ToString(sha.ComputeHash(exe)).Replace("-", "");
-                    foreach (var b in SupportedGameBuilds)
+                    foreach (var b in SupportedBuilds.All)
                         if (String.Equals(b.Hash, hash, StringComparison.OrdinalIgnoreCase))
                             return b.Version;
                 }
@@ -1042,7 +1023,7 @@ namespace LfsPadSetup
             next.Visible = page != Page.Working;
             cancel.Visible = page != Page.Finished;
             cancel.Enabled = page != Page.Working;
-            next.Enabled = page != Page.Folder || valid;
+            next.Enabled = page != Page.Folder || (valid && verifiedHashChecked && verifiedBuildVersion != null);
 
             switch (page)
             {
@@ -1137,7 +1118,7 @@ namespace LfsPadSetup
                 TextRenderer.DrawText(g, ver, pillFont, Rectangle.Round(pillRect), Color.FromArgb(65, 255, 196),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
-                TextRenderer.DrawText(g, "LFS 0.8C38–0.8C41 · 0.8C43", subFont, new Point(20, 86),
+                TextRenderer.DrawText(g, "LFS " + SupportedBuilds.Summary, subFont, new Point(20, 86),
                     Color.FromArgb(148, 174, 200), TextFormatFlags.NoPadding);
             }
 
@@ -1363,8 +1344,8 @@ namespace LfsPadSetup
                         titleCol = Color.FromArgb(146, 64, 14);
                         detailCol = Color.FromArgb(180, 83, 9);
                         badgeTitle = Ui.T("LFS.exe bulundu (doğrulanmamış sürüm)", "LFS.exe found (unverified build)");
-                        badgeDetail = Ui.T("Kurulum betiği yalnızca doğrulanmış 0.8C38–0.8C41 / 0.8C43 sürümlerini kurar.",
-                            "Setup only installs onto verified LFS 0.8C38–0.8C41 / 0.8C43 builds.");
+                        badgeDetail = Ui.T("Kurulum betiği yalnızca doğrulanmış " + SupportedBuilds.Summary + " sürümlerini kurar.",
+                            "Setup only installs onto verified LFS " + SupportedBuilds.Summary + " builds.");
                     }
                 }
                 else
@@ -1456,6 +1437,10 @@ namespace LfsPadSetup
                 string root = Path.GetFullPath(folderHost.Inner.Text.Trim());
                 if (!HasGame(root))
                     throw new InvalidOperationException(Ui.T("Seçilen klasörde LFS.exe bulunamadı.", "LFS.exe was not found in the selected folder."));
+                if (!uninstall && (!verifiedHashChecked || verifiedBuildVersion == null))
+                    throw new InvalidOperationException(Ui.T(
+                        "Kurulum yalnızca doğrulanmış " + SupportedBuilds.Summary + " sürümlerini kurar.",
+                        "Setup only installs onto verified LFS " + SupportedBuilds.Summary + " builds."));
                 if (uninstall && MessageBox.Show(this, Ui.T("Bu klasördeki LfsPad kaldırılsın mı?", "Uninstall LfsPad from this folder?"),
                     "LfsPad", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -1505,6 +1490,8 @@ namespace LfsPadSetup
                 using (var reader = new StreamReader(GetResource(file)))
                     text.AppendLine("=== " + file + " ===").AppendLine().AppendLine(reader.ReadToEnd()).AppendLine();
             }
+            using (var dialogFont = new Font("Segoe UI", 9f))
+            using (var boxFont = new Font("Consolas", 8.75f))
             using (var dialog = new Form
             {
                 Text = Ui.T("Üçüncü taraf lisansları", "Third-party licenses"),
@@ -1512,7 +1499,7 @@ namespace LfsPadSetup
                 ClientSize = new Size(620, 460),
                 BackColor = Color.White,
                 MinimizeBox = false,
-                Font = new Font("Segoe UI", 9f),
+                Font = dialogFont,
                 Icon = this.Icon
             })
             {
@@ -1524,7 +1511,7 @@ namespace LfsPadSetup
                     ScrollBars = ScrollBars.Vertical,
                     Dock = DockStyle.Fill,
                     BackColor = Color.White,
-                    Font = new Font("Consolas", 8.75f),
+                    Font = boxFont,
                     BorderStyle = BorderStyle.FixedSingle
                 };
                 var bottom = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(248, 250, 252) };

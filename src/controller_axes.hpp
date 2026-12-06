@@ -71,9 +71,12 @@ inline std::int32_t curvedSteering(std::int32_t value, std::int32_t minimum,
 inline std::uint64_t steeringRequest(SteeringResponse response, bool xinput, std::uint32_t vidpid) {
   if (!response.active() || (!xinput && !vidpid))
     return 0;
-  return (std::uint64_t(response.softening) << 55) | (std::uint64_t(vidpid) << 23) |
-         (std::uint64_t(response.correction + 512) << 13) |
-         (std::uint64_t(response.limit) << 3) |
+  const unsigned limit = std::min(response.limit, fullSteering);
+  const int correction = std::clamp(response.correction, -512, 511);
+  const unsigned softening = std::min(response.softening, 511u);
+  return (std::uint64_t(softening) << 55) | (std::uint64_t(vidpid) << 23) |
+         (std::uint64_t(correction + 512) << 13) |
+         (std::uint64_t(limit) << 3) |
          (xinput ? 4u : 0u) | unsigned(response.curve);
 }
 inline SteeringResponse requestedSteering(std::uint64_t request, bool xinput,

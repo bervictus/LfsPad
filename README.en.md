@@ -75,9 +75,9 @@ Launch races, adjust car setups and colours, type with the on-screen keyboard, a
 ## In-Game Settings Layout
 
 <div align="center">
-  <img src="docs/assets/settings-preview.svg" alt="LfsPad 0.5.0 native 3-column Options page layout" width="96%" />
+  <img src="docs/assets/settings-preview.svg" alt="LfsPad native 3-column Options page layout" width="96%" />
   <br />
-  <sub><em>Layout diagram of the redesigned <strong>Options → LfsPad</strong> native 3-column screen introduced in v0.5.0.</em></sub>
+  <sub><em>Layout diagram of the native 3-column <strong>Options → LfsPad</strong> screen.</em></sub>
 </div>
 
 ---
@@ -85,7 +85,7 @@ Launch races, adjust car setups and colours, type with the on-screen keyboard, a
 ## Quick Install
 
 1. **Close LFS** and download `LfsPad-<version>-rfs-setup.exe` from the [Latest Release page](https://github.com/bervictus/LfsPad/releases/latest).
-2. Choose **English** or **Türkçe** at the top right, click **Next**, and confirm the detected folder (or click **Browse** to select the folder containing `LFS.exe`).
+2. Choose **English** or **Türkçe** at the bottom left, click **Next**, and confirm the detected folder (or click **Browse** to select the folder containing `LFS.exe`).
 3. Click **Install** (or **Update** if LfsPad is already installed) and launch LFS. Your bindings and settings are preserved.
 
 > [!TIP]
@@ -202,7 +202,7 @@ Outputs and the `.exe` installer are written to `artifacts/`.
 |---|---|
 | 📘 [CONTROLS.md](CONTROLS.md) / [KONTROLLER.md](KONTROLLER.md) | Full controller guide, shortcuts, profiles, steering assist, vibration, and input display (EN / TR) |
 | 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Loader chain, InSim/OutSim telemetry, native LFS Options integration, and module layout |
-| 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.8.2` |
+| 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.9.0` |
 | ✅ [VALIDATION.md](VALIDATION.md) | Automated core, virtual gamepad, and installation verification logs |
 | 🔒 [SECURITY.md](SECURITY.md) | Local InSim binding, SHA-256 verified update checks, and vulnerability reporting |
 | ⚖️ [LICENSE](LICENSE) | MIT License (third-party licenses are bundled in releases) |

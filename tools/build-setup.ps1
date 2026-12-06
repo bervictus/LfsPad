@@ -1,6 +1,8 @@
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $buildRoot=Join-Path $projectRoot 'build'
+$generatedBuilds=Join-Path $buildRoot 'LfsPadSupportedBuilds.cs'
+& "$PSScriptRoot\sync-builds.ps1" -CSharpOutput $generatedBuilds -VerifyOnly
 $versionLine=Select-String -LiteralPath "$buildRoot\CMakeCache.txt" -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+(?:\.\d+)?)$'
 if (!$versionLine) { throw 'Run tools/build.ps1 before building the installer.' }
 $version=$versionLine.Matches[0].Groups[1].Value
@@ -48,6 +50,6 @@ if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { $extraFlags += "/win3
 $output=Join-Path $artifactRoot "LfsPad-$version-rfs-setup.exe"
 & $compiler /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 @extraFlags `
     /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "/out:$output" `
-    @resourceFlags "$PSScriptRoot\setup\LfsPadSetup.cs" $versionSource
+    @resourceFlags "$PSScriptRoot\setup\LfsPadSetup.cs" $generatedBuilds $versionSource
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 Get-FileHash -LiteralPath $output

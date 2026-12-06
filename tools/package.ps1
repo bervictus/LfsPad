@@ -1,5 +1,6 @@
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
+& "$PSScriptRoot\sync-builds.ps1" -VerifyOnly
 if (!(Test-Path -LiteralPath "$projectRoot\build\dxgi.dll")) { throw 'Build the DLL first.' }
 $versionLine=Select-String -LiteralPath "$projectRoot\build\CMakeCache.txt" -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+(?:\.\d+)?)$'
 if (!$versionLine) { throw 'CMake build version missing.' }
