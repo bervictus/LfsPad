@@ -35,6 +35,15 @@ try {
             [IO.File]::WriteAllBytes($changes[$autoexecFile],$scriptFile.Encoding.GetBytes($clean))
         }
     }
+    $cfgPath=Join-Path $gameRoot 'cfg.txt'
+    if ([bool]$manifest.OutSimChanged -and [IO.File]::Exists($cfgPath)) {
+        $cfgFile=Read-GameText $cfgPath
+        $cleanCfg=Disable-OwnedOutSim $cfgFile.Text
+        if ($cleanCfg -cne $cfgFile.Text) {
+            $changes['cfg.txt']="$backup\cfg.clean"
+            [IO.File]::WriteAllBytes($changes['cfg.txt'],$cfgFile.Encoding.GetBytes($cleanCfg))
+        }
+    }
     $changes[$manifestFile]=$null
     Set-InstallationFiles $gameRoot $backup $changes
     $updateDir=Join-Path $gameRoot 'addons\LfsPad\update'

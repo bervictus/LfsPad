@@ -109,13 +109,30 @@ struct MotorLevels {
 };
 
 inline constexpr float rumbleMotorFloor = 0.04f;
+inline constexpr std::uint16_t rumbleChangeDeadband = 512;
 
 // Refresh steady commands as well as changing ones. Keep writes bounded
 // while the render loop runs faster than the controller needs.
 inline bool rumbleWriteDue(bool active, MotorLevels previous, MotorLevels next,
                            std::uint64_t elapsed) {
-  return !active || elapsed >= 100 ||
-         (elapsed >= 20 && (next.left != previous.left || next.right != previous.right));
+  if (!active || elapsed >= 100)
+    return true;
+  if (elapsed < 20)
+    return false;
+  const auto changed = [](std::uint16_t a, std::uint16_t b) {
+    if ((a == 0) != (b == 0))
+      return true;
+    const std::uint16_t delta = a > b ? a - b : b - a;
+    return delta >= rumbleChangeDeadband;
+  };
+  return changed(previous.left, next.left) || changed(previous.right, next.right);
+}
+
+inline float shapeDrivingMotor(float raw) {
+  if (!std::isfinite(raw) || raw < rumbleMotorFloor)
+    return 0.f;
+  const float t = std::clamp(raw, 0.f, 1.f);
+  return std::clamp(0.18f + 0.82f * std::pow(t, 0.72f), 0.f, 1.f);
 }
 
 inline MotorLevels motorLevels(float left, float right, int strength) {
@@ -161,7 +178,7 @@ struct DrivingRumble {
     const float speed = std::hypot(sample.velocity[0], sample.velocity[1]);
     const float load = std::clamp(sample.throttle, 0.f, 1.f);
     const float rpm = std::clamp((sample.engineSpeed - 75.f) / 675.f, 0.f, 1.f);
-    const float engine = rpm * (sample.hasWheels ? .13f + .23f * load : .22f);
+    const float engine = rpm * (sample.hasWheels ? .18f + .28f * load : .32f);
     float rearSlip = 0.f, frontSlip = 0.f, frontLockRaw = 0.f;
     if (sample.hasWheels) {
       for (std::size_t i = 0; i < sample.wheels.size(); ++i) {
@@ -232,13 +249,14 @@ struct DrivingRumble {
     const float shiftScale = mode == RumbleMode::GripAndBrake ? 0.60f
         : mode == RumbleMode::Full ? 1.25f : 1.0f;
     constexpr float impactScale = 1.0f;
-    return motorLevels(
-        engineScale * engine + .35f * roadScale * road + impactScale * impact +
-            shiftScale * shift + .72f * lockupScale * lockupOut,
-        .25f * engineScale * engine + roadScale * road + .75f * slipScale * slip +
-            .45f * impactScale * impact + .55f * shiftScale * shift +
-            .55f * lockupScale * lockupOut,
-        strength);
+    const float leftRaw = engineScale * engine + .35f * roadScale * road +
+                          impactScale * impact + shiftScale * shift +
+                          .72f * lockupScale * lockupOut;
+    const float rightRaw = .38f * engineScale * engine + roadScale * road +
+                           .75f * slipScale * slip + .45f * impactScale * impact +
+                           .55f * shiftScale * shift +
+                           .55f * lockupScale * lockupOut;
+    return motorLevels(shapeDrivingMotor(leftRaw), shapeDrivingMotor(rightRaw), strength);
   }
 };
 

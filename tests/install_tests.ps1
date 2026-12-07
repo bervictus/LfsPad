@@ -146,6 +146,25 @@ try {
     Check ((Get-FileHash -LiteralPath "$cfgRoot\LfsPad.ini").Hash -eq $cfgHash -and
            [IO.File]::Exists("$cfgRoot\LfsPad.ini.bak")) 'C# ImportConfig restores backup cleanly and preserves LfsPad.ini.bak'
 
+    $stockCfg = "Screen Info 1`r`nOutSim Mode 0`r`nOutSim Delay 1`r`nOutSim IP 0.0.0.0`r`nOutSim Port 0`r`nOutSim ID 0`r`nOutSim Opts 0`r`n"
+    $psEnabledCfg = Enable-DefaultOutSim $stockCfg
+    $csEnabledCfg = [LfsPadSetup.LfsPadInstaller]::EnableDefaultOutSim($stockCfg)
+    Check ($psEnabledCfg -eq $csEnabledCfg -and
+           $psEnabledCfg -match '(?im)^OutSim Mode 2\r?$' -and
+           $psEnabledCfg -match '(?im)^OutSim IP 127\.0\.0\.1\r?$' -and
+           $psEnabledCfg -match '(?im)^OutSim Port 30001\r?$' -and
+           $psEnabledCfg -match '(?im)^OutSim Opts 1ff\r?$' -and
+           $psEnabledCfg.Contains("Screen Info 1`r`n")) 'PowerShell and C# EnableDefaultOutSim configure stock OutSim identically'
+    $psDisabledCfg = Disable-OwnedOutSim $psEnabledCfg
+    $csDisabledCfg = [LfsPadSetup.LfsPadInstaller]::DisableOwnedOutSim($csEnabledCfg)
+    Check ($psDisabledCfg -eq $csDisabledCfg -and
+           $psDisabledCfg -match '(?im)^OutSim Mode 0\r?$' -and
+           $psDisabledCfg -match '(?im)^OutSim Port 30001\r?$') 'DisableOwnedOutSim reverts OutSim Mode back to 0 cleanly'
+    $customCfg = "OutSim Mode 1`r`nOutSim Delay 5`r`nOutSim IP 10.0.0.2`r`nOutSim Port 31000`r`n"
+    Check ((Enable-DefaultOutSim $customCfg) -ceq $customCfg -and
+           ([LfsPadSetup.LfsPadInstaller]::EnableDefaultOutSim($customCfg)) -ceq $customCfg -and
+           (Disable-OwnedOutSim $customCfg) -ceq $customCfg) 'pre-configured OutSim Mode 1 is left untouched'
+
     if ($hasVerifiedGame) {
     $root=New-Fixture 'rfs-loader'
     $directInput="$root\dinput8.dll"
@@ -236,17 +255,45 @@ try {
 
     $root=New-Fixture 'new-install'
     [IO.File]::WriteAllText("$root\data\script\autoexec.lfs","// existing`r`n/echo keep")
+    [IO.File]::WriteAllText("$root\cfg.txt","Screen Info 1`r`nOutSim Mode 0`r`nOutSim Delay 1`r`nOutSim IP `r`nOutSim Port 0`r`nOutSim Opts 0`r`n")
     Install $root
     Check ([IO.File]::ReadAllText("$root\data\script\autoexec.lfs").Contains('/insim 29999')) 'missing InSim port added'
+    $installedCfg=[IO.File]::ReadAllText("$root\cfg.txt")
+    Check ($installedCfg -match '(?im)^OutSim Mode 2\r?$' -and
+           $installedCfg -match '(?im)^OutSim IP 127\.0\.0\.1\r?$' -and
+           $installedCfg -match '(?im)^OutSim Port 30001\r?$' -and
+           $installedCfg -match '(?im)^OutSim Opts 1ff\r?$') 'stock cfg.txt gets OutSim auto-enabled on install'
     [IO.File]::AppendAllText("$root\data\script\autoexec.lfs","/echo later`r`n")
     [IO.File]::AppendAllText("$root\LfsPad.ini","`r`n; user preference")
+    [IO.File]::WriteAllText("$root\cfg.txt",($installedCfg -replace 'Screen Info 1','Screen Info 0'))
     Uninstall $root
     $scriptText=[IO.File]::ReadAllText("$root\data\script\autoexec.lfs")
+    $cfgAfterUninstall=[IO.File]::ReadAllText("$root\cfg.txt")
     Check (!$scriptText.Contains('/insim 29999')) 'owned InSim command removed'
     Check ($scriptText.Contains("/echo keep`r`n/echo later")) 'later user commands kept on separate lines'
     Check ([IO.File]::ReadAllText("$root\LfsPad.ini").Contains('user preference')) 'new user configuration kept'
+    Check ($cfgAfterUninstall -match '(?im)^OutSim Mode 0\r?$' -and
+           $cfgAfterUninstall.Contains('Screen Info 0')) 'uninstall reverts owned OutSim Mode while preserving user cfg edits'
     Check (!(Test-Path -LiteralPath "$root\dxgi.dll")) 'uninstall removes loader in a stock install'
     Check (!(Test-Path -LiteralPath "$root\dinput8.dll")) 'stock install does not create a DirectInput proxy'
+
+    $customOutSimRoot=New-Fixture 'custom-outsim'
+    [IO.File]::WriteAllText("$customOutSimRoot\cfg.txt","OutSim Mode 1`r`nOutSim Port 31000`r`nOutSim Opts 0`r`n")
+    $customCfgHash=(Get-FileHash -LiteralPath "$customOutSimRoot\cfg.txt").Hash
+    Install $customOutSimRoot
+    Check ((Get-FileHash -LiteralPath "$customOutSimRoot\cfg.txt").Hash -eq $customCfgHash) 'custom OutSim cfg.txt untouched on install'
+    Uninstall $customOutSimRoot
+    Check ((Get-FileHash -LiteralPath "$customOutSimRoot\cfg.txt").Hash -eq $customCfgHash) 'custom OutSim cfg.txt untouched on uninstall'
+
+    $upgradeOutSimRoot=New-Fixture 'upgrade-outsim'
+    [IO.File]::WriteAllText("$upgradeOutSimRoot\cfg.txt","OutSim Mode 1`r`nOutSim Port 31000`r`n")
+    Install $upgradeOutSimRoot
+    [IO.File]::WriteAllText("$upgradeOutSimRoot\cfg.txt","OutSim Mode 0`r`nOutSim Delay 1`r`nOutSim IP 0.0.0.0`r`nOutSim Port 0`r`nOutSim Opts 0`r`n")
+    & "$projectRoot\tools\install.ps1" -GameDirectory $upgradeOutSimRoot -DllPath $builtDll -Update | Out-Null
+    $upgradedCfg=[IO.File]::ReadAllText("$upgradeOutSimRoot\cfg.txt")
+    Check ($upgradedCfg -match '(?im)^OutSim Mode 2\r?$' -and $upgradedCfg -match '(?im)^OutSim Opts 1ff\r?$') 'same-version update enables OutSim if disabled in cfg.txt'
+    Uninstall $upgradeOutSimRoot
+    Check ([IO.File]::ReadAllText("$upgradeOutSimRoot\cfg.txt") -match '(?im)^OutSim Mode 0\r?$') 'uninstall reverts OutSim enabled during update'
 
     $root=New-Fixture 'different-port'
     $scriptPath="$root\data\script\autoexec.lfs"
@@ -341,22 +388,26 @@ try {
     $dllBytes=[IO.File]::ReadAllBytes($builtDll)
 
     $csRoot=New-Fixture 'csharp-install'
+    [IO.File]::WriteAllText("$csRoot\cfg.txt","OutSim Mode 0`r`nOutSim Delay 1`r`nOutSim IP `r`nOutSim Port 0`r`nOutSim Opts 0`r`n")
     $res=[LfsPadSetup.LfsPadInstaller]::InstallOrUpdate($csRoot, $payload, $true, $false)
     Check ($res.Outcome -eq [LfsPadSetup.InstallOutcome]::Installed -and
            (Get-FileHash -LiteralPath "$csRoot\dxgi.dll").Hash -eq $currentHash -and
            [IO.File]::ReadAllText("$csRoot\data\script\autoexec.lfs").Contains('/insim 29999') -and
+           ([IO.File]::ReadAllText("$csRoot\cfg.txt") -match '(?im)^OutSim Mode 2\r?$') -and
            [IO.File]::Exists("$csRoot\addons\LfsPad\installation.json") -and
-           [IO.File]::Exists("$csRoot\addons\LfsPad\update\update.ps1")) 'pure C# installer installs identically'
+           [IO.File]::Exists("$csRoot\addons\LfsPad\update\update.ps1")) 'pure C# installer installs identically and enables OutSim'
 
     $diagOk=[LfsPadSetup.LfsPadInstaller]::Diagnose($csRoot, $dllBytes, $true)
     Check ($diagOk.BuildVersion -ne $null -and !$diagOk.CanRepair) 'C# Diagnose reports healthy install cleanly'
 
     Uninstall $csRoot
-    Check (![IO.File]::Exists("$csRoot\dxgi.dll") -and ![IO.File]::Exists("$csRoot\addons\LfsPad\installation.json")) 'PowerShell uninstaller removes pure C# installation cleanly'
+    Check (![IO.File]::Exists("$csRoot\dxgi.dll") -and ![IO.File]::Exists("$csRoot\addons\LfsPad\installation.json") -and
+           ([IO.File]::ReadAllText("$csRoot\cfg.txt") -match '(?im)^OutSim Mode 0\r?$')) 'PowerShell uninstaller removes pure C# installation cleanly'
 
     Install $csRoot
     $resUn=[LfsPadSetup.LfsPadInstaller]::Uninstall($csRoot, $true)
-    Check ($resUn.Outcome -eq [LfsPadSetup.InstallOutcome]::Uninstalled -and ![IO.File]::Exists("$csRoot\dxgi.dll")) 'pure C# uninstaller removes PowerShell installation cleanly'
+    Check ($resUn.Outcome -eq [LfsPadSetup.InstallOutcome]::Uninstalled -and ![IO.File]::Exists("$csRoot\dxgi.dll") -and
+           ([IO.File]::ReadAllText("$csRoot\cfg.txt") -match '(?im)^OutSim Mode 0\r?$')) 'pure C# uninstaller removes PowerShell installation cleanly'
 
     # Diagnose + Repair test: drift DLL and erase /insim while preserving custom INI
     [LfsPadSetup.LfsPadInstaller]::InstallOrUpdate($csRoot, $payload, $false, $false) | Out-Null

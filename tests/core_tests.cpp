@@ -1584,6 +1584,33 @@ int main() {
     check(gripMode.lockup > 0.7f && lockLevels.left > 0 && lockLevels.right > 0,
           "front brake lockup triggers dedicated ABS tactile rumble in GripAndBrake mode");
 
+    check(shapeDrivingMotor(0.03f) == 0.f &&
+              shapeDrivingMotor(std::numeric_limits<float>::quiet_NaN()) == 0.f &&
+              shapeDrivingMotor(0.08f) > 0.25f &&
+              shapeDrivingMotor(0.50f) > shapeDrivingMotor(0.08f) &&
+              shapeDrivingMotor(1.0f) == 1.f,
+          "shapeDrivingMotor boosts light driving rumble past ERM spin-up floor monotonically");
+    const auto cruiseDefault = balMode.update(cruise, 100, 100, 50, RumbleMode::Balanced);
+    DrivingRumble inSimMode;
+    const auto inSimDefault = inSimMode.update(fallback, 140, 145, 50, RumbleMode::Balanced);
+    RumbleSample idleSample = cruise;
+    idleSample.velocity = {};
+    idleSample.engineSpeed = 70.f;
+    idleSample.throttle = 0.f;
+    DrivingRumble idleMode;
+    const auto idleDefault = idleMode.update(idleSample, 150, 150, 50, RumbleMode::Balanced);
+    check(cruiseDefault.left >= 10000 && cruiseDefault.right >= 7000 &&
+              inSimDefault.left >= 10000 && inSimDefault.right >= 7000 &&
+              idleDefault.left == 0 && idleDefault.right == 0,
+          "50% driving strength delivers tactile OutSim/InSim rumble while idle stays silent");
+    const MotorLevels steadyMotor{12000, 8000};
+    check(!rumbleWriteDue(true, steadyMotor, {12300, 7900}, 20) &&
+              rumbleWriteDue(true, steadyMotor, {12600, 8000}, 20) &&
+              rumbleWriteDue(true, {0, 0}, {100, 0}, 20) &&
+              rumbleWriteDue(true, {100, 0}, {0, 0}, 20) &&
+              rumbleWriteDue(true, steadyMotor, {12300, 7900}, 100),
+          "rumbleWriteDue filters sub-deadband noise while sending spin-up, stop, and periodic refreshes");
+
     const unsigned char cnameXfg[4]{'X', 'F', 'G', 0};
     const unsigned char cnameBf1[4]{'B', 'F', '1', 0};
     const unsigned char cnameMod[4]{0xC3, 0xB2, 0xA1, 0x01};

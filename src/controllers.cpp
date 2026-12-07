@@ -16,6 +16,7 @@ struct NativeController {
   std::uint32_t vidpid;
   SDL_GamepadType type;
   SDL_Haptic *haptic = nullptr;
+  bool hapticProbed = false;
   bool gyroEnabled = false;
   LedColor lastLed{};
   bool hasLed = false;
@@ -544,13 +545,15 @@ ControllerId automaticRumbleController(ControllerId fallback,
 }
 
 static bool rumbleNative(NativeController &device, std::uint16_t left, std::uint16_t right) {
-  if (device.gamepad)
-    return SDL_RumbleGamepad(device.gamepad, left, right, rumbleTimeout);
   if (!device.haptic) {
-    if (SDL_RumbleJoystick(device.joystick, left, right, rumbleTimeout))
+    if (device.gamepad ? SDL_RumbleGamepad(device.gamepad, left, right, rumbleTimeout)
+                       : SDL_RumbleJoystick(device.joystick, left, right, rumbleTimeout))
       return true;
     if (!left && !right)
       return false;
+    if (device.hapticProbed)
+      return false;
+    device.hapticProbed = true;
     // SDL's force feedback API applies to raw joysticks. The handle is
     // opened from the selected joystick, never from a system-wide index.
     if (!SDL_WasInit(SDL_INIT_HAPTIC) && !SDL_InitSubSystem(SDL_INIT_HAPTIC))

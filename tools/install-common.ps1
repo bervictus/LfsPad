@@ -47,7 +47,7 @@ function Open-Installation([string]$Root) {
                 throw 'Close LFS before changing the installation.'
             }
         }
-        foreach ($relative in @('LFS.exe','dxgi.dll','LfsPad.ini',
+        foreach ($relative in @('LFS.exe','dxgi.dll','LfsPad.ini','cfg.txt',
                 'data\script\autoexec.lfs','addons\LfsPad\installation.json')) {
             Assert-SafePath (Join-Path $Root $relative)
         }
@@ -64,7 +64,8 @@ function Read-Installation([string]$Root, [string]$ManifestPath, [switch]$Migrat
         $record.InstalledHash -notmatch '^[A-Fa-f0-9]{64}$' -or
         $record.PreviousHash -isnot [string] -or
         ($record.PreviousHash -ne '' -and $record.PreviousHash -notmatch '^[A-Fa-f0-9]{64}$') -or
-        $record.ScriptChanged -isnot [bool]) {
+        $record.ScriptChanged -isnot [bool] -or
+        ($null -ne $record.OutSimChanged -and $record.OutSimChanged -isnot [bool])) {
         throw 'Invalid LfsPad installation record.'
     }
     $backup=[IO.Path]::GetFullPath($record.BackupDirectory)
@@ -265,6 +266,23 @@ function Set-LfsPadInSimPort([string]$Text, [int]$Port) {
         $body=$line+$eol+$body
     }
     return ($Text.Substring(0,$offset)+$body+$remaining.Substring($bodyLength))
+}
+
+function Enable-DefaultOutSim([string]$Text) {
+    if (!$Text -or $Text -notmatch '(?im)^OutSim Mode[ \t]+0[ \t]*(?=\r?$)') {
+        return $Text
+    }
+    $updated=$Text -replace '(?im)^OutSim Mode[ \t]+0[ \t]*(?=\r?$)','OutSim Mode 2'
+    $updated=$updated -replace '(?im)^OutSim Delay[ \t]+\d+[ \t]*(?=\r?$)','OutSim Delay 1'
+    $updated=$updated -replace '(?im)^OutSim IP(?:[ \t]+0\.0\.0\.0)?[ \t]*(?=\r?$)','OutSim IP 127.0.0.1'
+    $updated=$updated -replace '(?im)^OutSim Port[ \t]+0[ \t]*(?=\r?$)','OutSim Port 30001'
+    $updated=$updated -replace '(?im)^OutSim Opts[ \t]+0[ \t]*(?=\r?$)','OutSim Opts 1ff'
+    return $updated
+}
+
+function Disable-OwnedOutSim([string]$Text) {
+    if (!$Text) { return $Text }
+    return ($Text -replace '(?im)^OutSim Mode[ \t]+2[ \t]*(?=\r?$)','OutSim Mode 0')
 }
 
 function Assert-Win32Dll([string]$Path) {

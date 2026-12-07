@@ -4,6 +4,10 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 1.0.1
+
+- **Sürüş Titreşimi & Otomatik `OutSim` Doğrulaması:** `core_tests.exe` (**1905** kontrol; `shapeDrivingMotor` eğrisi, %50 şiddette OutSim/InSim sürüş titreşimi ve `512` değişim eşikli `rumbleWriteDue` kontrolleri dahil), `ctest` (**2/2**: `core`, `controllers`), `tools/package.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (hem yerel `C:\LFS\LFS.exe` modunda **99** kontrol hem CI modunda **22** kontrol; `cfg.txt` `OutSim Mode 0 → 2` otomatik açma ve kaldırmada geri alma dahil) geçti.
+
 ## LfsPad 1.0.0
 
 - **Tam Sürüm Doğrulaması:** `v1.0.0` Release derlemesi, `core_tests.exe` (**1901** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/package.ps1`, `tools/build-setup.ps1`, `tests/install_tests.ps1` (hem tam yerel `C:\LFS\LFS.exe` modunda **88** kontrol hem CI modunda `LFS.exe` olmadan **17** kontrol) ve canlı **Live for Speed `0.8C43`** oturum testi geçti.

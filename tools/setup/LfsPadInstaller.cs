@@ -117,6 +117,7 @@ namespace LfsPadSetup
         internal string GameDirectory = "";
         internal string BackupDirectory = "";
         internal bool ScriptChanged;
+        internal bool OutSimChanged;
         internal string InstalledHash = "";
         internal string PreviousHash = "";
         internal string Loader = "";
@@ -130,6 +131,7 @@ namespace LfsPadSetup
             sb.Append("  \"GameDirectory\": \"").Append(EscapeJson(GameDirectory)).AppendLine("\",");
             sb.Append("  \"BackupDirectory\": \"").Append(EscapeJson(BackupDirectory)).AppendLine("\",");
             sb.Append("  \"ScriptChanged\": ").Append(ScriptChanged ? "true" : "false").AppendLine(",");
+            sb.Append("  \"OutSimChanged\": ").Append(OutSimChanged ? "true" : "false").AppendLine(",");
             sb.Append("  \"InstalledHash\": \"").Append(EscapeJson(InstalledHash)).AppendLine("\",");
             sb.Append("  \"PreviousHash\": \"").Append(EscapeJson(PreviousHash)).AppendLine("\",");
             sb.Append("  \"Loader\": \"").Append(EscapeJson(Loader)).AppendLine("\"");
@@ -178,6 +180,10 @@ namespace LfsPadSetup
                 {
                     rec.ScriptChanged = ReadJsonBool(json, ref idx);
                     rec.HasScriptChanged = true;
+                }
+                else if (String.Equals(key, "OutSimChanged", StringComparison.Ordinal))
+                {
+                    rec.OutSimChanged = ReadJsonBool(json, ref idx);
                 }
                 else
                 {
@@ -308,6 +314,43 @@ namespace LfsPadSetup
         private static readonly Regex OwnedInSimRemovalRegex = new Regex(
             @"(?m)^// LfsPad state connection\r?\n/insim [0-9]{1,5}(?:\r?\n|$)",
             RegexOptions.Compiled);
+        private static readonly Regex OutSimModeZeroRegex = new Regex(
+            @"(?im)^OutSim Mode[ \t]+0[ \t]*(?=\r?$)",
+            RegexOptions.Compiled);
+        private static readonly Regex OutSimDelayRegex = new Regex(
+            @"(?im)^OutSim Delay[ \t]+\d+[ \t]*(?=\r?$)",
+            RegexOptions.Compiled);
+        private static readonly Regex OutSimEmptyIpRegex = new Regex(
+            @"(?im)^OutSim IP(?:[ \t]+0\.0\.0\.0)?[ \t]*(?=\r?$)",
+            RegexOptions.Compiled);
+        private static readonly Regex OutSimPortZeroRegex = new Regex(
+            @"(?im)^OutSim Port[ \t]+0[ \t]*(?=\r?$)",
+            RegexOptions.Compiled);
+        private static readonly Regex OutSimOptsZeroRegex = new Regex(
+            @"(?im)^OutSim Opts[ \t]+0[ \t]*(?=\r?$)",
+            RegexOptions.Compiled);
+        private static readonly Regex OutSimModeTwoRegex = new Regex(
+            @"(?im)^OutSim Mode[ \t]+2[ \t]*(?=\r?$)",
+            RegexOptions.Compiled);
+
+        public static string EnableDefaultOutSim(string text)
+        {
+            if (String.IsNullOrEmpty(text) || !OutSimModeZeroRegex.IsMatch(text))
+                return text;
+            string updated = OutSimModeZeroRegex.Replace(text, "OutSim Mode 2");
+            updated = OutSimDelayRegex.Replace(updated, "OutSim Delay 1");
+            updated = OutSimEmptyIpRegex.Replace(updated, "OutSim IP 127.0.0.1");
+            updated = OutSimPortZeroRegex.Replace(updated, "OutSim Port 30001");
+            updated = OutSimOptsZeroRegex.Replace(updated, "OutSim Opts 1ff");
+            return updated;
+        }
+
+        public static string DisableOwnedOutSim(string text)
+        {
+            if (String.IsNullOrEmpty(text))
+                return text;
+            return OutSimModeTwoRegex.Replace(text, "OutSim Mode 0");
+        }
 
         private static string Msg(bool english, string tr, string en)
         {
@@ -430,6 +473,7 @@ namespace LfsPadSetup
                     "LFS.exe",
                     "dxgi.dll",
                     "LfsPad.ini",
+                    "cfg.txt",
                     @"data\script\autoexec.lfs",
                     @"addons\LfsPad\installation.json"
                 };
@@ -885,7 +929,18 @@ namespace LfsPadSetup
                         "Another dxgi.dll is already installed in the game folder."));
                 }
 
-                if (update && !repairMode && existing != null && !newLoader && !scriptChanged &&
+                string cfgPath = Path.Combine(root, "cfg.txt");
+                GameText cfgFile = null;
+                string cfgUpdated = null;
+                bool outSimChanged = false;
+                if (File.Exists(cfgPath))
+                {
+                    cfgFile = ReadGameText(cfgPath);
+                    cfgUpdated = EnableDefaultOutSim(cfgFile.Text);
+                    outSimChanged = !String.Equals(cfgUpdated, cfgFile.Text, StringComparison.Ordinal);
+                }
+
+                if (update && !repairMode && existing != null && !newLoader && !scriptChanged && !outSimChanged &&
                     String.Equals(newHash, existing.CurrentHash, StringComparison.OrdinalIgnoreCase))
                 {
                     string workerBackup = NewBackupFolder(root, "worker-");
@@ -969,6 +1024,13 @@ namespace LfsPadSetup
                     changes.Add(new KeyValuePair<string, string>(autoexecRel, stagedScript));
                 }
 
+                if (outSimChanged)
+                {
+                    string stagedCfg = Path.Combine(backup, "cfg.new");
+                    File.WriteAllBytes(stagedCfg, cfgFile.Encoding.GetBytes(cfgUpdated));
+                    changes.Add(new KeyValuePair<string, string>("cfg.txt", stagedCfg));
+                }
+
                 string preservedBackup = (old != null && Directory.Exists(old.BackupDirectory))
                     ? old.BackupDirectory : backup;
                 var nextManifest = new InstallationRecord
@@ -976,6 +1038,7 @@ namespace LfsPadSetup
                     GameDirectory = root,
                     BackupDirectory = preservedBackup,
                     ScriptChanged = scriptChanged || (old != null && old.ScriptChanged),
+                    OutSimChanged = outSimChanged || (old != null && old.OutSimChanged),
                     InstalledHash = newHash,
                     PreviousHash = "",
                     Loader = "dxgi"
@@ -1052,6 +1115,18 @@ namespace LfsPadSetup
                         string stagedClean = Path.Combine(backup, "autoexec.clean");
                         File.WriteAllBytes(stagedClean, scriptFile.Encoding.GetBytes(clean));
                         changes.Add(new KeyValuePair<string, string>(autoexecRel, stagedClean));
+                    }
+                }
+                string cfgPath = Path.Combine(root, "cfg.txt");
+                if (manifest.OutSimChanged && File.Exists(cfgPath))
+                {
+                    GameText cfgFile = ReadGameText(cfgPath);
+                    string cleanCfg = DisableOwnedOutSim(cfgFile.Text);
+                    if (!String.Equals(cleanCfg, cfgFile.Text, StringComparison.Ordinal))
+                    {
+                        string stagedCleanCfg = Path.Combine(backup, "cfg.clean");
+                        File.WriteAllBytes(stagedCleanCfg, cfgFile.Encoding.GetBytes(cleanCfg));
+                        changes.Add(new KeyValuePair<string, string>("cfg.txt", stagedCleanCfg));
                     }
                 }
                 changes.Add(new KeyValuePair<string, string>(manifestRel, null));

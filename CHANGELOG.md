@@ -6,6 +6,20 @@
 
 ---
 
+## [v1.0.1] — 2026-12-07
+
+### English
+- **Tactile driving rumble curve & hysteresis (`src/rumble.hpp`):** Added `shapeDrivingMotor()` spin-up response shaping so light engine, road, and slip feedback rises cleanly above ERM motor deadbands even at the default 50% strength, boosted InSim fallback texture when `OutSim` is unavailable, and filtered tiny motor noise (`rumbleChangeDeadband = 512`) inside `rumbleWriteDue()` so drivers are not re-triggered 50 times/sec on negligible changes.
+- **DirectInput haptic fallback (`src/controllers.cpp`):** Allowed mapped SDL gamepads whose `SDL_RumbleGamepad()` returns unsupported to fall back cleanly once to `SDL_OpenHapticFromJoystick` / `SDL_PlayHapticRumble`.
+- **Automatic `OutSim` setup in `cfg.txt` (`tools/setup/LfsPadInstaller.cs`, `tools/install-common.ps1`, `tools/install.ps1`, `tools/uninstall.ps1`):** When `OutSim Mode 0` is detected in the game folder's `cfg.txt`, Install / Update / Repair automatically configures `OutSim Mode 2`, `OutSim Delay 1`, `OutSim IP 127.0.0.1`, `OutSim Port 30001`, and `OutSim Opts 1ff` (preserving custom `OutSim` configurations untouched and reverting `OutSim Mode` back to `0` on Uninstall when owned by LfsPad).
+
+### Türkçe
+- **Daha belirgin sürüş titreşimi ve yazma filtresi (`src/rumble.hpp`):** Düşük motor seviyelerinin varsayılan %50 şiddette bile fiziksel ERM motorların ölü eşiğinin üzerinde kalması için `shapeDrivingMotor()` eğrisi eklendi; `OutSim` kapalıyken çalışan InSim yedeğinin sürüş titreşimi güçlendirildi ve `rumbleWriteDue()` içine `512` (~%0,78) değişim eşiği eklenerek gereksiz 50 Hz yeniden tetiklemeler azaltıldı.
+- **DirectInput dokunsal yedek yolu (`src/controllers.cpp`):** `SDL_RumbleGamepad()` desteği dönmeyen eşlenmiş kontrolcülerde tek seferlik `SDL_OpenHapticFromJoystick` / `SDL_PlayHapticRumble` yedeği devreye alındı.
+- **Otomatik `cfg.txt` OutSim kurulumu (`tools/setup/LfsPadInstaller.cs`, `tools/install-common.ps1`, `tools/install.ps1`, `tools/uninstall.ps1`):** Oyun klasöründeki `cfg.txt` dosyasında `OutSim Mode 0` varsa kurulum, güncelleme ve onarım sırasında otomatik olarak `OutSim Mode 2`, `OutSim Delay 1`, `OutSim IP 127.0.0.1`, `OutSim Port 30001` ve `OutSim Opts 1ff` etkinleştirilir; kullanıcının özel `OutSim` ayarı varsa dokunulmaz ve kaldırmada LfsPad tarafından açılan `OutSim Mode` geri `0` yapılır.
+
+---
+
 ## [v1.0.0] — 2026-12-07
 
 ### English

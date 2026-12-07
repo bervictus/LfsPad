@@ -61,7 +61,16 @@ try {
     if ($newLoader -and [IO.File]::Exists("$gameRoot\dxgi.dll")) {
         throw 'Another dxgi.dll is already installed in the game folder.'
     }
-    if ($Update -and !$newLoader -and !$scriptChanged -and $newHash -eq $installation.CurrentHash) {
+    $cfgPath=Join-Path $gameRoot 'cfg.txt'
+    $cfgFile=$null
+    $cfgUpdated=$null
+    $outSimChanged=$false
+    if ([IO.File]::Exists($cfgPath)) {
+        $cfgFile=Read-GameText $cfgPath
+        $cfgUpdated=Enable-DefaultOutSim $cfgFile.Text
+        $outSimChanged=$cfgUpdated -cne $cfgFile.Text
+    }
+    if ($Update -and !$newLoader -and !$scriptChanged -and !$outSimChanged -and $newHash -eq $installation.CurrentHash) {
         if ($WorkerSource -ne "$gameRoot\addons\LfsPad\update" -and
                 [IO.File]::Exists((Join-Path $WorkerSource 'update.ps1'))) {
             $backup=New-BackupFolder $gameRoot 'worker-'
@@ -109,10 +118,15 @@ try {
         [IO.File]::WriteAllBytes("$backup\script.new",$scriptFile.Encoding.GetBytes($scriptFile.Text+$command))
         $changes[$autoexecFile]="$backup\script.new"
     }
+    if ($outSimChanged) {
+        [IO.File]::WriteAllBytes("$backup\cfg.new",$cfgFile.Encoding.GetBytes($cfgUpdated))
+        $changes['cfg.txt']="$backup\cfg.new"
+    }
     $manifest=@{
         GameDirectory=$gameRoot
         BackupDirectory=if ($Update) { $old.BackupDirectory } else { $backup }
         ScriptChanged=$scriptChanged -or ($Update -and $old.ScriptChanged)
+        OutSimChanged=$outSimChanged -or ($Update -and [bool]$old.OutSimChanged)
         InstalledHash=$newHash
         PreviousHash=''
         Loader='dxgi'
