@@ -406,6 +406,8 @@ void activate(const Item &item, float width, float height) {
         item.rect.y());
 }
 void wheel(int amount) {
+  if (GetForegroundWindow() != window)
+    return;
   INPUT i{};
   i.type = INPUT_MOUSE;
   i.mi.dwFlags = MOUSEEVENTF_WHEEL;
@@ -521,6 +523,8 @@ void beginListScroll(int target, int slot, ListKind kind) {
   scrollSteps = 0;
 }
 static void positionListPointer(float width, float height) {
+  if (GetForegroundWindow() != window)
+    return;
   const auto &first = items[list.entries.front().item].rect;
   const auto &last = items[list.entries.back().item].rect;
   POINT point{LONG((first.x() + 1) * width * .5f),
