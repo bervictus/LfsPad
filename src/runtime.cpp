@@ -17,6 +17,10 @@ bool overlayOwnsLeft = false;
 RECT overlayShield{}, nextOverlayShield{};
 static std::atomic<bool> assignmentFocusLost{false};
 static std::atomic<bool> focusLostPending{false};
+static std::atomic<bool> physicalKeyOrClick{false};
+static std::atomic<bool> physicalMouseMoved{false};
+static std::atomic<int> physicalMouseClientX{0}, physicalMouseClientY{0};
+static std::atomic<bool> physicalMouseHasPos{false};
 bool diagnosticsEnabled = false;
 static HoldConfirm finishHold;
 #ifdef LFSPAD_DEV_DIAGNOSTICS
@@ -32,10 +36,18 @@ static void cancelFinishHold() {
 static void shutdownRuntime();
 
 static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
+  const bool syntheticMsg =
+      static_cast<std::uintptr_t>(GetMessageExtraInfo()) == syntheticInputTag;
   if (message == WM_CLOSE && !nativeOptions::hasExitFlag())
     nativeOptions::closeForExit();
   if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK || message == WM_LBUTTONUP) {
     const POINT p{short(LOWORD(l)), short(HIWORD(l))};
+    if (!syntheticMsg && message != WM_LBUTTONUP) {
+      physicalMouseClientX.store(p.x);
+      physicalMouseClientY.store(p.y);
+      physicalMouseHasPos.store(true);
+      physicalKeyOrClick.store(true);
+    }
     std::lock_guard<std::mutex> lock(overlayMutex);
     if (message == WM_LBUTTONUP && overlayOwnsLeft) {
       if (overlayPress != OverlayClick::None)
@@ -60,6 +72,25 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
         return 0;
       }
     }
+  } else if (!syntheticMsg &&
+             (message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN || message == WM_MOUSEWHEEL)) {
+    if (message != WM_MOUSEWHEEL) {
+      physicalMouseClientX.store(short(LOWORD(l)));
+      physicalMouseClientY.store(short(HIWORD(l)));
+      physicalMouseHasPos.store(true);
+    }
+    physicalKeyOrClick.store(true);
+  } else if (!syntheticMsg && message == WM_MOUSEMOVE) {
+    const int cx = short(LOWORD(l));
+    const int cy = short(HIWORD(l));
+    POINT sp{cx, cy};
+    ClientToScreen(h, &sp);
+    if (!isRecentSyntheticPointer(sp.x, sp.y, GetTickCount64())) {
+      physicalMouseClientX.store(cx);
+      physicalMouseClientY.store(cy);
+      physicalMouseHasPos.store(true);
+      physicalMouseMoved.store(true);
+    }
   }
 #ifdef LFSPAD_DEV_DIAGNOSTICS
   int diagnosticIndex = w >= '1' && w <= '9' ? int(w - '1')
@@ -83,6 +114,13 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     return 0;
   }
 #endif
+  if (!syntheticMsg &&
+      (message == WM_CHAR ||
+       ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) &&
+        w != VK_SHIFT && w != VK_CONTROL && w != VK_MENU && w != VK_LWIN &&
+        w != VK_RWIN && w != VK_CAPITAL && w != VK_NUMLOCK && w != VK_SCROLL))) {
+    physicalKeyOrClick.store(true);
+  }
   // LFS asks for confirmation on WM_CLOSE/SC_CLOSE. Cancelling that dialog
   // must leave the mod running; only destruction actually ends the session.
   if (message == WM_DESTROY || message == WM_NCDESTROY) {
@@ -126,7 +164,8 @@ static ID3D11Device *device = nullptr;
 static ID3D11DeviceContext *context = nullptr;
 static ID3D11RenderTargetView *target = nullptr;
 static bool initialized = false;
-bool cursorMode = false, settings = false, keyboard = false, manualKeyboard = false;
+bool cursorMode = false, autoCursorMode = false, settings = false, keyboard = false,
+     manualKeyboard = false;
 bool adjustingSlider = false;
 int selected = -1;
 SettingsNavigation settingsNav;
@@ -475,10 +514,15 @@ FrameInputs readFrameInputs(const ControllerPoll &ctrl, bool foreground, bool me
       bool(navButtons & XINPUT_GAMEPAD_DPAD_DOWN) || (stickArmed && in.ly < -.55f),
       bool(navButtons & XINPUT_GAMEPAD_DPAD_LEFT) || (stickArmed && in.lx < -.55f),
       bool(navButtons & XINPUT_GAMEPAD_DPAD_RIGHT) || (stickArmed && in.lx > .55f)};
-  for (int i = 0; i < 4; ++i)
+  for (int i = 0; i < 4; ++i) {
+    const bool listAccel =
+        focusedList().kind != ListKind::None && !cursorMode && !settings && !keyboard && i < 2;
+    const bool sliderAccel =
+        i >= 2 && ((adjustingSlider && !cursorMode && !settings) ||
+                   (settings && settingsNav.column == SettingsColumn::Left));
     in.nav[i] = repeat[i].update(directions[i] && foreground && ctrl.connected, time,
-                                 focusedList().kind != ListKind::None &&
-                                     !cursorMode && !settings && !keyboard && i < 2);
+                                 listAccel || sliderAccel);
+  }
 #ifdef LFSPAD_DEV_DIAGNOSTICS
   // Execute after the diagnostic chord is released. Otherwise generated Esc
   // would inherit Ctrl+Shift and invoke an OS shortcut instead of LFS Back.
@@ -801,6 +845,20 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
       assign(drivingFeelRightActions);
   };
 
+  static Repeat triggerRepeat[2];
+  const auto &trigPad = ctrl.state.Gamepad;
+  const bool ltOnly = ctrl.connected && trigPad.bLeftTrigger > 120 && trigPad.bRightTrigger < 40;
+  const bool rtOnly = ctrl.connected && trigPad.bRightTrigger > 120 && trigPad.bLeftTrigger < 40;
+  const bool trigPrev = triggerRepeat[0].update(ltOnly, time, true);
+  const bool trigNext = triggerRepeat[1].update(rtOnly, time, true);
+  const bool onSliderRow = settingsNav.column == SettingsColumn::Left &&
+      ((settingsNav.view == SettingsView::Main &&
+        (settingsNav.leftRow == deadzoneSetting ||
+         settingsNav.leftRow == steeringDeadzoneSetting ||
+         settingsNav.leftRow == cursorSpeedSetting ||
+         settingsNav.leftRow == rumbleSetting)) ||
+       (settingsNav.view == SettingsView::DrivingFeel && settingsNav.leftRow == 2));
+
   unsigned pendingAct = None;
   if (nativeAction != None) {
     if (settingsNav.view != SettingsView::Bindings && inRange(ToggleRow)) {
@@ -864,6 +922,13 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
           : firstDrivingFeelSetting + settingsNav.leftRow;
       adjustSetting(row, step);
     }
+    clutchUnavailableNotice = rumbleZeroNotice = false;
+  } else if (trigPrev != trigNext && onSliderRow) {
+    const int step = (trigPrev ? -1 : 1) * 5;
+    const int row = settingsNav.view == SettingsView::Main
+        ? settingsNav.leftRow
+        : firstDrivingFeelSetting + settingsNav.leftRow;
+    adjustSetting(row, step);
     clutchUnavailableNotice = rumbleZeroNotice = false;
   } else if (pressX) {
     if (settingsNav.view == SettingsView::Main &&
@@ -1179,6 +1244,7 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
   const bool cursorChanged = (in.pressed & binding(CursorMode)) != 0;
   if (cursorChanged) {
     cursorMode = !cursorMode;
+    autoCursorMode = false;
     scrollTarget = -1;
     restoreAfterScroll = false;
     releaseMouse();
@@ -1187,6 +1253,15 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
                             !cursorChanged && !in.back && !in.menuPressed &&
                             !adjustingSlider && !in.confirm && !in.nav[0] &&
                             !in.nav[1] && !in.nav[2] && !in.nav[3];
+  if (!cursorMode && !garageViewer && !adjustingSlider && !cursorChanged &&
+      !in.confirm && !in.back && !in.menuPressed &&
+      ctrl.connected && ctrl.singlePad && (quickX != 0.f || quickY != 0.f)) {
+    cursorMode = true;
+    autoCursorMode = true;
+    scrollTarget = -1;
+    restoreAfterScroll = false;
+    releaseMouse();
+  }
   if (viewerMotion) {
 #ifdef LFSPAD_DEV_DIAGNOSTICS
     const float orbitX = time < diagnosticOrbitUntil ? .65f : quickX;
@@ -1230,11 +1305,20 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
     return completed;
   };
 
+  static Repeat menuTriggerRepeat[2];
+  const bool trigAllowed = !reset && !viewerMotion && !cursorChanged &&
+      ctrl.connected && GetForegroundWindow() == window;
+  const bool ltPage = menuTriggerRepeat[0].update(
+      trigAllowed && pad.bLeftTrigger > 120 && pad.bRightTrigger < 40, time, true);
+  const bool rtPage = menuTriggerRepeat[1].update(
+      trigAllowed && pad.bRightTrigger > 120 && pad.bLeftTrigger < 40, time, true);
+
   bool backOut = in.back;
   if (cursorMode) {
+    int hovered = -1;
     float rx = analog(pad.sThumbRX, cfg.deadzone),
           ry = analog(pad.sThumbRY, cfg.deadzone);
-    const auto p = moveMenuCursor(rx, ry, width, height, dt);
+    const auto p = moveMenuCursor(rx, ry, width, height, dt, true, &hovered);
     bool onFinish = false;
     if (raceFinishItem >= 0) {
       const auto &r = items[raceFinishItem].rect;
@@ -1249,10 +1333,18 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
       releaseMouse();
     if ((in.pressed & binding(Secondary)) && !onFinish)
       clickAt(float(p.x), float(p.y), true);
-    if (in.nav[0])
-      wheel(WHEEL_DELTA);
-    if (in.nav[1])
-      wheel(-WHEEL_DELTA);
+    if (autoCursorMode && (in.nav[0] || in.nav[1] || in.nav[2] || in.nav[3])) {
+      cursorMode = autoCursorMode = false;
+      releaseMouse();
+      if (!items.empty())
+        selected = hovered >= 0 ? hovered
+                                : nearestItemToPoint(float(p.x), float(p.y), width, height);
+    } else {
+      if (in.nav[0] || ltPage)
+        wheel(WHEEL_DELTA);
+      if (in.nav[1] || rtPage)
+        wheel(-WHEEL_DELTA);
+    }
   } else {
     const bool scrolling = scrollTarget >= 0;
     if (scrolling)
@@ -1263,25 +1355,26 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
         if (colourMoved) {
           releaseMouse();
         } else {
+          recordSyntheticPointer(colourDestination.x, colourDestination.y);
           SetCursorPos(colourDestination.x, colourDestination.y);
           colourMoved = true;
           colourDragTime = time + .025;
         }
       }
-      for (int i = 2; i < 4; ++i)
-        if (in.nav[i] && !mouseDown && selected >= 0) {
-          if (profile && isGarageColourSlider(*profile, items[selected])) {
-            adjustGarageColour(*profile, items[selected], i == 2 ? -1 : 1,
-                               width, height);
-            continue;
-          }
-          int arrow = sliderArrow(items, selected, i == 2 ? -1 : 1);
+      const int sliderStep = (ltPage != rtPage) ? (ltPage ? -4 : 4)
+          : (in.nav[2] != in.nav[3])          ? (in.nav[2] ? -1 : 1)
+                                              : 0;
+      if (sliderStep && !mouseDown && selected >= 0) {
+        if (profile && isGarageColourSlider(*profile, items[selected])) {
+          adjustGarageColour(*profile, items[selected], sliderStep, width, height);
+        } else {
+          int arrow = sliderArrow(items, selected, sliderStep < 0 ? -1 : 1);
           if (arrow >= 0) {
             auto r = items[arrow].rect;
-            clickAt((r.x() + 1) * width * .5f,
-                    (r.y() + 1) * height * .5f);
+            clickAt((r.x() + 1) * width * .5f, (r.y() + 1) * height * .5f);
           }
         }
+      }
       if (in.confirm || in.back || in.nav[0] || in.nav[1]) {
         adjustingSlider = editingGarageColour = false;
         backOut = false;
@@ -1304,6 +1397,17 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
           adjustingSlider = true;
         else
           activate(items[selected], width, height);
+      } else if (scr.inList && !mouseDown && scrollTarget < 0 && !backOut && (ltPage != rtPage)) {
+        const int d = ltPage ? -1 : 1;
+        const int slotNow = std::max(0, listSlot(selected));
+        const int targetPos = pageOffset(list.first, list.visible, list.total, d);
+        if (targetPos != list.first)
+          beginListScroll(targetPos, slotNow, list.kind);
+        else if (!list.entries.empty()) {
+          const int edge = d < 0 ? 0 : int(list.entries.size()) - 1;
+          selected = list.entries[edge].item;
+          rememberList(edge);
+        }
       }
     }
 #ifdef LFSPAD_DEV_DIAGNOSTICS
@@ -1614,7 +1718,7 @@ void drawFrameOverlay(
     bool updateOfferPrompt, bool assigningDrivingButton, bool inList,
     bool rfsAvailable, bool hasMenuShortcuts, bool menuShortcutsOpen, bool finishHint,
     bool recoveryConnected, bool canTogglePause, bool assistDriving,
-    const ResolvedShortcuts &menuShortcuts, const PadRecovery &recovery,
+    bool gamepadMenuActive, const ResolvedShortcuts &menuShortcuts, const PadRecovery &recovery,
     const ShortcutGesture &shortcutGesture, float width, float height, double time,
     ULONGLONG tick) {
   const auto &pad = ctrl.state.Gamepad;
@@ -1651,18 +1755,18 @@ void drawFrameOverlay(
       drawKeyboard(width, height);
     else if (settings && settingsUnsavedPrompt) {
       drawUnsavedSettingsPrompt(width, height, settingsUnsavedChoice);
-      if (cfg.controllerIcons) {
+      if (gamepadMenuActive && cfg.controllerIcons) {
         drawCornerHints(width, height, false, {
             {PadA, text("Onayla", "Confirm")},
             {PadB, text("Kal", "Stay")}});
       }
     } else if (settings) {
-      if (settingsFocusValid)
+      if (gamepadMenuActive && settingsFocusValid)
         ImGui::GetForegroundDrawList()->AddRect(
             pixel(settingsFocusRect.l, settingsFocusRect.t),
             pixel(settingsFocusRect.r, settingsFocusRect.b),
             IM_COL32(65, 255, 196, 255), 3, 0, 3);
-      if (cfg.controllerIcons) {
+      if (gamepadMenuActive && cfg.controllerIcons) {
         if (settingsNav.view == SettingsView::Main)
           drawCornerHints(width, height, false, {
               {PadA, text("Seç / değiştir", "Select / adjust")},
@@ -1703,7 +1807,7 @@ void drawFrameOverlay(
     } else if (keyboard)
       drawKeyboard(width, height);
     else if (rfsCursor) {
-      if (cfg.controllerIcons) {
+      if (gamepadMenuActive && cfg.controllerIcons) {
         drawCornerHints(width, height, false, {
             {PadRightStick, text("RFS imleci", "RFS cursor")},
             {cfg.bindings[Confirm], text("Tıkla / sürükle", "Click / drag")}});
@@ -1712,7 +1816,7 @@ void drawFrameOverlay(
             {cfg.bindings[Back], text("İmleci kapat", "Close cursor")}});
       }
     } else {
-      if (!assigningDrivingButton && !cursorMode && selected >= 0 &&
+      if (gamepadMenuActive && !assigningDrivingButton && !cursorMode && selected >= 0 &&
           favState.pending == Favorite::None && favState.route.favorite == Favorite::None) {
         auto r = items[selected].rect;
         ImGui::GetForegroundDrawList()->AddRect(
@@ -1721,15 +1825,15 @@ void drawFrameOverlay(
       if (menuShortcutsOpen && !assigningDrivingButton)
         drawMenuShortcuts(width, height, menuShortcuts, selected, favState.pending,
                           shortcutGesture.waiting);
-      else if (favState.pending != Favorite::None) {
+      else if (gamepadMenuActive && favState.pending != Favorite::None) {
         const auto &favLabel = favState.pending == Favorite::Axes ? axesLabel : skinListLabel;
         drawCornerHints(width, height, false, {{cfg.bindings[Confirm], favLabel.get(cfg.language)}});
         drawCornerHints(width, height, true, {{cfg.bindings[Back], text("İptal", "Cancel")}});
-      } else if (favState.route.favorite != Favorite::None) {
+      } else if (gamepadMenuActive && favState.route.favorite != Favorite::None) {
         const auto &favLabel = favState.route.favorite == Favorite::Axes ? axesLabel
             : favState.route.favorite == Favorite::Clutch ? clutchLabel : skinListLabel;
         drawCornerHints(width, height, false, {{-1, favLabel.get(cfg.language)}});
-      } else if (time < favState.errorUntil) {
+      } else if (gamepadMenuActive && time < favState.errorUntil) {
         const char *message = favState.failed == Favorite::Clutch
             ? text("Otomatik debriyaj ayarı kullanılamıyor", "Auto clutch setting unavailable")
             : text("Favori açılamadı", "Couldn't open favorite");
@@ -1739,10 +1843,10 @@ void drawFrameOverlay(
             {PadDirections, text("Atamak için bir tuşa ya da yöne bas",
                                  "Press a button or direction to assign")}});
         drawCornerHints(width, height, true, {{-1, text("Esc · İptal", "Esc · Cancel")}});
-      } else if (!ctrl.connected && !cfg.diagnostics) {
+      } else if (gamepadMenuActive && !ctrl.connected && !cfg.diagnostics) {
         drawCornerHints(width, height, false,
                         {{-1, text("Kontrolcü bekleniyor", "Waiting for controller")}});
-      } else if (cfg.controllerIcons && garageViewer && !cursorMode) {
+      } else if (gamepadMenuActive && cfg.controllerIcons && garageViewer && !cursorMode) {
         drawCornerHints(width, height, false, {
             {cfg.bindings[Back], text("Garaja dön", "Back to garage")},
             {cfg.bindings[CursorMode], text("İmleç", "Cursor")}});
@@ -1750,12 +1854,14 @@ void drawFrameOverlay(
           drawCornerHints(width, height, true, {
               {PadRightStick, text("Döndür", "Rotate")},
               {PadLT, text("Yakınlaştır", "Zoom"), PadRT}});
-      } else if (cfg.controllerIcons && adjustingSlider) {
-        drawCornerHints(width, height, false, {{PadLeft, text("Değiştir", "Adjust"), PadRight}});
+      } else if (gamepadMenuActive && cfg.controllerIcons && adjustingSlider) {
+        drawCornerHints(width, height, false, {
+            {PadLeft, text("Değiştir", "Adjust"), PadRight},
+            {PadLT, text("Hızlı", "Fast"), PadRT}});
         drawCornerHints(width, height, true, {
             {cfg.bindings[Confirm], text("Bitir", "Finish")},
             {cfg.bindings[Back], text("Geri", "Back")}});
-      } else if (cfg.controllerIcons) {
+      } else if (gamepadMenuActive && cfg.controllerIcons) {
         drawCornerHints(width, height, false, {
             {cfg.bindings[Confirm], cursorMode ? text("Tıkla", "Click") : text("Seç", "Select")},
             {cfg.bindings[Back], text("Geri", "Back")},
@@ -1770,7 +1876,7 @@ void drawFrameOverlay(
               {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}, settingsHint});
         else if (inList && !cursorMode)
           drawCornerHints(width, height, true, {
-              {cfg.bindings[PreviousTab], text("Sayfa", "Page"), cfg.bindings[NextTab]},
+              {PadLT, text("Sayfa", "Page"), PadRT},
               {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}, settingsHint});
         else if (pedalCalibration)
           drawCornerHints(width, height, true, {{cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
@@ -2138,6 +2244,47 @@ void frame(IDXGISwapChain *swap) {
   const bool lostAssignmentFocus = assignmentFocusLost.exchange(false);
   FrameInputs in = readFrameInputs(ctrl, foreground, menu, lostAssignmentFocus, reset, time);
 
+  static MenuInputMode menuInputMode;
+  const bool hadKeyOrClick = physicalKeyOrClick.exchange(false);
+  const bool hadMouseMove = physicalMouseMoved.exchange(false);
+  const bool hasPhysMouse = physicalMouseHasPos.load();
+  const int physMouseX = physicalMouseClientX.load();
+  const int physMouseY = physicalMouseClientY.load();
+  const auto &wakePad = ctrl.state.Gamepad;
+  const float wakeRx = analog(wakePad.sThumbRX, cfg.deadzone);
+  const float wakeRy = analog(wakePad.sThumbRY, cfg.deadzone);
+  if (!menu || !foreground) {
+    autoCursorMode = false;
+  } else {
+    if (hadKeyOrClick)
+      menuInputMode.onKeyboardOrClick(physMouseX, physMouseY, hasPhysMouse);
+    else if (hadMouseMove)
+      menuInputMode.onPointerMove(physMouseX, physMouseY);
+    const bool padMenuActivity = ctrl.connected &&
+        (in.pressed != 0 || in.lx != 0.f || in.ly != 0.f ||
+         wakeRx != 0.f || wakeRy != 0.f ||
+         wakePad.bLeftTrigger > 60 || wakePad.bRightTrigger > 60 ||
+         in.diagnostic != 0 || clicked != OverlayClick::None);
+    bool consumeWakeConfirm = false;
+    if (menuInputMode.onGamepadActivity(padMenuActivity, in.confirm, consumeWakeConfirm)) {
+      if (!settings && !keyboard && !items.empty() && hasPhysMouse) {
+        const int hovered = itemAtPoint(float(physMouseX), float(physMouseY), width, height);
+        if (hovered >= 0)
+          selected = hovered;
+      }
+      if (consumeWakeConfirm) {
+        in.confirm = false;
+        gate.blocked |= (settings ? XINPUT_GAMEPAD_A : binding(Confirm));
+      }
+    }
+    if (!menuInputMode.isGamepad()) {
+      cursorMode = autoCursorMode = rfsCursor = adjustingSlider = editingGarageColour = false;
+      if (keyboard && !manualKeyboard)
+        keyboard = false;
+    }
+  }
+  const bool gamepadMenuActive = !menu || menuInputMode.isGamepad();
+
   if (!settings || !menu)
     ctrlCheck.open = false;
   if (ctrlCheck.open && !ctrlCheck.check.complete() &&
@@ -2209,7 +2356,8 @@ void frame(IDXGISwapChain *swap) {
   const bool hasMenuShortcuts =
       std::any_of(menuShortcuts.begin(), menuShortcuts.end(),
                   [](const ResolvedShortcut &shortcut) { return shortcut.label != nullptr; });
-  const bool shortcutContext = menu && foreground && (ctrl.connected || cfg.diagnostics) &&
+  const bool shortcutContext = menu && foreground && gamepadMenuActive &&
+      (ctrl.connected || cfg.diagnostics) &&
       !lostAssignmentFocus && !nativeText && !settings && !keyboard && !nativeButtonAssignment &&
       !rfsCursor && !rfsChanged && !cursorMode && !adjustingSlider && !in.menuPressed &&
       !toggleSettings && !in.diagnosticKeyboard &&
@@ -2510,7 +2658,7 @@ void frame(IDXGISwapChain *swap) {
     static uintptr_t keyboardOwner = 0;
     if (!nativeText || !wasNativeText || modal != keyboardOwner) {
       dismissedText = false;
-      if (nativeText) {
+      if (nativeText && gamepadMenuActive) {
         gameKeys = {};
         gameKeys.row = 1;
         manualKeyboard = false;
@@ -2533,12 +2681,12 @@ void frame(IDXGISwapChain *swap) {
       }
     }
     if (nativeText && !manualKeyboard && !settings)
-      keyboard = !dismissedText && (!in.menuPressed || keyboard);
+      keyboard = gamepadMenuActive && !dismissedText && (!in.menuPressed || keyboard);
     if (!nativeText && !manualKeyboard)
       keyboard = false;
     if (!menu) {
       keyboard = manualKeyboard = profileNaming = false;
-      cursorMode = false;
+      cursorMode = autoCursorMode = false;
     }
     if (menu && !toggleSettings && !in.menuPressed) {
       FrameInputs activeIn = in;
@@ -2682,8 +2830,8 @@ void frame(IDXGISwapChain *swap) {
   drawFrameOverlay(profile, sim, replay, ctrl, session, foreground, onTrack, menu, raceMenu,
                    playingReplay, updateModal, updateOfferPrompt, assigningDrivingButton,
                    scr.inList, rfsAvailable, hasMenuShortcuts, menuShortcutsOpen, finishHint,
-                   recoveryConnected, canTogglePause, assistDriving, menuShortcuts, recovery,
-                   shortcutGesture, width, height, time, tick);
+                   recoveryConnected, canTogglePause, assistDriving, gamepadMenuActive,
+                   menuShortcuts, recovery, shortcutGesture, width, height, time, tick);
 
   if (cfg.diagnostics && ticks++ % 300 == 0)
     log("Frame: flags=%u mode=%u menu=%d raceMenu=%d text=%d items=%zu "

@@ -6,6 +6,28 @@
 
 ---
 
+## [v0.13.0] — 2026-12-07
+
+### Türkçe
+- **Otomatik Klavye / Fare ↔ Gamepad menü geçişi (`src/core.hpp`, `src/menu_nav.cpp`, `src/runtime.cpp`):**
+  - Menüde fiziksel fare hareketi (`>= 8 px`), tıklama, tekerlek veya klavye yazımı algılandığında (`MenuInputMode`, sentetik `0x4C465350` girişlerinden ayırt edilerek) LfsPad'in yeşil odak çerçevesi, alt köşe ipuçları, imleç modu ve otomatik ekran klavyesi anında gizleniyor/devre dışı kalıyor.
+  - Gamepad'e tekrar dokunulduğunda odak anında farenin üzerindeki LFS düğmesine senkronize olarak uyanıyor; ilk `A` uyanışı yanlışlıkla alttaki düğmeye basmaması için yalnızca odağı uyandırıyor. Pistte sürüş (direksiyon, gaz/fren, titreşim) klavye/fare kullanımından etkilenmez.
+- **Daha Akıcı Menü Gezinimi (`src/core.hpp`, `src/menu_nav.cpp`, `src/runtime.cpp`):**
+  - **Sağ analogla anında imleç:** Standart menülerde `R3` basmadan sağ analoğu oynatınca imleç açılıyor; D-pad/sol analoga basınca en yakın/üzerindeki düğmede tekrar odak moduna dönülüyor (`R3` kalıcı aç/kapa olarak devam eder).
+  - **Düğme üstü imleç hassasiyeti:** İmleç bir LFS düğmesinin üzerindeyken hız `%52` yumuşatılıyor ve düğme etrafında vurgu gösteriliyor.
+  - **Listelerde `LT`/`RT` sayfalama ve hızlı kaydırıcılar:** Uzun listelerde **`LT`/`RT`** önceki/sonraki sayfaya atlar; LFS ve LfsPad kaydırıcılarında `LT`/`RT` ve basılı tutma ivmelenmesiyle hızlı ayar yapılır; `neighbour()` odak bulma çapraz/dar düzenler için iyileştirildi.
+
+### English
+- **Automatic Keyboard / Mouse ↔ Gamepad menu handoff (`src/core.hpp`, `src/menu_nav.cpp`, `src/runtime.cpp`):**
+  - Physical mouse movement (`>= 8 px`), clicks, scroll wheel, or keyboard typing (`MenuInputMode`, distinguished from LfsPad's `0x4C465350` synthetic input) automatically hides the green focus frame, corner hints, cursor overlay, and automatic on-screen keyboard in menus while leaving on-track driving uninterrupted.
+  - Touching any gamepad input wakes menu navigation onto the button under the pointer, with confirm wake safety so an initial `A` wake does not trigger an unintended click.
+- **Smoother Menu Ergonomics (`src/core.hpp`, `src/menu_nav.cpp`, `src/runtime.cpp`):**
+  - **Instant right-stick cursor:** Moving the right stick in menus enables pointer mode automatically without clicking `R3`; moving the left stick or D-pad returns to Focus mode on the hovered/nearest item (`R3` remains available to lock/toggle cursor mode).
+  - **Hover precision slowdown:** Slows cursor movement to `52%` and highlights buttons cleanly when hovering over them.
+  - **`LT`/`RT` list paging, accelerated sliders & smoother `neighbour()`:** Jump pages in long lists with **`LT`/`RT`**, adjust sliders with 5x `LT`/`RT` steps and held acceleration, and enjoy smoother irregular grid navigation.
+
+---
+
 ## [v0.12.2] — 2026-12-07
 
 ### Türkçe

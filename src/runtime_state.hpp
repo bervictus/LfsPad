@@ -295,11 +295,16 @@ bool hasCallback(const NativeItem &item, uintptr_t rva);
 bool validMenuRect(const Rect &r);
 void clearGatheredState();
 bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode);
+void recordSyntheticPointer(int screenX, int screenY);
+bool isRecentSyntheticPointer(int screenX, int screenY, ULONGLONG now);
+int itemAtPoint(float clientX, float clientY, float width, float height);
+int nearestItemToPoint(float clientX, float clientY, float width, float height);
 void releaseMouse();
 void clickAt(float x, float y, bool right = false, bool hold = false);
 void activate(const Item &item, float width, float height);
 void wheel(int amount);
-POINT moveMenuCursor(float rx, float ry, float width, float height, float dt);
+POINT moveMenuCursor(float rx, float ry, float width, float height, float dt,
+                     bool hoverAssist = false, int *hoveredOut = nullptr);
 int listSlot(int item, const ListView &view = list);
 std::string nativeLabel(uintptr_t addressValue);
 void rememberList(int slot);

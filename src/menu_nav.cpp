@@ -275,11 +275,71 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
   gatherCache.valid = true;
   return raceMenu;
 }
+static std::atomic<int> synthPointerX{0}, synthPointerY{0};
+static std::atomic<ULONGLONG> synthPointerTick{0};
+
+void recordSyntheticPointer(int screenX, int screenY) {
+  synthPointerX.store(screenX);
+  synthPointerY.store(screenY);
+  synthPointerTick.store(GetTickCount64());
+}
+
+bool isRecentSyntheticPointer(int screenX, int screenY, ULONGLONG now) {
+  const auto prevTick = synthPointerTick.load();
+  if (!prevTick || now - prevTick > 160)
+    return false;
+  const int dx = screenX - synthPointerX.load();
+  const int dy = screenY - synthPointerY.load();
+  return std::abs(dx) <= 4 && std::abs(dy) <= 4;
+}
+
+int itemAtPoint(float clientX, float clientY, float width, float height) {
+  if (width <= 0.f || height <= 0.f || items.empty())
+    return -1;
+  const float nx = (clientX / width) * 2.f - 1.f;
+  const float ny = (clientY / height) * 2.f - 1.f;
+  int best = -1;
+  float bestArea = std::numeric_limits<float>::max();
+  for (int i = 0; i < int(items.size()); ++i) {
+    const auto &r = items[i].rect;
+    if (nx >= r.l && nx <= r.r && ny >= r.t && ny <= r.b) {
+      const float area = (r.r - r.l) * (r.b - r.t);
+      if (area < bestArea) {
+        bestArea = area;
+        best = i;
+      }
+    }
+  }
+  return best;
+}
+
+int nearestItemToPoint(float clientX, float clientY, float width, float height) {
+  if (width <= 0.f || height <= 0.f || items.empty())
+    return -1;
+  const float nx = (clientX / width) * 2.f - 1.f;
+  const float ny = (clientY / height) * 2.f - 1.f;
+  int best = 0;
+  float bestDist = std::numeric_limits<float>::max();
+  for (int i = 0; i < int(items.size()); ++i) {
+    const auto &r = items[i].rect;
+    const float cx = std::clamp(nx, r.l, r.r);
+    const float cy = std::clamp(ny, r.t, r.b);
+    const float dx = nx - cx, dy = ny - cy;
+    const float d2 = dx * dx + dy * dy;
+    if (d2 < bestDist) {
+      bestDist = d2;
+      best = i;
+    }
+  }
+  return best;
+}
+
 void releaseMouse() {
   if (mouseDown.exchange(false)) {
     INPUT i{};
     i.type = INPUT_MOUSE;
     i.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    i.mi.dwExtraInfo = syntheticInputTag;
     SendInput(1, &i, sizeof(i));
   }
   cursorDragging.store(false);
@@ -294,13 +354,16 @@ void clickAt(float x, float y, bool right, bool hold) {
   POINT p{LONG(std::clamp(x, 0.f, float(r.right - 1))),
           LONG(std::clamp(y, 0.f, float(r.bottom - 1)))};
   ClientToScreen(window, &p);
+  recordSyntheticPointer(p.x, p.y);
   SetCursorPos(p.x, p.y);
   INPUT i{};
   i.type = INPUT_MOUSE;
   i.mi.dwFlags = right ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN;
+  i.mi.dwExtraInfo = syntheticInputTag;
   SendInput(1, &i, sizeof(i));
   if (right) {
     i.mi.dwFlags = MOUSEEVENTF_RIGHTUP;
+    i.mi.dwExtraInfo = syntheticInputTag;
     SendInput(1, &i, sizeof(i));
   } else {
     mouseDown = true;
@@ -322,19 +385,34 @@ void wheel(int amount) {
   i.type = INPUT_MOUSE;
   i.mi.dwFlags = MOUSEEVENTF_WHEEL;
   i.mi.mouseData = (DWORD)amount;
+  i.mi.dwExtraInfo = syntheticInputTag;
   SendInput(1, &i, sizeof(i));
 }
-POINT moveMenuCursor(float rx, float ry, float width, float height, float dt) {
+POINT moveMenuCursor(float rx, float ry, float width, float height, float dt,
+                     bool hoverAssist, int *hoveredOut) {
   POINT p{};
   GetCursorPos(&p);
   ScreenToClient(window, &p);
-  p.x = LONG(std::clamp(p.x + rx * cfg.cursorSpeed * dt, 0.f, width - 1));
-  p.y = LONG(std::clamp(p.y - ry * cfg.cursorSpeed * dt, 0.f, height - 1));
+  const int initialHovered = hoverAssist ? itemAtPoint(float(p.x), float(p.y), width, height) : -1;
+  const float speed = cfg.cursorSpeed * cursorSpeedScale(initialHovered >= 0);
+  p.x = LONG(std::clamp(p.x + rx * speed * dt, 0.f, width - 1));
+  p.y = LONG(std::clamp(p.y - ry * speed * dt, 0.f, height - 1));
+  const int hovered = hoverAssist ? itemAtPoint(float(p.x), float(p.y), width, height) : -1;
+  if (hoveredOut)
+    *hoveredOut = hovered;
+  if (hovered >= 0 && hovered < int(items.size())) {
+    const auto &hr = items[hovered].rect;
+    ImGui::GetForegroundDrawList()->AddRect(
+        {(hr.l + 1) * width * .5f, (hr.t + 1) * height * .5f},
+        {(hr.r + 1) * width * .5f, (hr.b + 1) * height * .5f},
+        IM_COL32(65, 255, 196, 165), 3, 0, 2);
+  }
   ImGui::GetForegroundDrawList()->AddCircle({float(p.x), float(p.y)}, 8,
                                             IM_COL32(70, 255, 205, 255), 0, 2);
   if ((rx || ry) && GetForegroundWindow() == window) {
     POINT screen = p;
     ClientToScreen(window, &screen);
+    recordSyntheticPointer(screen.x, screen.y);
     SetCursorPos(screen.x, screen.y);
   }
   return p;
@@ -418,6 +496,8 @@ static void positionListPointer(float width, float height) {
   move.mi.dx = LONG((double(point.x - left) + .5) * 65536 / spanX);
   move.mi.dy = LONG((double(point.y - top) + .5) * 65536 / spanY);
   move.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+  move.mi.dwExtraInfo = syntheticInputTag;
+  recordSyntheticPointer(point.x, point.y);
   SendInput(1, &move, sizeof(move));
 }
 void updateListScroll(float width, float height, double time) {
@@ -736,6 +816,7 @@ void moveGarageViewer(float x, float y, int zoom, float width,
       } else {
         POINT target{std::lround(dragX), std::lround(dragY)};
         ClientToScreen(window, &target);
+        recordSyntheticPointer(target.x, target.y);
         SetCursorPos(target.x, target.y);
       }
     }
@@ -746,6 +827,7 @@ void moveGarageViewer(float x, float y, int zoom, float width,
     if (!mouseDown) {
       POINT target{std::lround(middleX), std::lround(middleY)};
       ClientToScreen(window, &target);
+      recordSyntheticPointer(target.x, target.y);
       SetCursorPos(target.x, target.y);
     }
     wheel(zoom * WHEEL_DELTA);
@@ -761,6 +843,7 @@ void character(wchar_t ch) {
     e.type = INPUT_KEYBOARD;
     e.ki.wScan = ch;
     e.ki.dwFlags = KEYEVENTF_UNICODE;
+    e.ki.dwExtraInfo = syntheticInputTag;
   }
   i[1].ki.dwFlags |= KEYEVENTF_KEYUP;
   SendInput(2, i, sizeof(INPUT));
@@ -789,6 +872,7 @@ void releaseKeys(bool all) {
     i.type = INPUT_KEYBOARD;
     i.ki.wVk = vk;
     i.ki.dwFlags = KEYEVENTF_KEYUP;
+    i.ki.dwExtraInfo = syntheticInputTag;
     SendInput(1, &i, sizeof(i));
   }
 }
@@ -804,6 +888,7 @@ void localKey(WORD vk) {
   INPUT i{};
   i.type = INPUT_KEYBOARD;
   i.ki.wVk = vk;
+  i.ki.dwExtraInfo = syntheticInputTag;
   if (SendInput(1, &i, sizeof(i))) {
     std::lock_guard<std::mutex> lock(pendingKeysMutex);
     for (const auto &key : pendingKeys)

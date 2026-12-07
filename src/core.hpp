@@ -200,7 +200,11 @@ inline int neighbour(const std::vector<Item> &items, int selected,
       continue;
     bool overlap =
         vertical ? (b.r > a.l && b.l < a.r) : (b.b > a.t && b.t < a.b);
-    float score = forward + side * 2.5f + (overlap ? 0.f : 2.f);
+    float gap = 0.f;
+    if (!overlap)
+      gap = vertical ? std::max(0.f, std::max(a.l - b.r, b.l - a.r))
+                     : std::max(0.f, std::max(a.t - b.b, b.t - a.b));
+    float score = forward + side * 2.5f + (overlap ? 0.f : (0.35f + gap * 4.0f));
     if (score < best) {
       best = score;
       result = i;
@@ -208,6 +212,67 @@ inline int neighbour(const std::vector<Item> &items, int selected,
   }
   return result;
 }
+
+inline constexpr std::uintptr_t syntheticInputTag = 0x4C465350u;
+
+inline constexpr float cursorSpeedScale(bool hoveringItem) {
+  return hoveringItem ? 0.52f : 1.0f;
+}
+
+enum class InputSource : unsigned char { Gamepad = 0, KeyboardMouse = 1 };
+
+struct MenuInputMode {
+  static constexpr int pointerThresholdPx = 8;
+  InputSource source = InputSource::Gamepad;
+  int anchorX = 0, anchorY = 0;
+  bool hasAnchor = false;
+
+  bool isGamepad() const { return source == InputSource::Gamepad; }
+
+  bool onPointerMove(int x, int y) {
+    if (!hasAnchor) {
+      anchorX = x;
+      anchorY = y;
+      hasAnchor = true;
+      return false;
+    }
+    const int dx = x > anchorX ? x - anchorX : anchorX - x;
+    const int dy = y > anchorY ? y - anchorY : anchorY - y;
+    if (dx + dy < pointerThresholdPx)
+      return false;
+    anchorX = x;
+    anchorY = y;
+    source = InputSource::KeyboardMouse;
+    return true;
+  }
+
+  void onKeyboardOrClick(int x = 0, int y = 0, bool hasPoint = false) {
+    source = InputSource::KeyboardMouse;
+    if (hasPoint) {
+      anchorX = x;
+      anchorY = y;
+      hasAnchor = true;
+    }
+  }
+
+  bool onGamepadActivity(bool anyInput, bool confirmPressed, bool &consumeConfirmOut) {
+    consumeConfirmOut = false;
+    if (!anyInput)
+      return false;
+    if (source == InputSource::KeyboardMouse) {
+      source = InputSource::Gamepad;
+      hasAnchor = false;
+      consumeConfirmOut = confirmPressed;
+      return true;
+    }
+    return false;
+  }
+
+  void resetToGamepad() {
+    source = InputSource::Gamepad;
+    hasAnchor = false;
+  }
+};
 struct Repeat {
   bool was = false;
   double next = 0, start = 0;

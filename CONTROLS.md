@@ -10,10 +10,12 @@ The **Controller icons** setting shows or hides the routine corner prompts. Bind
 |---|---|
 | Move between items | D-pad or left stick |
 | Select / go back | A / B |
-| Change tabs or turn a page | LB / RB |
+| Change tabs or turn a page | LB / RB (tabs & lists) · LT / RT for fast list paging |
+| Adjust sliders faster | Left / Right (accelerates when held) · LT / RT for fast steps |
 | Open the race menu | Start |
 | Open LfsPad settings | Hold LT and RT together in a menu |
-| Switch to the pointer | Click the right stick. Move with the right stick, click with A, right-click with X, or hold A to drag. Scroll with D-pad up/down. |
+| Switch to the pointer | Move the right stick (auto-cursor; D-pad/left stick returns to focus) or click R3 to lock/toggle. Hovering over a button softens speed. Click with A, right-click with X, hold A to drag, scroll with D-pad or LT/RT. |
+| Switch to keyboard / mouse | Moving the mouse or typing automatically hides the gamepad menu overlay without affecting driving; touching the controller resumes focus on the hovered item. |
 | Type | Y opens the keyboard or changes case. X deletes a character. Start submits the text. |
 
 On PlayStation, use Cross, Circle, Square and Triangle for A, B, X and Y. L1/R1 are the shoulder buttons and L2/R2 are the triggers. Use Options for Start and Share or Create for Back. Sixaxis and DualShock 3 use Start and Select.

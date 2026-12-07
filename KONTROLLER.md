@@ -14,11 +14,13 @@
 |---|---|
 | Düğmeler arasında dolaşmak | D-pad veya sol analog |
 | Seçmek / geri dönmek | A / B |
-| Sekme veya liste sayfası değiştirmek | LB / RB |
+| Sekme veya liste sayfası değiştirmek | LB / RB (sekmeler ve listeler) · Listelerde hızlı sayfa için LT / RT |
+| Kaydırıcı (Slider) hızlandırmak | Sol / Sağ (basılı tutunca hızlanır) · Hızlı adım için LT / RT |
 | Oyun menüsünü açmak | Start |
 | LfsPad ayarlarını açmak veya kapatmak | Menüde LT ve RT’yi birlikte kısa süre basılı tut |
-| İmleci açmak | R3 (sağ analoga bas) |
-| İmleci kullanmak | Sağ analogla hareket et. A ile tıkla, X ile sağ tıkla. Sürüklemek için A’yı basılı tut. D-pad yukarı/aşağı sayfayı kaydırır. |
+| İmleci açmak | Sağ analoğu oynat (otomatik; D-pad/sol analogla odak moduna döner) veya R3 (kilitle/kapat) |
+| İmleci kullanmak | Sağ analogla hareket et (düğme üstünde hassaslaşır). A ile tıkla, X ile sağ tıkla. Sürüklemek için A’yı basılı tut. D-pad yukarı/aşağı veya LT/RT sayfayı kaydırır. |
+| Klavye / fareye geçmek | Fareyi oynattığında veya klavyeye bastığında gamepad menü katmanı otomatik gizlenir; kola dokununca farenin altındaki düğmeden devam eder (pistte sürüş etkilenmez). |
 | Yazı yazmak | Y ile Türkçe Q klavyeyi aç. Y büyük/küçük harfi değiştirir, X siler, Start yazıyı onaylar. |
 
 Modlar ekranında **Ara** veya **Yazar** alanını seçtiğinde klavye kendiliğinden açılır. **Tamam** filtreyi uygular, **B** düzenlemeyi kapatır. Klavyedeki tuşlara fareyle de basabilirsin.

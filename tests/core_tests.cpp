@@ -2096,6 +2096,28 @@ int main() {
               !supportsXboxImpulseTriggers(0x045E, 0x0719) &&
               !supportsXboxImpulseTriggers(0, 0),
           "supportsXboxImpulseTriggers identifies Xbox One/Series and excludes F710 and Xbox 360");
+
+    // v0.13.0: MenuInputMode auto-handoff, hover cursor slowdown & neighbour grid transition.
+    MenuInputMode inputMode;
+    bool consumeWake = false;
+    check(inputMode.isGamepad() &&
+              !inputMode.onPointerMove(100, 100) &&
+              !inputMode.onPointerMove(103, 102) && // Below 8 px threshold
+              inputMode.isGamepad() &&
+              inputMode.onPointerMove(112, 100) && // Exceeds threshold -> switches to Keyboard/Mouse
+              !inputMode.isGamepad() &&
+              !inputMode.onGamepadActivity(false, false, consumeWake) &&
+              !consumeWake &&
+              inputMode.onGamepadActivity(true, true, consumeWake) && // Woken by Confirm -> consume first click
+              inputMode.isGamepad() && consumeWake,
+          "MenuInputMode switches between Gamepad and Keyboard/Mouse with jitter filtering and wake safety");
+    inputMode.onKeyboardOrClick(240, 180, true);
+    check(!inputMode.isGamepad() &&
+              inputMode.onGamepadActivity(true, false, consumeWake) &&
+              inputMode.isGamepad() && !consumeWake,
+          "MenuInputMode keyboard/click forces KeyboardMouse mode and nav wakes without consuming confirm");
+    check(cursorSpeedScale(false) == 1.0f && cursorSpeedScale(true) < 0.65f,
+          "cursorSpeedScale softens pointer speed when hovering over an item");
   }
 
   std::cout << checks << " checks passed\n";
