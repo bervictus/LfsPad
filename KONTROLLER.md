@@ -123,9 +123,9 @@ Pistte klavyeye uzanmadan **50 LFS sürüş komutunu** üç yolla tetikleyebilir
 Ayarların sağ sütunundaki **Pedal ve donanım** sayfasından şu özellikleri profil bazlı ayarlayabilir veya **Hazır Şablonlar** (*Yol / GT, Formula, Drift, Ham*) ile tek tıkla uygulayabilirsin:
 
 - **Gaz ve fren eğrileri + Tetik ölü bölgesi (`0–15%`):** **Yumuşak** ve **Kademeli** eğriler, kısa gamepad tetiklerinde gaz modülasyonu ve frenaj hassasiyetini artırır.
-- **Fren kilidi desteği (`Soft-ABS`):** `OutSim` ön tekerlek kilitleme verisi okunduğunda fren çıkışını yumuşakça modüle ederek teker kilidini azaltır.
-- **Tetik titreşimi ve RGB LED:** Destekleyen DualSense / DualShock 4 / Xbox kontrolcülerde sol tetik fren kilidi/sağ tetik patinaj hissi ve devir/pit/ABS renkli ışık çubuğu çalışır.
-- **Jiroskop direksiyon:** Destekleyen kontrolcülerde açısal hız ile hassas direksiyon katkısı ekler (`L3` ile sıfırlanır).
+- **Fren kilidi desteği (`Soft-ABS`):** `OutSim` ön tekerlek kilitleme verisi okunduğunda fren çıkışını yumuşakça modüle ederek teker kilidini azaltır *(Pedal eğrileri ve Soft-ABS için `SplitTriggers=1` açık olmalıdır)*.
+- **Tetik titreşimi ve RGB LED:** USB DualSense adaptif tetikleri, `Windows.Gaming.Input` destekli Xbox One/Series Impulse Triggers tetik titreşimi ve devir/pit/ABS renkli ışık çubuğu desteklenir *(DualSense / DS4 Bluetooth bağlantısında LFS DirectInput uyumluluğu için gelişmiş raporlar kapalı kaldığından adaptif tetik, LED ve jiroskop için USB kablosu gerekir)*.
+- **Jiroskop direksiyon:** Destekleyen kontrolcülerde (USB) açısal hız ile hassas direksiyon katkısı ekler (`L3` ile sıfırlanır; Hızlı menü `L3`’teyse `R3`’e geçer).
 
 ## Geliştirme kısayolları
 

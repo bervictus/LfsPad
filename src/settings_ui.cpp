@@ -718,11 +718,58 @@ static void paintDrivingFeelSettings() {
   pillRow(6, text("Jiroskop direksiyon:", "Gyro steering:"),
           cfg.gyroSteering ? text("Açık", "On") : text("Kapalı", "Off"));
 
+  const auto hw = settingsConnected ? controllerHardwareCaps(activeSlot) : ControllerHardwareCaps{};
+  char hwLine[96]{};
+  if (!hw.connected) {
+    std::snprintf(hwLine, sizeof(hwLine), "%s",
+                  text("Kontrolcü bağlı değil.", "No controller connected."));
+  } else if (hw.bluetoothRestricted) {
+    std::snprintf(hwLine, sizeof(hwLine), "%s",
+                  text("PlayStation Bluetooth: tetik/LED/jiroskop için USB bağla.",
+                       "PlayStation Bluetooth: use USB for triggers/LED/gyro."));
+  } else if (hw.adaptiveTriggers) {
+    std::snprintf(hwLine, sizeof(hwLine), "%s",
+                  text("USB DualSense: adaptif tetik, LED ve jiroskop hazır.",
+                       "USB DualSense: adaptive triggers, LED & gyro ready."));
+  } else if (hw.native && (hw.rgbLed || hw.gyro || hw.triggerRumble)) {
+    std::snprintf(hwLine, sizeof(hwLine),
+                  text("Yerel kol: %s%s%shazır.", "Native pad: %s%s%sready."),
+                  hw.triggerRumble ? text("tetik ", "triggers ") : "",
+                  hw.rgbLed ? "LED " : "",
+                  hw.gyro ? text("jiroskop ", "gyro ") : "");
+  } else if (!hw.native && hw.triggerRumble) {
+    std::snprintf(hwLine, sizeof(hwLine), "%s",
+                  text("Xbox / WGI: tetik titreşimi destekleniyor.",
+                       "Xbox / WGI: trigger rumble ready."));
+  } else {
+    std::snprintf(hwLine, sizeof(hwLine), "%s",
+                  text("XInput: standart gövde titreşimi.",
+                       "XInput: standard rumble only."));
+  }
+  char gyroLine[96]{};
+  const char *recenterBtn = cfg.quickButton == 2 ? "R3" : "L3";
+  std::snprintf(gyroLine, sizeof(gyroLine),
+                text("Jiroskop destekli kollarda %s ile sıfırlanır.",
+                     "Click %s to recenter gyro on supported pads."),
+                recenterBtn);
+  static ULONGLONG lastSplitCheck = 0;
+  static bool splitTriggersEnabled = true;
+  const auto nowTick = GetTickCount64();
+  if (lastSplitCheck == 0 || nowTick - lastSplitCheck >= 1000) {
+    lastSplitCheck = nowTick;
+    splitTriggersEnabled =
+        GetPrivateProfileIntW(L"Input", L"SplitTriggers", 1, path(L"LfsPad.ini").c_str()) != 0;
+  }
+  const char *pedalNote = !splitTriggersEnabled
+      ? text("Uyarı: Pedal eğrileri ve Soft-ABS için Ayrılmış pedallar açık olmalı.",
+             "Note: Enable Split pedals for pedal curves & Soft-ABS.")
+      : text("Yumuşak/Kademeli viraj ve fren hassasiyeti sağlar.",
+             "Soft/Progressive improves throttle & brake control.");
   const char *infoLines[] = {
       text("Pedal eğrileri ve donanım", "Pedal curves & hardware"),
-      text("Yumuşak/Kademeli viraj ve fren hassasiyeti sağlar.", "Soft/Progressive improves throttle & brake control."),
-      text("Tetik titreşimi ve LED DualSense/DS4/Xbox destekler.", "Trigger haptics & LED work on DualSense/DS4/Xbox."),
-      text("Jiroskop destekli kollarda L3 ile sıfırlanır.", "Click L3 to recenter gyro on supported pads."),
+      pedalNote,
+      hwLine,
+      gyroLine,
   };
   float iy = -0.750f;
   for (const char *line : infoLines) {

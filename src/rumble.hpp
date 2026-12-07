@@ -272,7 +272,8 @@ struct LedColor {
 };
 
 inline LedColor computeGamepadLed(bool enabled, bool onTrack, std::uint32_t showLights,
-                                  float engineSpeed, bool frontBrakeLockup) {
+                                  float engineSpeed, bool frontBrakeLockup,
+                                  float redlineRadPerSec = 785.f) {
   if (!enabled)
     return {0, 0, 0};
   if (!onTrack)
@@ -283,7 +284,7 @@ inline LedColor computeGamepadLed(bool enabled, bool onTrack, std::uint32_t show
     return {24, 110, 255};
   if (showLights & 1u) // DL_SHIFT
     return {255, 0, 48};
-  if (engineSpeed > 520.f)
+  if (engineSpeed > std::max(300.f, redlineRadPerSec * 0.78f))
     return {255, 165, 0};
   return {16, 140, 110};
 }

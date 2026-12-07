@@ -22,10 +22,202 @@ struct NativeController {
   std::uint64_t lastEffectTick = 0;
   float lastLeftForce = -1.f, lastRightForce = -1.f;
   bool lastLeftPulse = false;
+  std::uint16_t lastTrigLeft = 0, lastTrigRight = 0;
+  std::uint64_t lastTrigTick = 0;
+  bool trigActive = false;
 };
 static std::mutex controllerMutex, nativeDevicesMutex;
 static std::map<SDL_JoystickID, NativeController> controllers;
 static std::vector<std::uint32_t> nativeDevices;
+
+namespace {
+struct WgiGamepadVibration {
+  double LeftMotor;
+  double RightMotor;
+  double LeftTrigger;
+  double RightTrigger;
+};
+static_assert(sizeof(WgiGamepadVibration) == 32);
+
+struct WgiHstringHeader {
+  union {
+    void *Reserved1;
+    char Reserved2[24];
+  } Reserved;
+};
+
+struct WgiUnknown {
+  struct Vtbl {
+    HRESULT(STDMETHODCALLTYPE *QueryInterface)(void *self, const GUID *riid, void **ppv);
+    ULONG(STDMETHODCALLTYPE *AddRef)(void *self);
+    ULONG(STDMETHODCALLTYPE *Release)(void *self);
+  } *vtbl;
+};
+
+struct WgiGamepad {
+  struct Vtbl {
+    HRESULT(STDMETHODCALLTYPE *QueryInterface)(void *self, const GUID *riid, void **ppv);
+    ULONG(STDMETHODCALLTYPE *AddRef)(void *self);
+    ULONG(STDMETHODCALLTYPE *Release)(void *self);
+    HRESULT(STDMETHODCALLTYPE *GetIids)(void *self, ULONG *count, GUID **iids);
+    HRESULT(STDMETHODCALLTYPE *GetRuntimeClassName)(void *self, void **name);
+    HRESULT(STDMETHODCALLTYPE *GetTrustLevel)(void *self, int *level);
+    HRESULT(STDMETHODCALLTYPE *get_Vibration)(void *self, WgiGamepadVibration *value);
+    HRESULT(STDMETHODCALLTYPE *put_Vibration)(void *self, WgiGamepadVibration value);
+  } *vtbl;
+};
+
+struct WgiGamepadVectorView {
+  struct Vtbl {
+    HRESULT(STDMETHODCALLTYPE *QueryInterface)(void *self, const GUID *riid, void **ppv);
+    ULONG(STDMETHODCALLTYPE *AddRef)(void *self);
+    ULONG(STDMETHODCALLTYPE *Release)(void *self);
+    HRESULT(STDMETHODCALLTYPE *GetIids)(void *self, ULONG *count, GUID **iids);
+    HRESULT(STDMETHODCALLTYPE *GetRuntimeClassName)(void *self, void **name);
+    HRESULT(STDMETHODCALLTYPE *GetTrustLevel)(void *self, int *level);
+    HRESULT(STDMETHODCALLTYPE *GetAt)(void *self, UINT32 index, WgiGamepad **result);
+    HRESULT(STDMETHODCALLTYPE *get_Size)(void *self, UINT32 *result);
+  } *vtbl;
+};
+
+struct WgiGamepadStatics {
+  struct Vtbl {
+    HRESULT(STDMETHODCALLTYPE *QueryInterface)(void *self, const GUID *riid, void **ppv);
+    ULONG(STDMETHODCALLTYPE *AddRef)(void *self);
+    ULONG(STDMETHODCALLTYPE *Release)(void *self);
+    HRESULT(STDMETHODCALLTYPE *GetIids)(void *self, ULONG *count, GUID **iids);
+    HRESULT(STDMETHODCALLTYPE *GetRuntimeClassName)(void *self, void **name);
+    HRESULT(STDMETHODCALLTYPE *GetTrustLevel)(void *self, int *level);
+    HRESULT(STDMETHODCALLTYPE *add_GamepadAdded)(void *self, void *handler, void *token);
+    HRESULT(STDMETHODCALLTYPE *remove_GamepadAdded)(void *self, void *token);
+    HRESULT(STDMETHODCALLTYPE *add_GamepadRemoved)(void *self, void *handler, void *token);
+    HRESULT(STDMETHODCALLTYPE *remove_GamepadRemoved)(void *self, void *token);
+    HRESULT(STDMETHODCALLTYPE *get_Gamepads)(void *self, WgiGamepadVectorView **value);
+  } *vtbl;
+};
+
+WgiGamepadStatics *wgiGamepadStatics() {
+  static std::mutex initMutex;
+  static bool initialized = false;
+  static WgiGamepadStatics *statics = nullptr;
+  std::lock_guard<std::mutex> lock(initMutex);
+  if (initialized)
+    return statics;
+  initialized = true;
+  HMODULE combase = loadSystemLibrary(L"combase.dll");
+  if (!combase)
+    return nullptr;
+  using CoIncrementMTAUsageFn = HRESULT(WINAPI *)(void **);
+  using WindowsCreateStringRefFn = HRESULT(WINAPI *)(PCWSTR, UINT32, WgiHstringHeader *, void **);
+  using RoGetActivationFactoryFn = HRESULT(WINAPI *)(void *, const GUID &, void **);
+  auto coMta = reinterpret_cast<CoIncrementMTAUsageFn>(
+      GetProcAddress(combase, "CoIncrementMTAUsage"));
+  auto winStrRef = reinterpret_cast<WindowsCreateStringRefFn>(
+      GetProcAddress(combase, "WindowsCreateStringReference"));
+  auto roFactory = reinterpret_cast<RoGetActivationFactoryFn>(
+      GetProcAddress(combase, "RoGetActivationFactory"));
+  if (!coMta || !winStrRef || !roFactory)
+    return nullptr;
+  void *cookie = nullptr;
+  if (FAILED(coMta(&cookie)))
+    return nullptr;
+  constexpr wchar_t className[] = L"Windows.Gaming.Input.Gamepad";
+  WgiHstringHeader header{};
+  void *hstr = nullptr;
+  if (FAILED(winStrRef(className, UINT32((sizeof(className) / sizeof(className[0])) - 1), &header, &hstr)))
+    return nullptr;
+  static constexpr GUID iidGamepadStatics = {
+      0x8bbce529, 0xd49c, 0x39e9, {0x95, 0x60, 0xe4, 0x7d, 0xde, 0x96, 0xb7, 0xc8}};
+  void *factory = nullptr;
+  if (SUCCEEDED(roFactory(hstr, iidGamepadStatics, &factory)) && factory)
+    statics = static_cast<WgiGamepadStatics *>(factory);
+  return statics;
+}
+
+bool wgiHasGamepad(int slot) {
+  if (slot < 0 || slot >= 4)
+    return false;
+  static ULONGLONG lastCheckTick = 0;
+  static UINT32 cachedCount = 0;
+  const auto now = GetTickCount64();
+  if (lastCheckTick == 0 || now - lastCheckTick >= 500) {
+    lastCheckTick = now;
+    cachedCount = 0;
+    if (auto *statics = wgiGamepadStatics()) {
+      WgiGamepadVectorView *view = nullptr;
+      if (SUCCEEDED(statics->vtbl->get_Gamepads(statics, &view)) && view) {
+        UINT32 count = 0;
+        if (SUCCEEDED(view->vtbl->get_Size(view, &count)))
+          cachedCount = count;
+        view->vtbl->Release(view);
+      }
+    }
+  }
+  return cachedCount > 0 && (UINT32(slot) < cachedCount || cachedCount == 1);
+}
+
+void setWgiTriggerVibration(int slot, std::uint16_t mainLeft, std::uint16_t mainRight,
+                            std::uint16_t trigLeft, std::uint16_t trigRight) {
+  if (slot < 0 || slot >= 4)
+    return;
+  struct Cache {
+    std::uint16_t trigLeft = 0, trigRight = 0;
+    std::uint16_t mainLeft = 0, mainRight = 0;
+    ULONGLONG lastTick = 0;
+    bool active = false;
+  };
+  static std::mutex wgiMutex;
+  static Cache caches[4];
+  std::lock_guard<std::mutex> lock(wgiMutex);
+  auto &cache = caches[slot];
+  const bool wantActive = trigLeft != 0 || trigRight != 0;
+  if (!wantActive && !cache.active)
+    return;
+  const auto now = GetTickCount64();
+  const auto diff = [](std::uint16_t a, std::uint16_t b) {
+    return a > b ? a - b : b - a;
+  };
+  const bool changed = !wantActive ||
+                       diff(trigLeft, cache.trigLeft) > 2048 ||
+                       diff(trigRight, cache.trigRight) > 2048 ||
+                       diff(mainLeft, cache.mainLeft) > 4096 ||
+                       diff(mainRight, cache.mainRight) > 4096;
+  if (wantActive && !changed && now - cache.lastTick < 50)
+    return;
+
+  auto *statics = wgiGamepadStatics();
+  if (!statics)
+    return;
+  WgiGamepadVectorView *view = nullptr;
+  if (FAILED(statics->vtbl->get_Gamepads(statics, &view)) || !view)
+    return;
+  UINT32 count = 0;
+  if (SUCCEEDED(view->vtbl->get_Size(view, &count)) && count > 0) {
+    const UINT32 idx = UINT32(slot) < count ? UINT32(slot) : (count == 1 ? 0u : UINT32(-1));
+    if (idx < count) {
+      WgiGamepad *pad = nullptr;
+      if (SUCCEEDED(view->vtbl->GetAt(view, idx, &pad)) && pad) {
+        const WgiGamepadVibration vib{
+            double(mainLeft) / 65535.0,
+            double(mainRight) / 65535.0,
+            double(trigLeft) / 65535.0,
+            double(trigRight) / 65535.0,
+        };
+        if (SUCCEEDED(pad->vtbl->put_Vibration(pad, vib))) {
+          cache.trigLeft = trigLeft;
+          cache.trigRight = trigRight;
+          cache.mainLeft = mainLeft;
+          cache.mainRight = mainRight;
+          cache.lastTick = now;
+          cache.active = wantActive;
+        }
+        pad->vtbl->Release(pad);
+      }
+    }
+  }
+  view->vtbl->Release(view);
+}
+} // namespace
 
 static HMODULE xinputModule() {
   static const HMODULE module = [] {
@@ -305,13 +497,54 @@ DWORD setControllerVibration(ControllerId controller, std::uint16_t left,
   return set && controller >= 0 ? set(DWORD(controller), &vibration) : ERROR_NOT_SUPPORTED;
 }
 
+ControllerHardwareCaps controllerHardwareCaps(ControllerId controller) {
+  ControllerHardwareCaps caps;
+  if (controller < 0)
+    return caps;
+  if (!isNativeController(controller)) {
+    XINPUT_STATE state{};
+    if (readXInputController(int(controller), state) != ERROR_SUCCESS)
+      return caps;
+    caps.connected = true;
+    caps.native = false;
+    caps.triggerRumble = wgiHasGamepad(int(controller));
+    return caps;
+  }
+  std::lock_guard<std::mutex> lock(controllerMutex);
+  const auto found = controllers.find(joystickId(controller));
+  if (found == controllers.end() || !found->second.gamepad ||
+      !SDL_GamepadConnected(found->second.gamepad))
+    return caps;
+  const auto &device = found->second;
+  caps.connected = true;
+  caps.native = true;
+  const auto props = SDL_GetGamepadProperties(device.gamepad);
+  caps.rgbLed = SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
+  caps.triggerRumble =
+      SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN, false);
+  caps.gyro = SDL_GamepadHasSensor(device.gamepad, SDL_SENSOR_GYRO);
+  const bool wireless =
+      SDL_GetGamepadConnectionState(device.gamepad) == SDL_JOYSTICK_CONNECTION_WIRELESS;
+  caps.adaptiveTriggers = device.type == SDL_GAMEPAD_TYPE_PS5 && (!wireless || caps.rgbLed);
+  caps.bluetoothRestricted =
+      (device.type == SDL_GAMEPAD_TYPE_PS4 || device.type == SDL_GAMEPAD_TYPE_PS5) &&
+      wireless && !caps.rgbLed && !caps.gyro;
+  return caps;
+}
+
 void setControllerTriggerFeedback(ControllerId controller,
+                                  std::uint16_t mainLeft,
+                                  std::uint16_t mainRight,
                                   std::uint16_t leftRumble,
                                   std::uint16_t rightRumble,
                                   float leftForce, bool leftPulse,
                                   float rightForce) {
-  if (!isNativeController(controller))
+  if (controller < 0)
     return;
+  if (!isNativeController(controller)) {
+    setWgiTriggerVibration(int(controller), mainLeft, mainRight, leftRumble, rightRumble);
+    return;
+  }
   std::unique_lock<std::mutex> lock(controllerMutex, std::try_to_lock);
   if (!lock.owns_lock())
     return;
@@ -320,9 +553,23 @@ void setControllerTriggerFeedback(ControllerId controller,
       !SDL_GamepadConnected(found->second.gamepad))
     return;
   auto &device = found->second;
-  SDL_RumbleGamepadTriggers(device.gamepad, leftRumble, rightRumble, rumbleTimeout);
+  const auto now = GetTickCount64();
+  const bool wantTrig = leftRumble != 0 || rightRumble != 0;
+  const auto diff16 = [](std::uint16_t a, std::uint16_t b) {
+    return a > b ? a - b : b - a;
+  };
+  const bool trigChanged = diff16(leftRumble, device.lastTrigLeft) > 2048 ||
+                           diff16(rightRumble, device.lastTrigRight) > 2048;
+  if ((wantTrig && (trigChanged || now - device.lastTrigTick >= 50)) ||
+      (!wantTrig && device.trigActive)) {
+    SDL_RumbleGamepadTriggers(device.gamepad, leftRumble, rightRumble,
+                              wantTrig ? rumbleTimeout : 0);
+    device.lastTrigLeft = leftRumble;
+    device.lastTrigRight = rightRumble;
+    device.lastTrigTick = now;
+    device.trigActive = wantTrig;
+  }
   if (device.type == SDL_GAMEPAD_TYPE_PS5) {
-    const auto now = GetTickCount64();
     const bool turningOff = leftForce <= 0.05f && rightForce <= 0.05f;
     const bool wasOff = device.lastLeftForce <= 0.05f && device.lastRightForce <= 0.05f;
     const bool changed = std::abs(leftForce - device.lastLeftForce) > 0.08f ||

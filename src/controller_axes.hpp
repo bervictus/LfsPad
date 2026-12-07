@@ -227,6 +227,28 @@ struct GyroSteeringState {
   }
 };
 
+inline std::uint64_t gyroSteeringRequest(int permille, bool xinput, std::uint32_t vidpid) {
+  const int clamped = std::clamp(permille, -1000, 1000);
+  if (clamped == 0 || (!xinput && !vidpid))
+    return 0;
+  return (1ull << 63) |
+         (std::uint64_t(clamped + 1000) << 33) |
+         (xinput ? (1ull << 32) : 0ull) |
+         std::uint64_t(vidpid);
+}
+
+inline int requestedGyroSteering(std::uint64_t request, bool xinput, std::uint32_t vidpid) {
+  if (!request || !(request & (1ull << 63)) ||
+      bool((request >> 32) & 1) != xinput ||
+      (!xinput && std::uint32_t(request) != vidpid))
+    return 0;
+  return std::clamp(int((request >> 33) & 0xfffu) - 1000, -1000, 1000);
+}
+
+inline constexpr std::uint16_t gyroRecenterButtonMask(int quickButton) {
+  return quickButton == 2 ? 0x0080u : 0x0040u;
+}
+
 struct RumbleControllerChoice {
   std::int64_t previous;
   std::int64_t active = -1;

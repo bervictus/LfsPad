@@ -202,7 +202,7 @@ Outputs and the `.exe` installer are written to `artifacts/`.
 |---|---|
 | 📘 [CONTROLS.md](CONTROLS.md) / [KONTROLLER.md](KONTROLLER.md) | Full controller guide, shortcuts, profiles, steering assist, vibration, and input display (EN / TR) |
 | 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Loader chain, InSim/OutSim telemetry, native LFS Options integration, and module layout |
-| 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.12.0` |
+| 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.12.1` |
 | ✅ [VALIDATION.md](VALIDATION.md) | Automated core, virtual gamepad, and installation verification logs |
 | 🔒 [SECURITY.md](SECURITY.md) | Local InSim binding, SHA-256 verified update checks, and vulnerability reporting |
 | ⚖️ [LICENSE](LICENSE) | MIT License (third-party licenses are bundled in releases) |

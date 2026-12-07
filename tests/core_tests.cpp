@@ -2052,6 +2052,37 @@ int main() {
     dirtyCheckA.slots[0].input.triggerDeadzone = 0.f;
     dirtyCheckA.slots[0].input.gyroSteering = true;
     check(dirtyCheckA != dirtyCheckB, "editing gyroSteering marks PlayerProfiles dirty");
+
+    // v0.12.1 fixes: device-isolated gyro request, dynamic L3/R3 gyro recenter mask,
+    // per-car redline RPM & LED scaling.
+    const auto gyroX = gyroSteeringRequest(345, true, 0);
+    const auto gyroXNeg = gyroSteeringRequest(-620, true, 0);
+    const auto gyroNative = gyroSteeringRequest(250, false, 0x0ce6054c);
+    check(gyroSteeringRequest(0, true, 0) == 0 &&
+              requestedGyroSteering(gyroX, true, 0) == 345 &&
+              requestedGyroSteering(gyroX, false, 0x0ce6054c) == 0 &&
+              requestedGyroSteering(gyroXNeg, true, 0) == -620 &&
+              requestedGyroSteering(gyroNative, false, 0x0ce6054c) == 250 &&
+              requestedGyroSteering(gyroNative, false, 0x05c4054c) == 0 &&
+              requestedGyroSteering(gyroSteeringRequest(1500, true, 0), true, 0) == 1000 &&
+              requestedGyroSteering(gyroSteeringRequest(-1500, true, 0), true, 0) == -1000,
+          "gyroSteeringRequest isolates devices and encodes signed steering cleanly");
+    check(gyroRecenterButtonMask(0) == 0x0040u &&
+              gyroRecenterButtonMask(1) == 0x0040u &&
+              gyroRecenterButtonMask(2) == 0x0080u &&
+              gyroRecenterButtonMask(3) == 0x0040u,
+          "gyroRecenterButtonMask switches to R3 when QuickButton uses L3");
+    const float bf1Redline = float(carRedlineRadPerSec("BF1"));
+    const float xfgRedline = float(carRedlineRadPerSec("XFG"));
+    check(bf1Redline > 1900.f && xfgRedline >= 800.f &&
+              carRedlineRadPerSec("UNKNOWN") == defaultCarRedlineRadPerSec &&
+              normalizedRpm(60.f, bf1Redline) == 0.f &&
+              normalizedRpm(1000.f, bf1Redline) < 0.55f &&
+              normalizedRpm(bf1Redline, bf1Redline) == 1.f &&
+              computeGamepadLed(true, true, 0u, 600.f, false, bf1Redline) == LedColor{16, 140, 110} &&
+              computeGamepadLed(true, true, 0u, 1700.f, false, bf1Redline) == LedColor{255, 165, 0} &&
+              computeGamepadLed(true, true, 0u, 660.f, false, xfgRedline) == LedColor{255, 165, 0},
+          "carRedlineRadPerSec and normalizedRpm scale HUD RPM bar and LED threshold per car");
   }
 
   std::cout << checks << " checks passed\n";

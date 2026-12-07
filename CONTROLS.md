@@ -66,7 +66,7 @@ While driving **on track**, you have three fast ways to trigger LFS keyboard sho
 In settings, **DRIVING → Driving shortcuts** switches between **D-pad + chord**, **Chord only** (recommended if you bound D-pad natively in LFS), and **Off**, while **Driving shortcuts** on the right remaps all 8 slots (**X** jumps categories cleanly).
 
 ### Pedals, Soft-ABS & hardware haptics
-Open **Pedals & haptics** from the main right column (or apply **Road / GT**, **Formula**, **Drift**, or **Raw** presets in one click) to configure independent **Throttle/Brake curves** (`Linear / Soft / Progressive`), **Trigger deadzone** (`0–15%`), optional **Soft-ABS lockup assist**, **Trigger haptics** (DualSense adaptive triggers / Xbox impulse triggers), **RGB shift/pit/ABS LED**, and optional **Gyro steering** (`L3` recenters).
+Open **Pedals & haptics** from the main right column (or apply **Road / GT**, **Formula**, **Drift**, or **Raw** presets in one click) to configure independent **Throttle/Brake curves** (`Linear / Soft / Progressive`), **Trigger deadzone** (`0–15%`), optional **Soft-ABS lockup assist** (requires **Split pedals** enabled), **Trigger haptics** (USB DualSense adaptive triggers and Xbox Impulse Triggers via `Windows.Gaming.Input`), **RGB shift/pit/ABS LED**, and optional **Gyro steering** (`L3` recenters, or `R3` if Quick actions uses `L3`). DualSense/DS4 adaptive triggers, LED, and gyro require USB because enhanced Bluetooth reports remain disabled to preserve LFS DirectInput reading.
 
 If the active controller disconnects during a solo race, reconnect and confirm to resume. An online race continues. During a replay, A pauses or plays, LT/RT seek five seconds backward/forward, and B or Start opens the replay menu.
 

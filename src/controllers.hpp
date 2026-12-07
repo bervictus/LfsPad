@@ -18,9 +18,21 @@ ControllerId automaticRumbleController(ControllerId fallback,
 ControllerId controllerForPreference(int preference, ControllerId previous);
 DWORD readController(ControllerId controller, XINPUT_STATE &state);
 DWORD readXInputController(int slot, XINPUT_STATE &state);
+struct ControllerHardwareCaps {
+  bool connected = false;
+  bool native = false;
+  bool bluetoothRestricted = false;
+  bool adaptiveTriggers = false;
+  bool triggerRumble = false;
+  bool rgbLed = false;
+  bool gyro = false;
+};
+ControllerHardwareCaps controllerHardwareCaps(ControllerId controller);
 DWORD setControllerVibration(ControllerId controller, std::uint16_t left,
                              std::uint16_t right);
 void setControllerTriggerFeedback(ControllerId controller,
+                                  std::uint16_t mainLeft,
+                                  std::uint16_t mainRight,
                                   std::uint16_t leftRumble,
                                   std::uint16_t rightRumble,
                                   float leftForce, bool leftPulse,

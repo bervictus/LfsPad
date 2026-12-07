@@ -6,6 +6,35 @@
 
 ---
 
+## [v0.12.1] — 2026-12-07
+
+### Türkçe
+- **Hızlı Menü onay bildirimi (`src/runtime.cpp`):** Kilitlenebilir Hızlı Menü açıkken kritik sürüş kısayollarının (`Pite dön / Garaj`, `Aracı sıfırla`, `Yarışı yeniden başlat`) *"Onay için tekrar bas"* uyarısı artık Hızlı Menü üzerine doğru biçimde çiziliyor.
+- **Xbox Impulse Triggers (WGI) ve tetik titreşimi optimizasyonu (`src/controllers.hpp`, `src/controllers.cpp`, `src/runtime.cpp`):**
+  - `combase.dll` üzerinden dinamik `Windows.Gaming.Input` (`put_Vibration`) desteği eklenerek XInput Xbox One / Series kollarında **Impulse Triggers** etkinleştirildi (mevcut gövde motor seviyelerini koruyarak).
+  - Menülerde ve boştayken her karede `SDL_RumbleGamepadTriggers()` çağrılması kaldırıldı; sıfırlama yalnızca geçişlerde bir kez gönderiliyor.
+- **Jiroskop cihaz izolasyonu, L3/R3 çakışma çözümü ve temiz kapanış (`src/controller_axes.hpp`, `src/platform.cpp`, `src/runtime.cpp`):**
+  - `gyroSteeringAxis` cihaz kimliğiyle (`XInput` / `VID/PID`) izole edildi ve direksiyon asistanı öğrenmesi için jiroskop katkısı eğriden önce kaydedildi.
+  - Hızlı İşlem tuşu `L3` seçiliyken jiroskop sıfırlama otomatik olarak `R3`’e kaydırıldı (`gyroRecenterButtonMask`).
+  - `WM_ACTIVATEAPP` ve `shutdownRuntime` çıkışında `pedalConfig` ve `gyroSteeringAxis` temizleniyor.
+- **Araç devir ölçeklemesi ve donanım teşhis satırı (`src/car_specs.hpp`, `src/rumble.hpp`, `src/settings_ui.cpp`):**
+  - 20 resmi LFS aracı için gerçek devir kırmızı çizgisi (`BF1`, `FO8`, `MRT`, `XFG` vb.) eklendi; telemetri HUD RPM çubuğu ve kontrolcü LED turuncu vites eşiği araca göre dinamik ölçekleniyor.
+  - **Pedal ve donanım** sayfası artık bağlı kolun gerçek yeteneklerini (USB DualSense, PlayStation Bluetooth kısıtı, Xbox WGI, XInput), geçerli jiroskop sıfırlama tuşunu (`L3`/`R3`) ve `SplitTriggers=0` uyarı notunu gösteriyor.
+
+### English
+- **Quick Menu confirmation toast (`src/runtime.cpp`):** Confirmation prompts (*"Press again to confirm: ..."*) triggered from inside the sticky Quick Menu now render properly over the Quick Menu overlay.
+- **Xbox Impulse Triggers (WGI) & trigger rumble throttling (`src/controllers.hpp`, `src/controllers.cpp`, `src/runtime.cpp`):**
+  - Added dynamic `Windows.Gaming.Input` (`combase.dll`) trigger vibration alongside main rumble motors for Xbox One / Series controllers under XInput.
+  - Eliminated idle/menu per-frame `SDL_RumbleGamepadTriggers()` calls; zero resets now fire once on transitions.
+- **Gyro device isolation, L3/R3 conflict fix & clean reset (`src/controller_axes.hpp`, `src/platform.cpp`, `src/runtime.cpp`):**
+  - Device-isolated `gyroSteeringAxis` by controller (`XInput` / `VID/PID`) and captured blended gyro input before steering curve/assist learning.
+  - Automatically moves gyro recenter to `R3` when `QuickButton` uses `L3`, and clears `pedalConfig` / `gyroSteeringAxis` on focus loss and shutdown.
+- **Per-car RPM scaling & live hardware UI readout (`src/car_specs.hpp`, `src/rumble.hpp`, `src/settings_ui.cpp`):**
+  - Added official LFS redline thresholds across all 20 cars (`BF1`, `MRT`, `FO8`, `XFG`, etc.) for accurate Telemetry HUD RPM bar and RGB LED shift color scaling.
+  - **Pedals & haptics** now reports live connected controller capabilities (USB DualSense, PlayStation Bluetooth notice, Xbox WGI, XInput), the active recenter button (`L3`/`R3`), and a warning if Split pedals is off.
+
+---
+
 ## [v0.12.0] — 2026-12-07
 
 ### Türkçe

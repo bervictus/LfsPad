@@ -110,7 +110,8 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     captureRaceAxes.store(false);
     steeringAssist.store(0);
     steeringDeadzone.store(0);
-    steeringDeadzone.store(0);
+    pedalConfig.store(0);
+    gyroSteeringAxis.store(0);
     captureQuickInput.store(0);
     monitorInput.store(false);
     pedalSlot.store(-1);
@@ -256,6 +257,10 @@ struct DrivingRuntime {
   unsigned steeringGeneration = 0;
   std::string steeringCarCode;
   std::string lastCarCode;
+  std::string redlineCarCode;
+  float observedRedline = float(defaultCarRedlineRadPerSec);
+  ControllerId lastTriggerController = -1;
+  bool triggerFeedbackActive = false;
   DrivingHudSnapshot hudSnapshot;
   double rumblePreviewUntil = 0;
   ControllerId rumblePreviewSlot = -1;
@@ -1451,7 +1456,8 @@ void updateDrivingAssistAndRumble(
     float gyroRate = 0.f;
     readControllerGyro(activeSlot, true, gyroRate);
     const float gyroAngle = drivingState.gyroState.update(gyroRate, dt, recenterGyro);
-    gyroSteeringAxis.store(int(std::clamp(std::lround(gyroAngle * 1000.f), -1000l, 1000l)));
+    const int permille = int(std::clamp(std::lround(gyroAngle * 1000.f), -1000l, 1000l));
+    gyroSteeringAxis.store(gyroSteeringRequest(permille, !ctrl.native, ctrl.nativeVidPid));
   } else {
     if (ctrl.connected && isNativeController(activeSlot)) {
       float unused = 0.f;
@@ -1493,18 +1499,38 @@ void updateDrivingAssistAndRumble(
                                               cfg.rumbleStrength, cfg.rumbleMode);
     driveMotors(rumbleController, activeMotors, window, cfg.diagnostics);
     if (cfg.triggerFeedback && foreground && GetForegroundWindow() == window) {
+      if (drivingState.triggerFeedbackActive &&
+          drivingState.lastTriggerController >= 0 &&
+          drivingState.lastTriggerController != rumbleController) {
+        setControllerTriggerFeedback(drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
+      }
       const auto trig = computeTriggerHaptics(
           drivingState.rumble.lockup, drivingState.rumble.slipLevel, cfg.rumbleStrength);
-      setControllerTriggerFeedback(rumbleController, trig.left, trig.right,
-                                   trig.leftForce, trig.leftPulse, trig.rightForce);
-    } else if (isNativeController(rumbleController)) {
-      setControllerTriggerFeedback(rumbleController, 0, 0, 0.f, false, 0.f);
+      setControllerTriggerFeedback(rumbleController, activeMotors.left, activeMotors.right,
+                                   trig.left, trig.right, trig.leftForce, trig.leftPulse,
+                                   trig.rightForce);
+      drivingState.lastTriggerController = rumbleController;
+      drivingState.triggerFeedbackActive = true;
+    } else if (drivingState.triggerFeedbackActive) {
+      if (drivingState.lastTriggerController >= 0) {
+        const bool sameSlot = drivingState.lastTriggerController == rumbleController;
+        setControllerTriggerFeedback(drivingState.lastTriggerController,
+                                     sameSlot ? activeMotors.left : 0,
+                                     sameSlot ? activeMotors.right : 0,
+                                     0, 0, 0.f, false, 0.f);
+      }
+      drivingState.lastTriggerController = -1;
+      drivingState.triggerFeedbackActive = false;
     }
   } else {
     drivingState.rumble = {};
     drivingState.hadTelemetry = false;
-    if (ctrl.connected && isNativeController(activeSlot))
-      setControllerTriggerFeedback(activeSlot, 0, 0, 0.f, false, 0.f);
+    if (drivingState.triggerFeedbackActive) {
+      if (drivingState.lastTriggerController >= 0)
+        setControllerTriggerFeedback(drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
+      drivingState.lastTriggerController = -1;
+      drivingState.triggerFeedbackActive = false;
+    }
     const bool preview = foreground && !lostAssignmentFocus && settings &&
         cfg.rumbleStrength && drivingState.rumblePreviewSlot >= 0 &&
         time < drivingState.rumblePreviewUntil;
@@ -1552,8 +1578,16 @@ void updateDrivingAssistAndRumble(
           (telemetry.sample.wheels[3].touching && telemetry.sample.wheels[3].slip > 70)));
   hud.rumbleLeft = activeMotors.left / 65535.f;
   hud.rumbleRight = activeMotors.right / 65535.f;
+  if (activeCar != drivingState.redlineCarCode) {
+    drivingState.redlineCarCode = activeCar;
+    drivingState.observedRedline = float(carRedlineRadPerSec(activeCar));
+  }
+  if (fresh && telemetry.sample.engineSpeed > drivingState.observedRedline)
+    drivingState.observedRedline = std::min(telemetry.sample.engineSpeed, 2600.f);
   hud.gear = fresh ? telemetry.sample.gear : 1;
-  hud.rpmNormalized = fresh ? std::clamp((telemetry.sample.engineSpeed - 80.f) / 670.f, 0.f, 1.f) : 0.f;
+  hud.rpmNormalized = fresh
+      ? normalizedRpm(telemetry.sample.engineSpeed, drivingState.observedRedline)
+      : 0.f;
   const std::uint32_t liveLights = inSimTelemetry.fresh(tick) ? inSimTelemetry.sample.showLights : 0u;
   hud.shiftLight = fresh && ((liveLights & 1u) != 0);
   hud.pitLimiter = fresh && ((liveLights & dlPitSpeed) != 0);
@@ -1563,7 +1597,8 @@ void updateDrivingAssistAndRumble(
     const auto led = computeGamepadLed(
         cfg.gamepadLed && foreground, localDriving && fresh, liveLights,
         fresh ? telemetry.sample.engineSpeed : 0.f,
-        hud.frontBrakeLockup || drivingState.softAbs.active);
+        hud.frontBrakeLockup || drivingState.softAbs.active,
+        drivingState.observedRedline);
     setControllerLed(activeSlot, led.r, led.g, led.b);
   }
   drivingState.hudSnapshot = hud;
@@ -1760,13 +1795,11 @@ void drawFrameOverlay(
     drawRecovery(width, height, recovery.phase, session, recoveryConnected, canTogglePause);
   if (quickState.open)
     drawQuickMenu(width, height, quickState.action, quickState.hub, quickState.sticky);
-  else {
-    if (showTelemetryHud)
-      drawDrivingTelemetryHud(width, height, drivingState.hudSnapshot);
-    if (foreground && !playingReplay && !settingsUnsavedPrompt && !updateModal &&
-        drivingToastVisible(time))
-      drawDrivingToast(width, height);
-  }
+  else if (showTelemetryHud)
+    drawDrivingTelemetryHud(width, height, drivingState.hudSnapshot);
+  if (foreground && !playingReplay && !settingsUnsavedPrompt && !updateModal &&
+      drivingToastVisible(time))
+    drawDrivingToast(width, height);
   if (foreground && !sim.known) {
     char hint[64];
     std::snprintf(hint, sizeof(hint),
@@ -1827,6 +1860,13 @@ static void shutdownRuntime() {
     captureRaceAxes.store(false);
     steeringAssist.store(0);
     steeringDeadzone.store(0);
+    pedalConfig.store(0);
+    gyroSteeringAxis.store(0);
+    if (drivingState.triggerFeedbackActive && drivingState.lastTriggerController >= 0) {
+      setControllerTriggerFeedback(drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
+      drivingState.lastTriggerController = -1;
+      drivingState.triggerFeedbackActive = false;
+    }
 #ifdef LFSPAD_DEV_DIAGNOSTICS
     diagnosticDrivingPov.store(0xffffffff);
     diagnosticKeys.store(0);
@@ -2637,7 +2677,7 @@ void frame(IDXGISwapChain *swap) {
   updateDrivingAssistAndRumble(sim, ctrl, session, shortcutScreen, foreground, onTrack, menu,
                                playingReplay, recoveryConsumesConfirm, in.menuPressed,
                                lostAssignmentFocus, contextChanged, draining, wantTelemetryHud,
-                               (in.pressed & XINPUT_GAMEPAD_LEFT_THUMB) != 0,
+                               (in.pressed & gyroRecenterButtonMask(cfg.quickButton)) != 0,
                                dt, time, tick, assistDriving, rumbleDriving);
 
   drawFrameOverlay(profile, sim, replay, ctrl, session, foreground, onTrack, menu, raceMenu,
