@@ -1495,6 +1495,24 @@ int main() {
               cleanOffer.version == "1.0.0" && cleanOffer.hash == hexLower,
           "GitHub release parser accepts clean LfsPad-<version>-win32.zip asset names");
 
+    const std::string mixedStableFeed = R"([
+      {"tag_name":"v1.1.0","draft":false,"prerelease":true,"assets":[
+        {"name":"LfsPad-1.1.0-win32.zip","state":"uploaded","size":1500000,"digest":"sha256:)" + hexUpper + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v1.1.0/LfsPad-1.1.0-win32.zip"}
+      ]},
+      {"tag_name":"v1.0.3","draft":false,"prerelease":false,"assets":[
+        {"name":"LfsPad-1.0.3-win32.zip","state":"uploaded","size":1500000,"digest":"sha256:)" + std::string(64, 'e') + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v1.0.3/LfsPad-1.0.3-win32.zip"}
+      ]}
+    ])";
+    const auto preOnlyFeed = R"([{"tag_name":"v1.1.0","draft":false,"prerelease":true,"assets":[
+      {"name":"LfsPad-1.1.0-win32.zip","state":"uploaded","size":1500000,"digest":"sha256:)" + hexUpper + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v1.1.0/LfsPad-1.1.0-win32.zip"}
+    ]}])";
+    const auto stableChoice = evaluateGitHubReleasesJson(mixedStableFeed, "1.0.2");
+    check(stableChoice.status == ReleaseCheckStatus::Offer &&
+              stableChoice.version == "1.0.3" &&
+              evaluateGitHubReleasesJson(preOnlyFeed, "1.0.2").status == ReleaseCheckStatus::Current &&
+              evaluateGitHubReleasesJson(preOnlyFeed, "0.13.1").status == ReleaseCheckStatus::Offer,
+          "stable 1.x builds ignore prereleases while 0.x can still upgrade through prereleases");
+
     const auto current = evaluateGitHubReleasesJson(validFeed, "0.9.0");
     check(current.status == ReleaseCheckStatus::Current &&
               evaluateGitHubReleasesJson("[]", "0.8.2").status == ReleaseCheckStatus::Current,

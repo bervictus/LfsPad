@@ -42,8 +42,8 @@ LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`
 ## Installation
 
 1. **Close LFS**, then download `LfsPad-1.0.2-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) and run it.
-2. Pick **English** or **Türkçe**, click **Next**, and confirm your LFS folder (the one containing `LFS.exe`).
-3. Click **Install** (or **Update** if upgrading) and launch LFS. Your bindings, profiles, and `LfsPad.ini` are preserved.
+2. Pick **EN** or **TR** in the top-right corner if needed, and confirm your LFS folder (the one containing `LFS.exe`).
+3. Click **Install** (or **Update** if upgrading) and launch LFS. Your bindings, profiles, and `LfsPad.ini` are preserved, and `OutSim` in `cfg.txt` is enabled automatically if off.
 
 > [!NOTE]
 > **Windows SmartScreen:** Since LfsPad is an open-source release without a commercial code-signing certificate, Windows SmartScreen may show a prompt on first launch. Click **More info → Run anyway** (you can compare the `.exe` SHA-256 checksum on the release page first). LfsPad only uses local controller hooks and official InSim/OutSim telemetry.

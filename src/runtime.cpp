@@ -1810,7 +1810,7 @@ void drawFrameOverlay(
     else if (rfsCursor) {
       if (gamepadMenuActive && cfg.controllerIcons) {
         drawCornerHints(width, height, false, {
-            {PadRightStick, text("RFS imleci", "RFS cursor")},
+            {PadRightStick, text("Eklenti imleci", "Mod cursor")},
             {cfg.bindings[Confirm], text("Tıkla / sürükle", "Click / drag")}});
         drawCornerHints(width, height, true, {
             {PadDirections, text("Kaydır", "Scroll")},
@@ -1883,7 +1883,7 @@ void drawFrameOverlay(
           drawCornerHints(width, height, true, {{cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
         else if (rfsAvailable && optionsInitial >= 0)
           drawCornerHints(width, height, true, {
-              {PadLB, text("RFS imleci", "RFS cursor"), PadRB}, settingsHint});
+              {PadLB, text("Eklenti imleci", "Mod cursor"), PadRB}, settingsHint});
         else
           drawCornerHints(width, height, true, {
               {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}, settingsHint});
@@ -2337,7 +2337,7 @@ void frame(IDXGISwapChain *swap) {
     cursorMode = false;
     rfsStickReady = false;
     if (cfg.diagnostics)
-      log("RFS menu cursor: %s", rfsCursor ? "open" : "closed");
+      log("Mod menu cursor: %s", rfsCursor ? "open" : "closed");
   }
   const auto &pad = ctrl.state.Gamepad;
   const float rfsX = analog(pad.sThumbRX, cfg.deadzone);

@@ -69,13 +69,7 @@ Dokuz menü görevine A, B, X, Y, LB, RB, Start, Back, R3, L3 veya dört D-pad y
 
 **Gaz ile fren.** LFS’de **Seçenekler → Kontroller** ekranında gaz ve fren eksenlerini **ayrı** seç. **Eksenler / FF** sayfasında **Gaz**’a **Kaydırıcı 0 (RT)**, **Fren**’e **Kaydırıcı 1 (LT)** ata. İkisinin yönünü de **düz** yap. İki tetiği birlikte sıkarak göstergeleri kontrol edebilirsin. Bu kaydırıcılar için LfsPad’in tek bir etkin kolu oyundaki DirectInput cihazıyla eşleştirebilmesi gerekir. Oyunun kendi eksenlerine dönmek istersen önce LFS’de gaz ve fren atamalarını değiştir. Sonra `LfsPad.ini` içindeki `[Input]` bölümüne `SplitTriggers=0` yazıp oyunu yeniden aç.
 
-**Yarış sırasında** üç hızlı yolun vardır:
-
-- **Doğrudan D-pad (sinyal ve farlar):** Varsayılan olarak pistte `←` Sol sinyal (`7`), `→` Sağ sinyal (`8`), `↓` Dörtlüler (`9`), `↑` Ön farlar (`3`) açıp kapatır.
-- **Kısayol + D-pad:** `Back`’i (veya hızlı menü tuşunu) basılı tutarken `↑` Far modlarını döndürür, `↓` Kısa/Uzun far değiştirir, `←` Ön sis farlarını, `→` Arka sis farını açıp kapatır.
-- **Hızlı işlem merkezi (`Back` + `LB/RB`):** `Back`’i kısa süre (0,28 sn) tutunca açılan panelde sağ analogla **Kamera (`↑`)**, **Ayna (`←`)** veya **Pit bilgisi (`→`)** seçip `Back`’i bırakabilir ya da **LB/RB** ile **Işıklar**, **Görüş / HUD**, **Yarış** ve **Mesajlar (F1–F8)** sekmelerine geçip oyundaki tüm **50 LFS klavye kısayoluna** (`F9` lastik sıcaklığı, `F10` hasar, `F11` canlı ayarlar, `F12` pit, `N` sürücü adları, `4` yarış hattı, `Shift+F` HUD, `Shift+L` süspansiyon, `Shift+H/G/N/P` vb.) basıp **A** ile uygulayabilirsin (**B** paneli kapatır).
-
-Ayarlarda **SÜRÜŞ → Sürüş kısayolları** satırından modu (**D-pad + kısayol**, **Yalnızca kısayol**, **Kapalı**), sağ sütundaki **Sürüş kısayolları** düğmesinden ise 8 D-pad / kısayol yuvasını istediğin gibi değiştirebilirsin. D-pad’i LFS’nin kendi Kontroller ekranında kullandıysan modu **Yalnızca kısayol** yapabilirsin. Tek XInput koluyla sürerken seçili kısayol tuşu ve etkin D-pad yuvaları LFS’ye çift girdi olarak gitmez. PlayStation’da bu özellik düğme sırası tanınan Sony kollarında çalışır.
+**Pistteki sürüş kısayolları ve Hızlı Menü:** Ayrıntılı üç kısayol yolu (`Doğrudan D-pad`, `Kısayol + D-pad`, `5 sekmeli kilitlenebilir Hızlı Menü` ve `2x` onay koruması) aşağıdaki **[Sürüş kısayolları ve Hızlı Menü](#sürüş-kısayolları-ve-hızlı-menü-pistte)** bölümündedir.
 
 **Durdurma menüsünde** seçim yaparken XInput kolunun düğmeleri ve analogları sürüşü etkilemez. Piste dönünce analogları hemen kullanabilirsin. Basılı tuttuğun menü tuşlarını önce bırak. **Yarışı bitir** için onay tuşunu çubuk dolana kadar tut (yaklaşık 0,7 saniye). Erken bırakır veya imleci düğmeden çekersen yarış sürer. **Devam et** için bir kez basman yeterli.
 
@@ -85,7 +79,7 @@ Ayarlarda **SÜRÜŞ → Sürüş kısayolları** satırından modu (**D-pad + k
 
 ## Direksiyon ve debriyaj
 
-**LT + RT → SÜRÜŞ → Direksiyon yardımı** satırında **Dengeli**, **Güçlü** veya **Kapalı** seçip **Kaydet** ile onayla. Varsayılan **Dengeli**, park ve geri manevralarda tam dönüşe izin verir. Hızlı giderken küçük analog hareketlerin korunur. Ön lastiklerin yana kaymaya başladığı virajlarda büyük hareketler yumuşatılır. **Güçlü** daha fazla yardım verir.
+**LT + RT → SÜRÜŞ → Direksiyon yardımı** satırında **Dengeli**, **Güçlü**, **Drift** veya **Kapalı** seçip **Kaydet** ile onayla. Varsayılan **Dengeli**, park ve geri manevralarda tam dönüşe izin verir. Hızlı giderken küçük analog hareketlerin korunur. Ön lastiklerin yana kaymaya başladığı virajlarda büyük hareketler yumuşatılır. **Güçlü** daha fazla yardım verir; **Drift** ise yanlama sırasında karşı direksiyon desteğini genişletir.
 
 LfsPad, analogu iki yöne çevirdiğinde oyunun bildirdiği direksiyon açısından eksen yönünü doğrular. Direksiyon açısı bilgisi yoksa bunu virajlarda aracın dönüşünden öğrenir. Araç belirgin şekilde yanlarsa karşı direksiyon yardımı kayma azaldıkça geri çekilir. Analogu kaymayı toparlayan yöne doğru güçlü biçimde çevirdiğinde direksiyon aralığı yeniden açılır.
 
@@ -103,7 +97,7 @@ Birden fazla kol bağlıysa **Otomatik** mod sürüş girdisi veren kolu izler. 
 
 Titreşim motor devrine, vites değişimlerine, kaymaya ve darbelere tepki verir. Kokpit ve özel kamerada OutSim, tekerlek ve süspansiyon verisini de sağlar. Takip kamerasında veya OutSim verisi kesildiğinde mod InSim’den gelen sürüş verisini kullanır. Oyunu duraklattığında, tekrar izlerken, başka araca geçtiğinde, Alt+Tab yaptığında veya kolun bağlantısı kesildiğinde titreşim durur.
 
-OutSim’i kendin ayarlıyorsan `cfg.txt` içinde `OutSim Mode` için 1 veya 2, geçerli bir IP ve port, düşük bir `OutSim Delay` (örneğin 1) ve `OutSim Opts 1ff` kullan. Ayarlardaki X ile titreşim denemesi, oyun sürüş verisi göndermediğinde de çalışır.
+Kurulum aracı, `cfg.txt` içinde `OutSim Mode 0` bulursa otomatik olarak `OutSim Mode 2`, `Delay 1`, `IP 127.0.0.1`, `Port 30001` ve `Opts 1ff` ayarlarını etkinleştirir (özel bir `OutSim` yapılandırmanız varsa dokunmaz). OutSim’i kendin ayarlıyorsan `cfg.txt` içinde `OutSim Mode` için 1 veya 2, geçerli bir IP ve port, düşük bir `OutSim Delay` (örneğin 1) ve `OutSim Opts 1ff` kullan. Ayarlardaki X ile titreşim denemesi, oyun sürüş verisi göndermediğinde de çalışır.
 
 ## Kolun gönderdiği girdiyi görmek
 
@@ -117,7 +111,7 @@ Pistte klavyeye uzanmadan **50 LFS sürüş komutunu** üç yolla tetikleyebilir
 - **Hızlı tuş + D-pad kombinasyonu:** `Back` (veya seçili Hızlı işlem tuşu) + `D-pad` ile far modu, selektör, ön/arka sis gibi ek atamaları anında çalıştırırsın.
 - **Kilitlenebilir 5 sekmeli Hızlı Menü (`Back` basılı tut + `LB/RB`):** `Back` tuşunu ~0.28 sn tutunca sağ analogla **Kamera (`↑`)**, **Ayna (`←`)** veya **Pit bilgisi (`→`)** seçilir. `LB` / `RB` ile **Işıklar, Görüş, Yarış veya Mesajlar (F1–F8)** sekmelerinden birine geçtiğinde panel kilitli açık kalır; `Back` tuşunu bırakıp tek elle `D-pad` + `A` ile komut çalıştırabilir, `B` veya `Back` ile kapatabilirsin.
 - **`2x` onay koruması ve canlı ışık durumu:** `Pite dön`, `İzleyiciye geç`, `Aracı sıfırla`, `Yeniden başlat oyu` ve `Tekrarı izle` gibi kritik komutlar yanlışlıkla basmaya karşı **2 saniye içinde 2 kez onay** gerektirir. Işıklar ve Yarış sekmelerinde o an açık olan sinyal/far/pit hız sınırlayıcı için yeşil durum noktası görünür.
-- **Ayar düzenleme:** Sağ sütundaki **Sürüş kısayolları** sayfasında 8 yuvayı özelleştirebilir, `X` tuşuyla kategoriler arasında hızla atlayabilirsin.
+- **Ayar düzenleme ve giriş modu:** Sağ sütundaki **Sürüş kısayolları** sayfasında 8 yuvayı özelleştirebilir, `X` tuşuyla kategoriler arasında hızla atlayabilirsin. **SÜRÜŞ → Sürüş kısayolları** satırından ise **D-pad + kısayol**, **Yalnızca kısayol** (D-pad'i LFS'de başka işe atadıysan önerilir) veya **Kapalı** seçebilirsin. Tek XInput koluyla sürerken etkin kısayollar LFS'ye çift girdi göndermez.
 
 ## Pedal eğrileri, Soft-ABS ve donanım özellikleri
 

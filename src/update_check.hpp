@@ -496,6 +496,7 @@ inline ReleaseCheckResult evaluateGitHubReleasesJson(std::string_view json,
   ParsedVersion current{};
   if (!parseComparableVersion(runningVersion, current))
     return {};
+  const bool allowPrerelease = current.parts[0] == 0;
   detail::JsonCursor cursor(json);
   if (!cursor.consume('['))
     return {};
@@ -507,7 +508,9 @@ inline ReleaseCheckResult evaluateGitHubReleasesJson(std::string_view json,
       detail::ReleaseCandidate candidate;
       if (!detail::parseReleaseObject(cursor, candidate))
         return {};
-      if (candidate.hasDraft && !candidate.draft && candidate.validVersion) {
+      if (candidate.hasDraft && !candidate.draft &&
+          candidate.hasPrerelease && (allowPrerelease || !candidate.prerelease) &&
+          candidate.validVersion) {
         if (!hasBest || compareVersions(candidate.parsedVersion, best.parsedVersion) > 0) {
           best = std::move(candidate);
           hasBest = true;

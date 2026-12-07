@@ -228,6 +228,7 @@ namespace LfsPadSetup
         private string verifiedBuildVersion;
         private bool verifiedHashChecked;
         private int probeSequence;
+        private bool autoFocusReady;
         private string finishedMessage = "";
         private string workingHeadline = "";
 
@@ -470,11 +471,18 @@ namespace LfsPadSetup
                 searching = false;
                 detectedFolder = found;
                 if (folderBox.Text.Length == 0 && detectedFolder != null)
+                {
+                    autoFocusReady = true;
                     folderBox.Text = detectedFolder;
+                    folderBox.SelectionStart = folderBox.TextLength;
+                    folderBox.SelectionLength = 0;
+                }
                 else
+                {
                     StartBuildProbe(folderBox.Text.Trim());
+                }
                 RefreshActions();
-                if (view == ViewState.Ready && folderBox.CanFocus)
+                if (view == ViewState.Ready && detectedFolder == null && folderBox.CanFocus)
                     folderBox.Focus();
             };
 
@@ -532,6 +540,16 @@ namespace LfsPadSetup
             verifiedBuildVersion = detected;
             verifiedHashChecked = true;
             RefreshActions();
+            if (autoFocusReady)
+            {
+                autoFocusReady = false;
+                if (view == ViewState.Ready && primaryBtn.Enabled && primaryBtn.CanFocus)
+                {
+                    folderBox.SelectionStart = folderBox.TextLength;
+                    folderBox.SelectionLength = 0;
+                    primaryBtn.Focus();
+                }
+            }
         }
 
         private static string DetectGameBuild(string root)
@@ -940,6 +958,12 @@ namespace LfsPadSetup
                 Icon = this.Icon
             })
             {
+                var textHost = new Panel
+                {
+                    Dock = DockStyle.Fill,
+                    BackColor = SystemColors.Window,
+                    Padding = new Padding(10, 8, 8, 8)
+                };
                 var box = new TextBox
                 {
                     Text = text.ToString(),
@@ -951,6 +975,7 @@ namespace LfsPadSetup
                     Font = boxFont,
                     BorderStyle = BorderStyle.None
                 };
+                textHost.Controls.Add(box);
                 var bottom = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = SystemColors.Control };
                 bottom.Paint += delegate(object s, PaintEventArgs pe)
                 {
@@ -962,7 +987,7 @@ namespace LfsPadSetup
                 bottom.Controls.Add(close);
                 dialog.AcceptButton = close;
                 dialog.CancelButton = close;
-                dialog.Controls.Add(box);
+                dialog.Controls.Add(textHost);
                 dialog.Controls.Add(bottom);
                 dialog.ShowDialog(this);
             }
@@ -1016,6 +1041,12 @@ namespace LfsPadSetup
                 Icon = this.Icon
             })
             {
+                var textHost = new Panel
+                {
+                    Dock = DockStyle.Fill,
+                    BackColor = SystemColors.Window,
+                    Padding = new Padding(10, 8, 8, 8)
+                };
                 var box = new TextBox
                 {
                     Text = report.FormatSummary(Ui.English),
@@ -1027,6 +1058,7 @@ namespace LfsPadSetup
                     Font = boxFont,
                     BorderStyle = BorderStyle.None
                 };
+                textHost.Controls.Add(box);
                 var bottom = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = SystemColors.Control };
                 bottom.Paint += delegate(object s, PaintEventArgs pe)
                 {
@@ -1155,8 +1187,9 @@ namespace LfsPadSetup
                 bottom.Controls.Add(restoreBtn);
                 bottom.Controls.Add(logBtn);
                 bottom.Controls.Add(close);
+                dialog.AcceptButton = close;
                 dialog.CancelButton = close;
-                dialog.Controls.Add(box);
+                dialog.Controls.Add(textHost);
                 dialog.Controls.Add(bottom);
                 dialog.ShowDialog(this);
             }

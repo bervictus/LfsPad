@@ -98,6 +98,18 @@ try {
     Check (([IO.File]::ReadAllText((Join-Path $cleanZipDest 'dxgi.dll')) -eq 'clean-dxgi.dll') -and
            ([IO.File]::ReadAllText((Join-Path $cleanZipDest 'update.ps1')) -eq 'clean-tools\update.ps1')) 'Copy-UpdateEntries extracts clean LfsPad-1.0.0 package'
 
+    $stablePreRelease=@{tag_name='v1.1.0'; draft=$false; prerelease=$true; assets=@(
+        @{name='LfsPad-1.1.0-win32.zip'; state='uploaded'; size=2000; digest='sha256:'+('e'*64);
+          browser_download_url='https://github.com/bervictus/LfsPad/releases/download/v1.1.0/LfsPad-1.1.0-win32.zip'}
+    )}
+    Check ($null -eq (Get-ReleaseAsset $stablePreRelease (ConvertTo-ComparableVersion '1.0.2'))) 'stable 1.x ignores prerelease update'
+    $stableFullRelease=@{tag_name='v1.0.3'; draft=$false; prerelease=$false; assets=@(
+        @{name='LfsPad-1.0.3-win32.zip'; state='uploaded'; size=2000; digest='sha256:'+('f'*64);
+          browser_download_url='https://github.com/bervictus/LfsPad/releases/download/v1.0.3/LfsPad-1.0.3-win32.zip'}
+    )}
+    $stableFullOffer=Get-ReleaseAsset $stableFullRelease (ConvertTo-ComparableVersion '1.0.2')
+    Check ($stableFullOffer -and $stableFullOffer.Version -eq '1.0.3') 'stable 1.x accepts non-prerelease update'
+
     . "$projectRoot\tools\install-common.ps1"
     $pruneRoot=New-Fixture 'prune-backups' $false
     $initialBackup="$pruneRoot\addons\LfsPad\backups\20260101-000000-init"

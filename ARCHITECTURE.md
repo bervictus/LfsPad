@@ -74,7 +74,7 @@ LFS **0.8C38–0.8C43** bir `GUID_Slider` nesnesi bulunduğunda `DIJOYSTATE2` i�
 
 Canlı giriş göstergesi açıkken XInput sütunu ham kare örneğini çizer. DirectInput sütunu, `GetDeviceState` çağrısının filtrelerden geçmiş tamponundan beslenir. Direksiyon ve ortak Z, `DIPROP_RANGE` aralıklarına göre sıfır merkezli yüzdeye çevrilir. Ayrı pedal eksenleri kendi aralıklarında gösterilir. Basılıp süzülen düğmeler, tampon değişmeden önce işaretlenir. Son örnek 500 ms geçerlidir. Birden çok XInput yuvası veya aynı anda birden çok yeni DirectInput örneği bulunduğunda cihaz eşlemesi belirsiz sayılır ve çıktı değerleri gizlenir. Odak kaybında örnekleme durur. Ham girişler günlüğe yazılmaz. [XUSB eşlemesi](https://learn.microsoft.com/en-us/windows/win32/xinput/directinput-and-xusb-devices) · [DirectInput durum tamponu](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee418260(v=vs.85))
 
-Tekrar denetimi yerel InSim'den `TINY_RIP` ile dosya türü, konum ve süreyi doğrular. `IS_RIP` sarma isteği tek seferde bir tane bekler ve duraklatma durumunu korur. Hızlı menü ve 38 sürücü klavye kısayolu (`driving_shortcuts.hpp`), yalnızca pistte yerel insan sürücü etkinken `/light`, `/press` ve `/shift` komutlarını `IS_MST` ile gönderir. `D-pad + kısayol` modunda doğrudan D-pad (`drivingPovMask`), `Back` kısayol hub'ı açıkken de `A/B/LB/RB/POV` (`quickHubDrain`) bırakılana kadar DirectInput'tan süzülür.
+Tekrar denetimi yerel InSim'den `TINY_RIP` ile dosya türü, konum ve süreyi doğrular. `IS_RIP` sarma isteği tek seferde bir tane bekler ve duraklatma durumunu korur. Hızlı menü ve 50 sürüş klavye kısayolu (`driving_shortcuts.hpp`), yalnızca pistte yerel insan sürücü etkinken `/light`, `/press` ve `/shift` komutlarını `IS_MST` ile gönderir. `D-pad + kısayol` modunda doğrudan D-pad (`drivingPovMask`), `Back` kısayol hub'ı açıkken de `A/B/LB/RB/POV` (`quickHubDrain`) bırakılana kadar DirectInput'tan süzülür.
 
 Bağlantı kurtarma, önceden bağlı etkin XInput yuvasının `ERROR_DEVICE_NOT_CONNECTED` sonucuyla başlar. Çevrimiçi yarışta uyarı gösterilir. Çevrimdışı sürüşün ayrımı için `ISS_GAME`, `ISS_MULTI`, `ISS_REPLAY` ve `TINY_RIP` yanıtı kullanılır. Oyun odaktayken güvenli yarış ekranında `/press p` bir kez gönderilir. LFS `ISS_PAUSED` ile duraklamayı bildirince A onayı beklenir. Yeniden bağlanma otomatik devam ettirmez. Mod kendi başlattığı duraklatma sırasında sürüş girişini nötr tutar ve devam eden onay basışını bırakılana kadar süzer. [InSim protokolü](https://www.lfs.net/programmer/insim) · [XInputGetState](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetstate)
 
@@ -102,7 +102,7 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 
 ## Kurulum betikleri
 
-Kurulum EXE’si paketle birlikte gelen PowerShell betiklerini kullanır. Yedekleme, sürüm kontrolü ve mevcut eklenti zincirini koruma bu betiklerde yürütülür.
+Kurulum EXE’si tamamen kendi içindeki C# kurulum motorunu (`tools/setup/LfsPadInstaller.cs`) çalıştırır ve PowerShell'e ihtiyaç duymaz; oyun içi güncelleyici ve taşınabilir ZIP paketi ise aynı yedekleme, sürüm kontrolü ve `cfg.txt` OutSim kurulumunu PowerShell betikleriyle yürütür.
 
 ZIP paketinde de aynı betikler bulunur. LFS kapalıyken paketi çıkardığın klasörde PowerShell aç.
 

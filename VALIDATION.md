@@ -213,7 +213,7 @@
 ### Kontrolcü güncellemesi
 
 - Sanal Sixaxis/DualShock 3, DualShock 4, DualSense ve DualSense Edge ile algılama, kaynak seçimi, menü tuşları, analog eksenler, ayrı tetik değerleri, titreşim çıkışı ve bağlantı kesilmesi sınandı.
-- Gerçek LFS 0.8C38 kurulumunda XInput kontrolcüsü algılandı. Gaz ve frenin eksen 6 ve 7 atamaları yeniden açılışta görüldü. Tanılama girdisiyle menü geçişi ve bağlı olmayan PlayStation kaynağının kaydının engellenmesi sınandı. harici DLL zinciri korundu.
+- Gerçek LFS 0.8C38 kurulumunda XInput kontrolcüsü algılandı. Gaz ve frenin eksen 6 ve 7 atamaları yeniden açılışta görüldü. Tanılama girdisiyle menü geçişi ve bağlı olmayan PlayStation kaynağının kaydının engellenmesi sınandı. Harici DLL zinciri korundu.
 - Gerçek PlayStation kollarıyla USB ve Bluetooth bağlantısını henüz denemedik.
 
 ## Geliştirme sürümü 0.2.10 — 21 Kasım 2026
@@ -255,7 +255,7 @@
 
 - 125 çekirdek ve 22 kurulum kontrolü geçti. Yeni kontroller tek D-pad yönünü, çapraz girdiyi ve tutulmuş yönden onay sızmasını kapsıyor.
 - Oyun içi geçişler LFS 0.8C38'in Türkçe arayüzünde 1920×1080'de, tanılama girdileriyle sınandı. Bu sürümün yeni kısayolları fiziksel kontrolcü ile ayrıca sınanmadı.
-- 32 bit DLL mevcut mevcut yükleme zinciriyle açıldı. Deneme sonunda önceki LfsPad INI dosyası aynı içerikle geri yüklendi.
+- 32 bit DLL mevcut yükleme zinciriyle açıldı. Deneme sonunda önceki LfsPad INI dosyası aynı içerikle geri yüklendi.
 
 ## LfsPad 0.2.5 — 21 Kasım 2026
 

@@ -19,6 +19,7 @@ function Get-ReleaseAsset($Release, [version]$Current) {
         $Release.tag_name -cnotmatch "^v($versionPattern)$") { return }
     $version=$Matches[1]
     if ($Current.Revision -lt 0) { $Current=[version]::new($Current.Major,$Current.Minor,$Current.Build,0) }
+    if ($Current.Major -ge 1 -and $Release.prerelease) { return }
     if ((ConvertTo-ComparableVersion $version) -le $Current) { return }
     $primaryName="LfsPad-$version-win32.zip"
     $legacyName="LfsPad-$version-rfs-win32.zip"
@@ -170,10 +171,16 @@ try {
     if ($installation.Legacy) { throw 'Install the latest LfsPad setup before using in-game updates.' }
     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
     if ($Phase -eq 'Check') {
+        $runningComparable=ConvertTo-ComparableVersion $RunningVersion
+        $allowPrerelease=$runningComparable.Major -eq 0
         $newest=Get-ReleaseMetadata '?per_page=100' |
-            Where-Object { $_.draft -eq $false -and $_.tag_name -cmatch "^v$versionPattern$" } |
+            Where-Object {
+                $_.draft -eq $false -and $_.prerelease -is [bool] -and
+                ($allowPrerelease -or !$_.prerelease) -and
+                $_.tag_name -cmatch "^v$versionPattern$"
+            } |
             Sort-Object { ConvertTo-ComparableVersion $_.tag_name.Substring(1) } -Descending | Select-Object -First 1
-        $asset=if ($newest) { Get-ReleaseAsset $newest (ConvertTo-ComparableVersion $RunningVersion) }
+        $asset=if ($newest) { Get-ReleaseAsset $newest $runningComparable }
         $outcome=if ($asset) { "offer $($asset.Version) $($asset.Hash)" } else { 'current' }
         return
     }

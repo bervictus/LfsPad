@@ -58,8 +58,8 @@ LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`
 ## Installation
 
 1. **Close LFS**, then download `LfsPad-1.0.2-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) and run it.
-2. Pick **English** or **Türkçe**, click **Next**, and confirm your LFS folder (the one containing `LFS.exe`).
-3. Click **Install** (or **Update** if upgrading) and launch LFS. Your bindings, profiles, and `LfsPad.ini` are preserved.
+2. Pick **EN** or **TR** in the top-right corner if needed, and confirm your LFS folder (the one containing `LFS.exe`).
+3. Click **Install** (or **Update** if upgrading) and launch LFS. Your bindings, profiles, and `LfsPad.ini` are preserved, and `OutSim` in `cfg.txt` is enabled automatically if off.
 
 > [!NOTE]
 > **Windows SmartScreen:** Since LfsPad is an open-source release without a commercial code-signing certificate, Windows SmartScreen may show a prompt on first launch. Click **More info → Run anyway** (you can compare the `.exe` SHA-256 checksum on the release page first). LfsPad only uses local controller hooks and official InSim/OutSim telemetry.
@@ -162,8 +162,8 @@ See **[CONTROLS.md](CONTROLS.md)** for profiles, custom bindings, telemetry HUD,
 ### Kurulum
 
 1. **LFS'yi kapat** ve [Son Sürüm sayfasından](https://github.com/bervictus/LfsPad/releases/latest) `LfsPad-1.0.2-setup.exe` dosyasını indirip çalıştır.
-2. Dil olarak **Türkçe** veya **English** seç, **İleri**'ye bas ve `LFS.exe` klasörünü doğrula.
-3. **Kur** (zaten yüklüyse **Güncelle**) butonuna basıp oyunu başlat. Tuş atamaların ve `LfsPad.ini` ayarların korunur.
+2. İstersen sağ üstten **TR** / **EN** dilini seç ve otomatik bulunan `LFS.exe` klasörünü doğrula.
+3. **Kur** (zaten yüklüyse **Güncelle**) butonuna basıp oyunu başlat. Tuş atamaların ve `LfsPad.ini` ayarların korunur; `cfg.txt` içindeki `OutSim` kapalıysa otomatik açılır.
 
 > [!NOTE]
 > **Windows SmartScreen Uyarısı:** Kurucu ticari bir kod imzası sertifikasına sahip olmadığı için Windows ilk çalıştırmada uyarı gösterebilir. **Ek bilgi → Yine de çalıştır** ile devam edebilir, dilersen sürüm sayfasındaki `SHA-256` özetini karşılaştırabilirsin. LfsPad yalnızca yerel kontrolcü kancaları ve resmi InSim/OutSim arayüzünü kullanır.
