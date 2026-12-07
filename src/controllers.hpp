@@ -37,6 +37,7 @@ void setControllerTriggerFeedback(ControllerId controller,
                                   std::uint16_t rightRumble,
                                   float leftForce, bool leftPulse,
                                   float rightForce);
+void stopAllTriggerFeedback();
 void setControllerLed(ControllerId controller, std::uint8_t r,
                       std::uint8_t g, std::uint8_t b);
 bool readControllerGyro(ControllerId controller, bool enable,

@@ -2083,6 +2083,19 @@ int main() {
               computeGamepadLed(true, true, 0u, 1700.f, false, bf1Redline) == LedColor{255, 165, 0} &&
               computeGamepadLed(true, true, 0u, 660.f, false, xfgRedline) == LedColor{255, 165, 0},
           "carRedlineRadPerSec and normalizedRpm scale HUD RPM bar and LED threshold per car");
+
+    // v0.12.2 fix: Xbox Impulse Triggers VID/PID check excludes Logitech F710 and Xbox 360.
+    check(supportsXboxImpulseTriggers(0x045E, 0x02D1) &&
+              supportsXboxImpulseTriggers(0x045E, 0x02EA) &&
+              supportsXboxImpulseTriggers(0x045E, 0x0B00) &&
+              supportsXboxImpulseTriggers(0x045E, 0x0B12) &&
+              supportsXboxImpulseTriggers(0x045E, 0x0B13) &&
+              !supportsXboxImpulseTriggers(0x046D, 0xC21F) &&
+              !supportsXboxImpulseTriggers(0x046D, 0xC21D) &&
+              !supportsXboxImpulseTriggers(0x045E, 0x028E) &&
+              !supportsXboxImpulseTriggers(0x045E, 0x0719) &&
+              !supportsXboxImpulseTriggers(0, 0),
+          "supportsXboxImpulseTriggers identifies Xbox One/Series and excludes F710 and Xbox 360");
   }
 
   std::cout << checks << " checks passed\n";

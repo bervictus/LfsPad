@@ -249,6 +249,34 @@ inline constexpr std::uint16_t gyroRecenterButtonMask(int quickButton) {
   return quickButton == 2 ? 0x0080u : 0x0040u;
 }
 
+inline constexpr bool supportsXboxImpulseTriggers(std::uint16_t vendorId,
+                                                  std::uint16_t productId) {
+  if (vendorId == 0 || vendorId == 0x046Du)
+    return false;
+  if (vendorId == 0x045Eu) {
+    switch (productId) {
+    case 0x02D1: // Xbox One
+    case 0x02DD: // Xbox One (2015)
+    case 0x02E3: // Xbox One Elite
+    case 0x02EA: // Xbox One S
+    case 0x02FD: // Xbox One S (Bluetooth)
+    case 0x02FF: // Xbox One (BT/dongle)
+    case 0x0B00: // Xbox Elite Series 2
+    case 0x0B05: // Xbox Elite Series 2 (Bluetooth)
+    case 0x0B0A: // Xbox Adaptive
+    case 0x0B12: // Xbox Series X|S (USB)
+    case 0x0B13: // Xbox Series X|S (Bluetooth)
+    case 0x0B20: // Xbox Series X|S (BLE)
+    case 0x0B22: // Xbox Elite Series 2 Core (BLE)
+      return true;
+    default:
+      return false;
+    }
+  }
+  return vendorId == 0x0E6Fu || vendorId == 0x20D6u ||
+         vendorId == 0x24C6u || vendorId == 0x10F5u;
+}
+
 struct RumbleControllerChoice {
   std::int64_t previous;
   std::int64_t active = -1;

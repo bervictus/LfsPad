@@ -100,6 +100,7 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     assignmentFocusLost.store(true);
     focusLostPending.store(true);
     stopMotors();
+    stopAllTriggerFeedback();
 #ifdef LFSPAD_DEV_DIAGNOSTICS
     diagnosticKeys.store(0);
     diagnosticDrivingPov.store(0xffffffff);
@@ -1862,11 +1863,9 @@ static void shutdownRuntime() {
     steeringDeadzone.store(0);
     pedalConfig.store(0);
     gyroSteeringAxis.store(0);
-    if (drivingState.triggerFeedbackActive && drivingState.lastTriggerController >= 0) {
-      setControllerTriggerFeedback(drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
-      drivingState.lastTriggerController = -1;
-      drivingState.triggerFeedbackActive = false;
-    }
+    stopAllTriggerFeedback();
+    drivingState.lastTriggerController = -1;
+    drivingState.triggerFeedbackActive = false;
 #ifdef LFSPAD_DEV_DIAGNOSTICS
     diagnosticDrivingPov.store(0xffffffff);
     diagnosticKeys.store(0);
