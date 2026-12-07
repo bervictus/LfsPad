@@ -22,7 +22,7 @@ On PlayStation, use Cross, Circle, Square and Triangle for A, B, X and Y. L1/R1 
 
 Open **Options → LfsPad**, or hold both triggers in a menu. Left/middle rows cover **GENERAL**, **DRIVING**, and **SHORTCUTS & VERSION** (including native sliders); **LB/RB** switches between that column and the right **SETTINGS** action column. In **GENERAL → Language**, press left/right or A to switch between Turkish and English, then choose **Save** (or press **B** to discard).
 
-The keyboard opens when you select **Search** or **Author** in Mods. **Done** applies the filter and **B** closes the editor. You can click the keys with the mouse. Text appears in the game's own field, which handles password masking.
+The on-screen keyboard opens automatically whenever you focus an LFS text field with the gamepad — standard dialogs (driver name, plate, setup/replay rename, unlock, server join/host), in-game chat (`T`), **Search / Author** in Mods, and **Search** in Multiplayer Servers (automatically docking above bottom-edge fields). **Done** (or **Start**) submits the text and **B** closes the editor. You can also click the keys with the mouse, and LFS handles password masking natively.
 
 Use left/right or A in **GENERAL → Player profile** to choose from three profiles. The first time you select a profile, it copies your current LfsPad controller settings. Button bindings, stick deadzone, cursor speed, vibration, icons and menu shortcuts are stored per profile. Press **X** (or **Rename profile** on the right) to rename with the on-screen keyboard, **Start** to accept the name, then **Save** to keep it. **B** on the main settings screen discards unsaved changes. Manage driving bindings in LFS's own **Options → Controls** menu.
 

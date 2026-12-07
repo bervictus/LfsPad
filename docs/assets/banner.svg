@@ -64,24 +64,24 @@
   <g transform="translate(260, 114)">
     <text x="0" y="0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="60" font-weight="800" fill="#FFFFFF" letter-spacing="-0.5">LfsPad</text>
     <rect x="218" y="-40" width="92" height="30" rx="7" fill="#17273A" stroke="#41FFC4" stroke-width="1.4"/>
-    <text x="264" y="-20" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#41FFC4">v0.8.2</text>
+    <text x="264" y="-20" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#41FFC4">v1.0.0</text>
 
-    <text x="2" y="42" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="500" fill="#E3EDF6">Live for Speed için yerel kontrolcü desteği</text>
-    <text x="2" y="72" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="400" fill="#9CB3CA">Native in-game gamepad support for Live for Speed</text>
+    <text x="2" y="42" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="500" fill="#E3EDF6">Native gamepad support for Live for Speed</text>
+    <text x="2" y="72" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="400" fill="#9CB3CA">Live for Speed için oyun içi gamepad desteği</text>
   </g>
 
   <!-- Bottom Feature Pills -->
   <g transform="translate(260, 224)" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600">
-    <rect x="0" y="0" width="234" height="34" rx="8" fill="#162436" stroke="#D26220" stroke-width="1.3"/>
-    <text x="117" y="22" text-anchor="middle" fill="#FFD3B6">LFS 0.8C38–0.8C41 · 0.8C43</text>
+    <rect x="0" y="0" width="176" height="34" rx="8" fill="#162436" stroke="#D26220" stroke-width="1.3"/>
+    <text x="88" y="22" text-anchor="middle" fill="#FFD3B6">LFS 0.8C38–0.8C43</text>
 
-    <rect x="248" y="0" width="228" height="34" rx="8" fill="#162436" stroke="#41FFC4" stroke-width="1.3"/>
-    <text x="362" y="22" text-anchor="middle" fill="#B8FFF0">XInput · PlayStation · SDL3</text>
+    <rect x="190" y="0" width="234" height="34" rx="8" fill="#162436" stroke="#41FFC4" stroke-width="1.3"/>
+    <text x="307" y="22" text-anchor="middle" fill="#B8FFF0">XInput · PlayStation · SDL3</text>
 
-    <rect x="490" y="0" width="132" height="34" rx="8" fill="#162436" stroke="#DAFF57" stroke-width="1.3"/>
-    <text x="556" y="22" text-anchor="middle" fill="#EEFFB0">RFS Uyumlu</text>
+    <rect x="438" y="0" width="122" height="34" rx="8" fill="#162436" stroke="#DAFF57" stroke-width="1.3"/>
+    <text x="499" y="22" text-anchor="middle" fill="#EEFFB0">RFS Ready</text>
 
-    <rect x="636" y="0" width="102" height="34" rx="8" fill="#162436" stroke="#4C6785" stroke-width="1.3"/>
-    <text x="687" y="22" text-anchor="middle" fill="#DCE8F5">TR / EN</text>
+    <rect x="574" y="0" width="102" height="34" rx="8" fill="#162436" stroke="#4C6785" stroke-width="1.3"/>
+    <text x="625" y="22" text-anchor="middle" fill="#DCE8F5">EN / TR</text>
   </g>
 </svg>

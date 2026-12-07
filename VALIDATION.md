@@ -4,6 +4,23 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 1.0.0
+
+- **Tam Sürüm Doğrulaması:** `v1.0.0` Release derlemesi, `core_tests.exe` (**1901** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/package.ps1`, `tools/build-setup.ps1`, `tests/install_tests.ps1` (hem tam yerel `C:\LFS\LFS.exe` modunda **88** kontrol hem CI modunda `LFS.exe` olmadan **17** kontrol) ve canlı **Live for Speed `0.8C43`** oturum testi geçti.
+
+## LfsPad 0.13.1
+
+- **Modlar Kaydırma Düzeltmesi & Evrensel Sanal Klavye:** `core_tests.exe` (**1901** kontrol; `listScrollComplete`, `listScrollReversed`, `isNativeInlineTextField`, `keyboardTopPosition` dahil), `ctest` (**2/2**: `core`, `controllers`), `LFSPAD_DEV_DIAGNOSTICS=ON` ve `OFF` derlemeleri (`build`, `build-diag`) ile `tests/install_tests.ps1` (hem tam `C:\LFS\LFS.exe` modunda **88** kontrol hem CI modunda `LFS.exe` olmadan **17** kontrol) geçti.
+- **Live for Speed `0.8C43` canlı doğrulama:** Modlar listesinde kendiliğinden kayma/salınım giderildi; Modlar *Ara/Yazar*, Sunucular *Ara* ve metin diyaloglarında sanal klavye canlı doğrulandı ve yerel kurulum (`C:\LFS\dxgi.dll`) ile oyun içi ekran görüntüleri alındı.
+
+## LfsPad 0.13.0
+
+- **Otomatik Klavye/Fare ↔ Gamepad Geçişi & Menü Ergonomisi:** `MenuInputMode` (`8 px` eşiği, ilk `A` uyanma koruması, `0x4C465350` sentetik girdi filtresi) ve `cursorSpeedScale` (`%52` düğme üstü yavaşlatma) testleriyle `core_tests.exe` (**1897** kontrol), `ctest` (**2/2**) ve `tests/install_tests.ps1` (**88** kontrol) geçti.
+
+## LfsPad 0.12.1 – 0.12.2
+
+- **Donanım & Telemetri Düzeltmeleri:** Cihaz yalıtımlı jiroskop (`gyroSteeringRequest`), dinamik `L3`/`R3` jiroskop sıfırlama (`gyroRecenterButtonMask`), araç başına devir/LED ölçekleme (`carRedlineRadPerSec`), Xbox WGI/XInput birleşik titreşim, `RawGameController` VID/PID (`supportsXboxImpulseTriggers` ile Logitech F710 / Xbox 360 ayrımı) ve odak kaybında `stopAllTriggerFeedback()` doğrulandı.
+
 ## LfsPad 0.12.0
 
 - **Paket A–D Tam Entegrasyon & Doğrulama:** `LFSPAD_DEV_DIAGNOSTICS=ON` ve `OFF` derlemeleri (`tools/build.ps1`), `ctest` **2/2** (`core`, `controllers`), `core_tests.exe` (gaz/fren eğrileri, `SoftAbsState`, `GyroSteeringState`, `computeTriggerHaptics`, `buildDualSenseTriggerEffect`, `computeGamepadLed`, `applyDrivingPreset` ve tüm önceki çekirdek/AoB/kısayol kontrolleri dahil), `tools/build-setup.ps1` ve genişletilmiş `tests/install_tests.ps1` (`ExportConfig`/`ImportConfig` INI yedekleme ve geri yükleme dahil) geçer.

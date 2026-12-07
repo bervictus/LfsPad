@@ -3,6 +3,7 @@ $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $fixtureParent=[IO.Path]::GetFullPath("$projectRoot\artifacts")
 $fixtureRoot=Join-Path $fixtureParent ("install-tests-"+[guid]::NewGuid().ToString('N'))
+$hasVerifiedGame=Test-Path -LiteralPath $VerifiedGameExe -PathType Leaf
 $script:checks=0
 function Check([bool]$Pass,[string]$Label) {
     $script:checks++
@@ -13,15 +14,23 @@ function Reject([scriptblock]$Action,[string]$Label) {
     try { & $Action | Out-Null } catch { $rejected=$true }
     Check $rejected $Label
 }
-function New-Fixture([string]$Name) {
+function New-Fixture([string]$Name,[bool]$CopyGameExe=$true) {
     $root=Join-Path $fixtureRoot $Name
     New-Item -ItemType Directory -Path "$root\data\script" -Force | Out-Null
-    Copy-Item -LiteralPath $VerifiedGameExe -Destination "$root\LFS.exe"
+    if ($CopyGameExe) { Copy-Item -LiteralPath $VerifiedGameExe -Destination "$root\LFS.exe" }
     return $root
 }
 function Install([string]$Root) { & "$projectRoot\tools\install.ps1" -GameDirectory $Root | Out-Null }
 function Uninstall([string]$Root) { & "$projectRoot\tools\uninstall.ps1" -GameDirectory $Root | Out-Null }
 try {
+    New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+    $builtDll="$projectRoot\build\dxgi.dll"
+    $currentHash=(Get-FileHash -LiteralPath $builtDll).Hash
+    $update=Join-Path $fixtureRoot 'update.dll'
+    Copy-Item -LiteralPath $builtDll -Destination $update
+    [IO.File]::AppendAllText($update,'updated-lfspad-fixture')
+    $updateHash=(Get-FileHash -LiteralPath $update).Hash
+
     . "$projectRoot\tools\update.ps1"
     $assetName='LfsPad-0.4.0-rfs-win32.zip'
     $published=@{tag_name='v0.4.0'; draft=$false; prerelease=$true; assets=@(
@@ -69,6 +78,55 @@ try {
     Check (([IO.File]::ReadAllText((Join-Path $zipDest 'dxgi.dll')) -eq 'payload-dxgi.dll') -and
            ([IO.File]::ReadAllText((Join-Path $zipDest 'update.ps1')) -eq 'payload-tools\update.ps1')) 'Copy-UpdateEntries extracts 4-part version package'
 
+    . "$projectRoot\tools\install-common.ps1"
+    $pruneRoot=New-Fixture 'prune-backups' $false
+    $initialBackup="$pruneRoot\addons\LfsPad\backups\20260101-000000-init"
+    [IO.Directory]::CreateDirectory($initialBackup) | Out-Null
+    $staleBackups=@()
+    for ($bi=1; $bi -le 5; $bi++) {
+        $kind=if ($bi -eq 2) { 'worker' } else { 'update' }
+        $dir="$pruneRoot\addons\LfsPad\backups\$kind-20260101-00000$bi-test"
+        $created=[IO.Directory]::CreateDirectory($dir)
+        $created.LastWriteTimeUtc=[DateTime]::new(2026,1,1,0,0,$bi,[DateTimeKind]::Utc)
+        $staleBackups+=$dir
+    }
+    Remove-OldBackups $pruneRoot $initialBackup 3
+    Check ((Test-Path -LiteralPath $initialBackup) -and
+           !(Test-Path -LiteralPath $staleBackups[0]) -and
+           !(Test-Path -LiteralPath $staleBackups[1]) -and
+           (Test-Path -LiteralPath $staleBackups[2]) -and
+           (Test-Path -LiteralPath $staleBackups[3]) -and
+           (Test-Path -LiteralPath $staleBackups[4])) 'Remove-OldBackups keeps initial backup and newest 3 update/worker backups'
+
+    $unknownRoot=New-Fixture 'unknown-build' $false
+    [IO.File]::WriteAllText("$unknownRoot\LFS.exe",'unknown-version-fixture')
+    Reject { Install $unknownRoot } 'unknown executable refused'
+    Check (!(Test-Path -LiteralPath "$unknownRoot\dxgi.dll")) 'unknown build made no DLL'
+
+    & "$projectRoot\tools\sync-builds.ps1" -VerifyOnly
+    Check $true 'LFS build hash table stays synchronized across C++ and scripts'
+
+    $buildsCs="$fixtureRoot\LfsPadSupportedBuilds.cs"
+    & "$projectRoot\tools\sync-builds.ps1" -CSharpOutput $buildsCs
+    Add-Type -Path @("$projectRoot\tools\setup\LfsPadInstaller.cs", $buildsCs)
+
+    $cfgRoot=New-Fixture 'config-backup' $false
+    [IO.File]::WriteAllText("$cfgRoot\LfsPad.ini","[General]`r`nLanguage=tr`r`n[Input]`r`nDeadzonePercent=31`r`n")
+    $cfgHash=(Get-FileHash -LiteralPath "$cfgRoot\LfsPad.ini").Hash
+    $backupIni=Join-Path $fixtureRoot 'LfsPad-export.ini'
+    $expMsg=[LfsPadSetup.LfsPadInstaller]::ExportConfig($cfgRoot, $backupIni, $true)
+    Check ([IO.File]::Exists($backupIni) -and
+           (Get-FileHash -LiteralPath $backupIni).Hash -eq $cfgHash -and
+           !$expMsg.Contains('not found')) 'C# ExportConfig backs up LfsPad.ini byte-for-byte'
+    $badIni=Join-Path $fixtureRoot 'invalid.ini'
+    [IO.File]::WriteAllText($badIni, 'not a valid ini')
+    Reject { [LfsPadSetup.LfsPadInstaller]::ImportConfig($cfgRoot, $badIni, $true) | Out-Null } 'ImportConfig rejects invalid INI without [General]/[Input]'
+    [IO.File]::WriteAllText("$cfgRoot\LfsPad.ini", "[General]`r`nLanguage=en`r`n")
+    [LfsPadSetup.LfsPadInstaller]::ImportConfig($cfgRoot, $backupIni, $true) | Out-Null
+    Check ((Get-FileHash -LiteralPath "$cfgRoot\LfsPad.ini").Hash -eq $cfgHash -and
+           [IO.File]::Exists("$cfgRoot\LfsPad.ini.bak")) 'C# ImportConfig restores backup cleanly and preserves LfsPad.ini.bak'
+
+    if ($hasVerifiedGame) {
     $root=New-Fixture 'rfs-loader'
     $directInput="$root\dinput8.dll"
     $dxgi="$root\dxgi.dll"
@@ -79,9 +137,7 @@ try {
     $originalHash=(Get-FileHash -LiteralPath $directInput).Hash
     $scriptHash=(Get-FileHash -LiteralPath "$root\data\script\autoexec.lfs").Hash
     $iniHash=(Get-FileHash -LiteralPath $ini).Hash
-    $builtDll="$projectRoot\build\dxgi.dll"
     Install $root
-    $currentHash=(Get-FileHash -LiteralPath $builtDll).Hash
     Check ((Get-FileHash -LiteralPath $directInput).Hash -eq $originalHash) 'RFS keeps its own dinput8 on installation'
     Check ((Get-FileHash -LiteralPath $dxgi).Hash -eq $currentHash) 'LfsPad uses a separate loader'
     Check (![IO.File]::Exists("$root\LfsPad.previous.dll")) 'no extra copy of RFS loader created'
@@ -100,10 +156,6 @@ try {
     # The RFS updater owns dinput8.dll and may replace it repeatedly.
     [IO.File]::WriteAllText($directInput,'first-rfs-update-fixture')
     $rfsUpdateHash=(Get-FileHash -LiteralPath $directInput).Hash
-    $update=Join-Path $fixtureRoot 'update.dll'
-    Copy-Item -LiteralPath $builtDll -Destination $update
-    [IO.File]::AppendAllText($update,'updated-lfspad-fixture')
-    $updateHash=(Get-FileHash -LiteralPath $update).Hash
     $workerInstaller="$root\addons\LfsPad\update\install.ps1"
     $validatedUpdate=@{GameDirectory=$root; DllPath=$update; Update=$true; ExpectedCurrentHash=$currentHash; ExpectedNewHash=$updateHash}
     $stale=$validatedUpdate.Clone()
@@ -135,26 +187,6 @@ try {
     Check (![IO.File]::Exists($worker)) 'uninstall cleans update worker files'
     Check (Test-Path -LiteralPath "$root\addons\LfsPad\backups") 'uninstall retains backup directory'
     Check ((Get-FileHash -LiteralPath $ini).Hash -eq $iniHash) 'uninstall preserves settings'
-
-    . "$projectRoot\tools\install-common.ps1"
-    $pruneRoot=New-Fixture 'prune-backups'
-    $initialBackup="$pruneRoot\addons\LfsPad\backups\20260101-000000-init"
-    [IO.Directory]::CreateDirectory($initialBackup) | Out-Null
-    $staleBackups=@()
-    for ($bi=1; $bi -le 5; $bi++) {
-        $kind=if ($bi -eq 2) { 'worker' } else { 'update' }
-        $dir="$pruneRoot\addons\LfsPad\backups\$kind-20260101-00000$bi-test"
-        $created=[IO.Directory]::CreateDirectory($dir)
-        $created.LastWriteTimeUtc=[DateTime]::new(2026,1,1,0,0,$bi,[DateTimeKind]::Utc)
-        $staleBackups+=$dir
-    }
-    Remove-OldBackups $pruneRoot $initialBackup 3
-    Check ((Test-Path -LiteralPath $initialBackup) -and
-           !(Test-Path -LiteralPath $staleBackups[0]) -and
-           !(Test-Path -LiteralPath $staleBackups[1]) -and
-           (Test-Path -LiteralPath $staleBackups[2]) -and
-           (Test-Path -LiteralPath $staleBackups[3]) -and
-           (Test-Path -LiteralPath $staleBackups[4])) 'Remove-OldBackups keeps initial backup and newest 3 update/worker backups'
 
     foreach ($restored in @($false,$true)) {
         $root=New-Fixture "legacy-$restored"
@@ -245,10 +277,6 @@ try {
     }
     Check (!(Test-Path -LiteralPath "$root\addons")) 'invalid port preflight made no installation files'
 
-    $root=New-Fixture 'unknown-build'
-    [IO.File]::AppendAllText("$root\LFS.exe",'unknown-version-fixture')
-    Reject { Install $root } 'unknown executable refused'
-    Check (!(Test-Path -LiteralPath "$root\dxgi.dll")) 'unknown build made no DLL'
     $root=New-Fixture 'existing-dxgi'
     [IO.File]::WriteAllText("$root\dxgi.dll",'other-graphics-mod')
     Reject { Install $root } 'installer refuses to replace another DXGI mod'
@@ -282,13 +310,8 @@ try {
     $after=[IO.File]::ReadAllBytes($legacy)
     Check ([Convert]::ToBase64String($after,0,$legacyPrefix.Length) -eq
         [Convert]::ToBase64String($legacyPrefix)) 'autoexec retains original legacy encoded bytes'
-    & "$projectRoot\tools\sync-builds.ps1" -VerifyOnly
-    Check $true 'LFS build hash table stays synchronized across C++ and scripts'
 
     # Pure C# LfsPadInstaller verification (install, cross-compat uninstall, diagnose, repair, update)
-    $buildsCs="$fixtureRoot\LfsPadSupportedBuilds.cs"
-    & "$projectRoot\tools\sync-builds.ps1" -CSharpOutput $buildsCs
-    Add-Type -Path @("$projectRoot\tools\setup\LfsPadInstaller.cs", $buildsCs)
     $payloadDir=Join-Path $fixtureRoot 'cs-payload'
     [IO.Directory]::CreateDirectory("$payloadDir\tools") | Out-Null
     Copy-Item -LiteralPath $builtDll -Destination "$payloadDir\dxgi.dll"
@@ -334,20 +357,9 @@ try {
     $resUpd=[LfsPadSetup.LfsPadInstaller]::InstallOrUpdate($csRoot, $payload, $false, $false)
     Check ($resUpd.Outcome -eq [LfsPadSetup.InstallOutcome]::Updated -and
            (Get-FileHash -LiteralPath "$csRoot\dxgi.dll").Hash -eq $updateHash) 'pure C# updater updates DLL cleanly'
-
-    # Config backup & restore checks
-    $backupIni = Join-Path $fixtureRoot 'LfsPad-export.ini'
-    $expMsg = [LfsPadSetup.LfsPadInstaller]::ExportConfig($csRoot, $backupIni, $true)
-    Check ([IO.File]::Exists($backupIni) -and
-           (Get-FileHash -LiteralPath $backupIni).Hash -eq $customIniHash -and
-           !$expMsg.Contains('not found')) 'C# ExportConfig backs up LfsPad.ini byte-for-byte'
-    $badIni = Join-Path $fixtureRoot 'invalid.ini'
-    [IO.File]::WriteAllText($badIni, 'not a valid ini')
-    Reject { [LfsPadSetup.LfsPadInstaller]::ImportConfig($csRoot, $badIni, $true) | Out-Null } 'ImportConfig rejects invalid INI without [General]/[Input]'
-    [IO.File]::WriteAllText("$csRoot\LfsPad.ini", "[General]`r`nLanguage=en`r`n")
-    [LfsPadSetup.LfsPadInstaller]::ImportConfig($csRoot, $backupIni, $true) | Out-Null
-    Check ((Get-FileHash -LiteralPath "$csRoot\LfsPad.ini").Hash -eq $customIniHash -and
-           [IO.File]::Exists("$csRoot\LfsPad.ini.bak")) 'C# ImportConfig restores backup cleanly and preserves LfsPad.ini.bak'
+    } else {
+        Write-Output "Skipped verified-LFS.exe fixture checks (no local $VerifiedGameExe)"
+    }
 
     Write-Output "$script:checks installation checks passed"
 } finally {

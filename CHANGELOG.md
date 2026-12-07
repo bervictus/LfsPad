@@ -6,6 +6,18 @@
 
 ---
 
+## [v1.0.0] — 2026-12-07
+
+### English
+- **First full release (`v1.0.0`):** Promotes everything from `v0.1.0`–`v0.13.1` to stable `1.0.0`, including native 3-column **Options → LfsPad** integration, automatic Mouse/Keyboard ↔ Gamepad handoff, instant right-stick cursor with hover precision, `LT`/`RT` list paging & accelerated sliders, universal virtual keyboard across every LFS text box, wheelbase-scaled steering assist + Drift mode, Soft-ABS + pedal curves, Xbox Impulse Triggers, USB DualSense adaptive triggers/LED/gyro, 50 driving shortcuts + Quick Hub, AoB fallback, and SHA-256 verified updates.
+- **Documentation & CI polish:** Rewrote `README.md` / `README.en.md` cleanly (English first, Turkish below), updated `docs/assets/banner.svg`, added 3 real LFS `0.8C43` screenshots, updated `tests/install_tests.ps1` so GitHub Actions CI passes cleanly without a local `LFS.exe`, and marked all `0.x` releases as pre-releases.
+
+### Türkçe
+- **İlk tam sürüm (`v1.0.0`):** Yerel 3 sütunlu **Seçenekler → LfsPad** menüsü, otomatik Klavye/Fare ↔ Gamepad geçişi, sağ analogla anında imleç, `LT`/`RT` sayfalama, tüm yazı alanlarında otomatik açılan Türkçe Q / İngilizce sanal klavye, dingil mesafesine duyarlı direksiyon yardımı + Drift modu, pedal eğrileri, Soft-ABS, Xbox Impulse Triggers, USB DualSense adaptif tetik/LED/jiroskop, 50 sürüş kısayolu + Hızlı Menü, AoB yedek taraması ve SHA-256 doğrulamalı güncelleme altyapısı `1.0.0` kararlı sürümünde toplandı.
+- **Belge, ekran görüntüsü ve CI güncellemeleri:** `README.md` sayfası baştan yazıldı (üstte İngilizce, altta doğal Türkçe), `banner.svg` güncellendi, gerçek `LFS 0.8C43` ekran görüntüleri eklendi, `tests/install_tests.ps1` GitHub Actions üzerinde sorunsuz geçecek şekilde uyarlandı ve `1.0.0` öncesi tüm sürümler `pre-release` olarak işaretlendi.
+
+---
+
 ## [v0.13.1] — 2026-12-07
 
 ### Türkçe

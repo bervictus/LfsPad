@@ -23,7 +23,7 @@
 | Klavye / fareye geçmek | Fareyi oynattığında veya klavyeye bastığında gamepad menü katmanı otomatik gizlenir; kola dokununca farenin altındaki düğmeden devam eder (pistte sürüş etkilenmez). |
 | Yazı yazmak | Y ile Türkçe Q klavyeyi aç. Y büyük/küçük harfi değiştirir, X siler, Start yazıyı onaylar. |
 
-Modlar ekranında **Ara** veya **Yazar** alanını seçtiğinde klavye kendiliğinden açılır. **Tamam** filtreyi uygular, **B** düzenlemeyi kapatır. Klavyedeki tuşlara fareyle de basabilirsin.
+Standart metin pencerelerinde (sürücü adı, plaka, ayar/tekrar kaydetme, kilit açma, sunucu IP/şifre), oyun içi sohbette (`T`), Modlar ekranındaki **Ara / Yazar** ve Çoklu Oyuncu Sunucular ekranındaki **Ara** alanlarında gamepad ile odaklandığında sanal klavye kendiliğinden açılır (ekranın altındaki kutuları kapatmamak için alanın üstüne yerleşir). **Tamam** (veya **Start**) yazıyı uygular, **B** düzenlemeyi kapatır. Klavyedeki tuşlara fareyle de basabilirsin.
 
 **PlayStation’da** A, B, X ve Y sırasıyla **Çarpı, Daire, Kare ve Üçgen**. LB/RB yerine L1/R1, LT/RT yerine L2/R2 kullan. Start, **Options** tuşuna karşılık gelir. Back için **Share** veya **Create** kullan. Sixaxis ve DualShock 3’te bu iki tuşun adı **Start** ve **Select**.
 
@@ -74,7 +74,7 @@ Dokuz menü görevine A, B, X, Y, LB, RB, Start, Back, R3, L3 veya dört D-pad y
 
 - **Doğrudan D-pad (sinyal ve farlar):** Varsayılan olarak pistte `←` Sol sinyal (`7`), `→` Sağ sinyal (`8`), `↓` Dörtlüler (`9`), `↑` Ön farlar (`3`) açıp kapatır.
 - **Kısayol + D-pad:** `Back`’i (veya hızlı menü tuşunu) basılı tutarken `↑` Far modlarını döndürür, `↓` Kısa/Uzun far değiştirir, `←` Ön sis farlarını, `→` Arka sis farını açıp kapatır.
-- **Hızlı işlem merkezi (`Back` + `LB/RB`):** `Back`’i kısa süre (0,28 sn) tutunca açılan panelde sağ analogla **Kamera (`↑`)**, **Ayna (`←`)** veya **Pit bilgisi (`→`)** seçip `Back`’i bırakabilir ya da **LB/RB** ile **Işıklar**, **Görüş / HUD** ve **Yarış** sekmelerine geçip oyundaki tüm **38 LFS klavye kısayoluna** (`F9` lastik sıcaklığı, `F10` hasar, `F11` canlı ayarlar, `F12` pit, `N` sürücü adları, `4` yarış hattı, `Shift+F` HUD, `Shift+L` süspansiyon, `Shift+H/G/N/P` vb.) basıp **A** ile uygulayabilirsin (**B** paneli kapatır).
+- **Hızlı işlem merkezi (`Back` + `LB/RB`):** `Back`’i kısa süre (0,28 sn) tutunca açılan panelde sağ analogla **Kamera (`↑`)**, **Ayna (`←`)** veya **Pit bilgisi (`→`)** seçip `Back`’i bırakabilir ya da **LB/RB** ile **Işıklar**, **Görüş / HUD**, **Yarış** ve **Mesajlar (F1–F8)** sekmelerine geçip oyundaki tüm **50 LFS klavye kısayoluna** (`F9` lastik sıcaklığı, `F10` hasar, `F11` canlı ayarlar, `F12` pit, `N` sürücü adları, `4` yarış hattı, `Shift+F` HUD, `Shift+L` süspansiyon, `Shift+H/G/N/P` vb.) basıp **A** ile uygulayabilirsin (**B** paneli kapatır).
 
 Ayarlarda **SÜRÜŞ → Sürüş kısayolları** satırından modu (**D-pad + kısayol**, **Yalnızca kısayol**, **Kapalı**), sağ sütundaki **Sürüş kısayolları** düğmesinden ise 8 D-pad / kısayol yuvasını istediğin gibi değiştirebilirsin. D-pad’i LFS’nin kendi Kontroller ekranında kullandıysan modu **Yalnızca kısayol** yapabilirsin. Tek XInput koluyla sürerken seçili kısayol tuşu ve etkin D-pad yuvaları LFS’ye çift girdi olarak gitmez. PlayStation’da bu özellik düğme sırası tanınan Sony kollarında çalışır.
 
