@@ -466,12 +466,13 @@ inline bool parseReleaseObject(JsonCursor &c, ReleaseCandidate &out) {
   }
   if (out.validVersion) {
     constexpr std::uint64_t maxArchiveSize = 24ull * 1024ull * 1024ull;
-    const std::string expectedName = "LfsPad-" + out.version + "-rfs-win32.zip";
-    const std::string expectedUrl =
-        "https://github.com/bervictus/LfsPad/releases/download/" + out.tagName + "/" + expectedName;
+    const std::string primaryName = "LfsPad-" + out.version + "-win32.zip";
+    const std::string legacyName = "LfsPad-" + out.version + "-rfs-win32.zip";
     for (const auto &asset : assets) {
-      if (asset.name != expectedName)
+      if (asset.name != primaryName && asset.name != legacyName)
         continue;
+      const std::string expectedUrl =
+          "https://github.com/bervictus/LfsPad/releases/download/" + out.tagName + "/" + asset.name;
       ++out.matchingAssetCount;
       std::string hex;
       if (out.matchingAssetCount == 1 && asset.state == "uploaded" &&

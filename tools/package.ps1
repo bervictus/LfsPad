@@ -5,7 +5,7 @@ if (!(Test-Path -LiteralPath "$projectRoot\build\dxgi.dll")) { throw 'Build the 
 $versionLine=Select-String -LiteralPath "$projectRoot\build\CMakeCache.txt" -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+(?:\.\d+)?)$'
 if (!$versionLine) { throw 'CMake build version missing.' }
 $version=$versionLine.Matches[0].Groups[1].Value
-$packageName="LfsPad-$version-rfs"
+$packageName="LfsPad-$version"
 $packageRoot="$projectRoot\artifacts\$packageName"
 $sourceRoot="$projectRoot\artifacts\$packageName-source"
 $license="$projectRoot\.tools\imgui-1.91.9b\LICENSE.txt"

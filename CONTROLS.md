@@ -54,8 +54,6 @@ Change tabs with LB/RB. Pick a setup, colour or skin with up/down, then press A.
 
 In replay, server and mod lists, hold up/down to scroll faster or use LB/RB to turn a page.
 
-For RFS, open LFS Options and press **LB + RB** together. Move the pointer to the **RFS** tab with the right stick and press **A** to open it. Hold A to drag or use D-pad up/down to scroll. Press **B** to leave pointer mode.
-
 ## On track
 
 While driving **on track**, you have three fast ways to trigger LFS keyboard shortcuts:

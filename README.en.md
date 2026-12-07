@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="LfsPad - Native gamepad support for Live for Speed" width="100%" />
+<img src="docs/assets/banner.svg?v=1.0.0" alt="LfsPad - Native gamepad support for Live for Speed" width="100%" />
 
 **English** · [Türkçe (README)](README.md) · [Controls (EN)](CONTROLS.md) · [Kontroller (TR)](KONTROLLER.md)
 
@@ -8,7 +8,7 @@
 
 # LfsPad
 
-LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`0.8C43`), covering every menu, the garage, Mods/Servers browsers, RFS, text input, and on-track driving. It loads directly with the game via `dxgi.dll`, adds a native **Options → LfsPad** settings page inside LFS, and automatically steps out of the way whenever you touch your mouse or keyboard.
+LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`0.8C43`), covering every menu, the garage, Mods/Servers browsers, text input, and on-track driving. It loads directly with the game via `dxgi.dll`, adds a native **Options → LfsPad** settings page inside LFS, and automatically steps out of the way whenever you touch your mouse or keyboard.
 
 ---
 
@@ -29,19 +29,19 @@ LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`
 
 ## What It Does
 
-- **Full Menu & Garage Navigation:** Browse main screens, replays, multiplayer servers, the Mods grid, setups, car colours, and the 3D viewer with D-pad or left stick. Jump long lists with `LT` / `RT`, tilt the right stick anytime for an instant precision cursor (`R3` locks/toggles), or press `LB + RB` for the RFS pointer.
+- **Full Menu & Garage Navigation:** Browse main screens, replays, multiplayer servers, the Mods grid, setups, car colours, and the 3D viewer with D-pad or left stick. Jump long lists with `LT` / `RT`, or tilt the right stick anytime for an instant precision cursor (`R3` locks/toggles).
 - **Automatic Mouse/Keyboard ↔ Gamepad Handoff:** Moving the mouse or typing on a real keyboard immediately hides the gamepad focus box, cursor ring, corner hints, and auto keyboard without disturbing driving. Touching the pad picks focus back up from whichever button you are pointing at.
 - **On-Screen Virtual Keyboard Everywhere:** Pops up automatically across all LFS text fields — standard modal dialogs, in-game chat (`T`), **Search / Author** in Mods, and **Search** in Multiplayer Servers (docking above bottom-edge boxes so it never covers what you type). Includes English QWERTY and Turkish Q layouts.
 - **Steering & Pedal Feel:** Speed-sensitive steering assist (*Balanced*, *Strong*, *Drift*) scaled to each car's wheelbase while keeping full parking lock, *Soft* / *Extra soft* steering curves, independent steering and trigger deadzones, throttle/brake response curves, optional **Soft-ABS** brake lockup assist, one-click *Road / Formula / Drift / Raw* presets, and optional USB gyro steering.
 - **Rumble, Trigger Haptics & RGB LED:** Engine, shift, tyre slip, lockup, and impact rumble via OutSim + InSim, plus **Xbox Impulse Triggers** (`Windows.Gaming.Input`) and **USB DualSense** adaptive trigger resistance + shift/pit/ABS lightbar LED.
 - **50 On-Track Shortcuts & Quick Hub:** Direct D-pad indicators and headlights, 8 customizable chord shortcuts, and a 5-tab sticky Quick Hub (`Back + LB/RB`) with `2x` confirmation on race-ending actions and live light indicators.
-- **Safe Loader & Verified Updater:** Runs alongside RFS without touching `dinput8.dll`, includes an AoB scanner fallback for future/unlisted LFS builds, and checks GitHub releases over HTTPS with SHA-256 verification.
+- **Safe Loader & Verified Updater:** Loads cleanly via `dxgi.dll` without interfering with `dinput8.dll` plugins, includes an AoB scanner fallback for future/unlisted LFS builds, and checks GitHub releases over HTTPS with SHA-256 verification.
 
 ---
 
 ## Installation
 
-1. **Close LFS**, then download `LfsPad-1.0.0-rfs-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) and run it.
+1. **Close LFS**, then download `LfsPad-1.0.0-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) and run it.
 2. Pick **English** or **Türkçe**, click **Next**, and confirm your LFS folder (the one containing `LFS.exe`).
 3. Click **Install** (or **Update** if upgrading) and launch LFS. Your bindings, profiles, and `LfsPad.ini` are preserved.
 
@@ -60,7 +60,7 @@ LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`
 <details>
 <summary><strong>Manual ZIP install, uninstall, and remote InSim</strong></summary>
 
-With LFS closed, extract `LfsPad-<version>-rfs-win32.zip` and run PowerShell inside the extracted folder:
+With LFS closed, extract `LfsPad-<version>-win32.zip` and run PowerShell inside the extracted folder:
 
 ```powershell
 # Install
@@ -69,7 +69,7 @@ With LFS closed, extract `LfsPad-<version>-rfs-win32.zip` and run PowerShell ins
 # Update
 ./tools/install.ps1 -GameDirectory 'C:\LFS' -Update
 
-# Uninstall (keeps LfsPad.ini and RFS intact)
+# Uninstall (preserves LfsPad.ini and existing plugins)
 ./tools/uninstall.ps1 -GameDirectory 'C:\LFS'
 ```
 
@@ -106,7 +106,6 @@ By default LfsPad binds to `127.0.0.1` on the InSim port in your startup script.
 | Screen shortcuts | `Back + D-pad` | `Share/Create + D-pad` |
 | Pointer mode | Tilt `Right Stick` (instant) or `R3` (lock) | `Right Stick` / `R3` |
 | On-screen keyboard | `Y` (auto-opens on text fields) | `Triangle` |
-| RFS mouse cursor | `LB + RB` | `L1 + R1` |
 | On-track signals & lights | `D-pad` (`←/→` signals, `↓` hazards, `↑` lights) | `D-pad` |
 | 50 LFS shortcuts Quick Hub | Hold `Back` + `D-pad` / `LB/RB` | `Share/Create` + `D-pad` / `L1/R1` |
 

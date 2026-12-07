@@ -200,9 +200,9 @@
   - Oyun açılışındaki ve ayarlardaki güncelleme denetimi PowerShell alt süreci yerine doğrudan C++ içinde TLS 1.2/1.3 destekli **WinHTTP** + katı RFC-8259 JSON ayrıştırıcı (`evaluateGitHubReleasesJson`) üzerinden çalışacak şekilde yenilendi (`?per_page=100`).
 - **Tek kaynaktan LFS sürüm listesi ve kurulum/derleme düzeltmeleri (`tools/sync-builds.ps1`, `tools/build.ps1`, `tools/build-setup.ps1`, `tools/package.ps1`, `tools/setup/LfsPadSetup.cs`, `src/hud.cpp`):**
   - Desteklenen LFS SHA-256 listesi yalnızca `src/lfs_profile.hpp` dosyasından okunup kurulum sihirbazına üretiliyor ve paketlemede doğrulanıyor; `LfsPadSetup` doğrulanmamış sürümde **Kur** düğmesini devre dışı bırakıyor ve lisans penceresi fontlarını temizliyor.
-  - `tools/build.ps1` içine `zig-ar.cmd` ve `zig-ranlib.cmd` eklendi; `drawCornerHints()` dizi sınır koruması eklendi ve `Quick action` / `RFS menu cursor` logları `Diagnostics=1` altına alındı.
+  - `tools/build.ps1` içine `zig-ar.cmd` ve `zig-ranlib.cmd` eklendi; `drawCornerHints()` dizi sınır koruması eklendi ve `Quick action` / `Overlay menu cursor` logları `Diagnostics=1` altına alındı.
 - **Mimari sadeleştirme (`src/runtime.cpp`, `CMakeLists.txt`, `docs/assets/settings-preview.svg`, `README.md`, `README.en.md`):**
-  - `frame()` fonksiyonu odaklı yardımcı işlevlere bölündü, `rfs.dll` modül denetimi önbelleklendi ve geliştirici `Ctrl+Shift+*` sentetik giriş kancaları `LFSPAD_DEV_DIAGNOSTICS` (varsayılan `OFF`) CMake seçeneği arkasına alındı.
+  - `frame()` fonksiyonu odaklı yardımcı işlevlere bölündü, eklenti modülü denetimi önbelleklendi ve geliştirici `Ctrl+Shift+*` sentetik giriş kancaları `LFSPAD_DEV_DIAGNOSTICS` (varsayılan `OFF`) CMake seçeneği arkasına alındı.
 
 ### English
 - **Steering assist physics & vehicle-switch fixes (`src/steering_help.hpp`, `src/controller_axes.hpp`, `src/insim.cpp`, `src/runtime.hpp`, `src/runtime.cpp`):**
@@ -214,7 +214,7 @@
 - **Single-source LFS build sync, installer & build fixes (`tools/sync-builds.ps1`, `tools/build.ps1`, `tools/build-setup.ps1`, `tools/package.ps1`, `tools/setup/LfsPadSetup.cs`, `src/hud.cpp`):**
   - Generated and verified supported LFS SHA-256 builds from `src/lfs_profile.hpp` for `LfsPadSetup.exe` and `package.ps1`; disabled Install/Update on unverified executables in `LfsPadSetup.cs` while keeping Uninstall available; fixed `CMAKE_AR`/`CMAKE_RANLIB` (`zig-ar.cmd`/`zig-ranlib.cmd`) in `tools/build.ps1`; added `drawCornerHints()` bounds guards and diagnostic log gating.
 - **Architecture cleanup (`src/runtime.cpp`, `CMakeLists.txt`, `docs/assets/settings-preview.svg`, `README.md`, `README.en.md`):**
-  - Split `frame()` into single-purpose helpers, cached `rfs.dll` probing, gated developer `Ctrl+Shift+*` synthetic input hooks behind `LFSPAD_DEV_DIAGNOSTICS` (`OFF` by default), and updated preview captions.
+  - Split `frame()` into single-purpose helpers, cached overlay module probing, gated developer `Ctrl+Shift+*` synthetic input hooks behind `LFSPAD_DEV_DIAGNOSTICS` (`OFF` by default), and updated preview captions.
 
 ---
 
@@ -222,11 +222,11 @@
 
 ### Türkçe
 - **Matematiksel kübik hıza duyarlı direksiyon yardımı (`src/steering_help.hpp`, `src/controller_axes.hpp`, `src/rumble.hpp`, `src/runtime.cpp`):** LFS'nin **Turn Compensation** kübik direksiyon eğrisini (`|δ(u)| = a|u| + b|u|³`) canlı 2×2 düzenlileştirilmiş RLS kestirimi ile öğrenme, Newton-Raphson kübik eksen terslemesi, kararlı durum kapısı (`|u - prev| <= 0.04`), `OutSimInputs::InputSteer` direksiyon açısı tercihi ve `rackA / (rackA + rackB)` yumuşatma ölçeklemesi eklendi; **Dengeli** ve **Güçlü** modlarında yüksek hızlı viraj dönüşleri doğru hale getirildi.
-- **DirectInput kontrolcü yenileme (`yenile` / `SHIFT+C`) çökme düzeltmesi (`src/core.hpp`, `src/platform.cpp`):** Başka bir modül/eklenti (`RFS` vb.) `IDirectInputDevice8` vtable yuvalarını (`GetDeviceState` / `GetDeviceData`) sardıktan sonra `yenile`ye basıldığında `createHook` ve `inputHook` işlevlerinin kayıtlı orijinal işaretçileri `LfsPad`'in kendi kancalarıyla ezmesini (`formatHook` sonsuz özyineleme / yığın taşması) önleyen `hookVtableSlot()` eklendi; tüm DirectInput kancalarındaki kontrolsüz `.at(...)` erişimleri güvenli `.find(...)` + null/self korumalarıyla değiştirildi.
+- **DirectInput kontrolcü yenileme (`yenile` / `SHIFT+C`) çökme düzeltmesi (`src/core.hpp`, `src/platform.cpp`):** Başka bir modül/eklenti (harici yükleyici vb.) `IDirectInputDevice8` vtable yuvalarını (`GetDeviceState` / `GetDeviceData`) sardıktan sonra `yenile`ye basıldığında `createHook` ve `inputHook` işlevlerinin kayıtlı orijinal işaretçileri `LfsPad`'in kendi kancalarıyla ezmesini (`formatHook` sonsuz özyineleme / yığın taşması) önleyen `hookVtableSlot()` eklendi; tüm DirectInput kancalarındaki kontrolsüz `.at(...)` erişimleri güvenli `.find(...)` + null/self korumalarıyla değiştirildi.
 
 ### English
 - **Mathematical cubic speed-sensitive steering assist (`src/steering_help.hpp`, `src/controller_axes.hpp`, `src/rumble.hpp`, `src/runtime.cpp`):** Added live 2×2 regularized RLS cubic rack identification (`|δ(u)| = a|u| + b|u|³` matching LFS's Turn Compensation), Newton-Raphson cubic axis inversion, steady-state gating, `OutSimInputs::InputSteer` angle preference, and `rackA / (rackA + rackB)` softening scaling so Balanced and Strong modes deliver accurate high-speed cornering.
-- **DirectInput controller refresh (`Refresh` / `SHIFT+C`) crash fix (`src/core.hpp`, `src/platform.cpp`):** Added `hookVtableSlot()` so external/RFS hooks wrapping `IDirectInputDevice8` slots (`GetDeviceState`/`GetDeviceData`) no longer cause `createHook` or `inputHook` to overwrite saved originals with `LfsPad`'s own hooks (fixing infinite `formatHook` recursion / stack overflow), and replaced unchecked `.at(...)` lookups with safe `.find(...)` + null/self guards.
+- **DirectInput controller refresh (`Refresh` / `SHIFT+C`) crash fix (`src/core.hpp`, `src/platform.cpp`):** Added `hookVtableSlot()` so external hooks wrapping `IDirectInputDevice8` slots (`GetDeviceState`/`GetDeviceData`) no longer cause `createHook` or `inputHook` to overwrite saved originals with `LfsPad`'s own hooks (fixing infinite `formatHook` recursion / stack overflow), and replaced unchecked `.at(...)` lookups with safe `.find(...)` + null/self guards.
 
 ---
 
@@ -304,7 +304,7 @@
 ## [v0.5.0] — 2026-11-30
 
 ### Türkçe
-- **RFS tarzı üç sütunlu yerel ayarlar menüsü:** `Seçenekler → LfsPad` (ve `LT + RT`) sayfası sarı-limon bölüm başlıkları (**GENEL**, **SÜRÜŞ**, **KISAYOLLAR VE SÜRÜM**), etiket sütunu, buzlu değer hapları, yerel sürüklenebilir kaydırıcılar (`◀` / `▶`) ve sağ tarafta durum bilgisi + **AYARLAR** eylem sütunu ile yeniden tasarlandı.
+- **Üç sütunlu yerel ayarlar menüsü:** `Seçenekler → LfsPad` (ve `LT + RT`) sayfası sarı-limon bölüm başlıkları (**GENEL**, **SÜRÜŞ**, **KISAYOLLAR VE SÜRÜM**), etiket sütunu, buzlu değer hapları, yerel sürüklenebilir kaydırıcılar (`◀` / `▶`) ve sağ tarafta durum bilgisi + **AYARLAR** eylem sütunu ile yeniden tasarlandı.
 - **Tuş atamaları alt görünümü:** Dokuz menü tuş ataması doğrudan tuş yakalama (**A** / **X** / **Ata**), `<`/`>` ile seçim ve **Varsayılanlara dön** seçenekleriyle ayrı görünüme taşındı.
 - **İki sütunlu kontrolcü gezinmesi:** `LB/RB` ile sol ayarlar ve sağ eylem sütunu arasında geçiş (`SettingsNavigation`).
 
@@ -320,7 +320,7 @@
 - **EN:** Added full verified RVA profile for **Live for Speed 0.8C40 (32-bit)** alongside `0.8C38` and `0.8C39`.
 
 ## [v0.4.2] — 2026-11-24 (Pre-release)
-- **TR:** Merkezi `src/lfs_profile.hpp` sürüm profili yapısı ve **LFS 0.8C39 (32-bit)** tam desteği eklendi; tanınmayan LFS sürümlerinde sürüş özellikleri, R3/RFS imleci ve klavye açık kalacak şekilde güvenli geri dönüş modu eklendi.
+- **TR:** Merkezi `src/lfs_profile.hpp` sürüm profili yapısı ve **LFS 0.8C39 (32-bit)** tam desteği eklendi; tanınmayan LFS sürümlerinde sürüş özellikleri, R3/eklenti imleci ve klavye açık kalacak şekilde güvenli geri dönüş modu eklendi.
 - **EN:** Introduced centralized `src/lfs_profile.hpp` build profiles with full **LFS 0.8C39 (32-bit)** support and safe fallback behavior on unrecognized builds.
 
 ## [v0.4.1] — 2026-11-23 (Pre-release)
@@ -336,8 +336,8 @@
 - **EN:** Added speed- and slip-aware **Steering assist** (*Balanced* / *Strong*), steering response curves, **Auto clutch** shortcut, three player profiles, and the guided **Test controller** diagnostic screen.
 
 ## [v0.2.0] — 2026-11-21 (Pre-release)
-- **TR:** RFS ile birlikte kararlı çalışacak `dxgi.dll` yükleme zincirine geçildi, RFS imleci (`LB + RB`), sekmeli ayarlar ve oyun içi GitHub sürüm kontrolü eklendi.
-- **EN:** Migrated loader to `dxgi.dll` for RFS coexistence; added RFS pointer (`LB + RB`), tabbed settings, and GitHub release checks.
+- **TR:** diğer `dinput8.dll` eklentileriyle uyumlu çalışacak `dxgi.dll` yükleme zincirine geçildi, eklenti imleci (`LB + RB`), sekmeli ayarlar ve oyun içi GitHub sürüm kontrolü eklendi.
+- **EN:** Migrated loader to `dxgi.dll` for DirectInput plugin coexistence; added external overlay pointer (`LB + RB`), tabbed settings, and GitHub release checks.
 
 ## [v0.1.0 – v0.1.6] — 2026-11-21 (Pre-release)
 - **TR:** İlk sürümler — XInput ve SDL3 gamepad gezinmesi, Türkçe Q / English QWERTY ekran klavyesi, ayrı `LT`/`RT` tetik kaydırıcıları, OutSim/InSim sürüş titreşimi, canlı giriş göstergesi ve yerel kurulum/kaldırma EXE'si.

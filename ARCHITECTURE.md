@@ -6,7 +6,7 @@ LfsPad, Windows için 32 bit LFS **0.8C38** (`77606E57885FEC33CDDABDFD2271D2F181
 
 ## Yükleme ve çizim
 
-`dxgi.dll`, LfsPad’i oyunla birlikte yükler ve DXGI çağrılarını mutlak sistem yolundaki Windows kitaplığına aktarır. RFS kendi `dinput8.dll` dosyasıyla yüklenir ve bu dosyayı güncelleyebilir. DLL_PROCESS_ATTACH aşamasında LFS’nin çözülmüş DirectInput ve Winsock girişleri bağlanır. Dosya doğrulaması ve grafik kurulumu Windows yükleyici kilidinin dışında yapılır.
+`dxgi.dll`, LfsPad’i oyunla birlikte yükler ve DXGI çağrılarını mutlak sistem yolundaki Windows kitaplığına aktarır; bu sayede `dinput8.dll` kullanan üçüncü parti eklentilerle çakışmaz. DLL_PROCESS_ATTACH aşamasında LFS’nin çözülmüş DirectInput ve Winsock girişleri bağlanır. Dosya doğrulaması ve grafik kurulumu Windows yükleyici kilidinin dışında yapılır.
 
 Oyun `CreateDXGIFactory1` çağırdığında factory `CreateSwapChain`, swapchain `Present` ve `ResizeBuffers` yolları bağlanır. Dear ImGui DX11 backend çizim durumunu korur. Render target ve depth view ayrıca saklanıp geri verilir. Resize öncesi kendi render target referansı bırakılır. Gerçek WM_DESTROY/WM_NCDESTROY ve DLL ayrılması giriş yakalamayı kapatır. WM_CLOSE tek başına kapanış sayılmaz.
 
@@ -40,9 +40,9 @@ LT ve RT, uygun bir menüde nötr konumdan sonra 350 ms boyunca birlikte basıl�
 
 Öğe düzeni dört float NDC sınır (0), value (16), text (20), extra (24), style (28), byte type (32), byte codepage (36), colour pointer (40), owner (44), callback (48) alanlarından oluşur. Gezinme çeviriden bağımsız geometridir. Mod, yalnızca tanınan liste adlarını sınırlı uzunlukta okuyup seçimi oturum boyunca bir hash ile hatırlar. Normal fare yolu yerel öğeleri etkinleştirir ve listeyi kaydırır.
 
-Mod, LFS’nin düğme tablosuna yazdığı öğeleri okuyabilir. RFS kendi pencerelerini çizdiği için bunlar tabloda görünmez. LFS’de bazı pasif düğmelerin de geri çağrı adresi vardır. Bir düğmenin seçilebilir olduğunu anlamak için ekrandaki davranışını da kontrol etmek gerekir.
+Mod, LFS’nin düğme tablosuna yazdığı öğeleri okuyabilir. Harici eklentilerin kendi çizdiği pencereler tabloda görünmez. LFS’de bazı pasif düğmelerin de geri çağrı adresi vardır. Bir düğmenin seçilebilir olduğunu anlamak için ekrandaki davranışını da kontrol etmek gerekir.
 
-`rfs.dll` yüklüyken LB + RB, menüde RFS imlecini açar. Sağ analog Windows imlecini hareket ettirir. Onay, sürükleme ve kaydırma mevcut fare yordamlarını kullanır. Menüden çıkıldığında veya oyun odağı kaybolduğunda sentetik basış bırakılır. Tutulan kontrolcü girdileri nötre dönene kadar DirectInput’a aktarılmaz.
+Üçüncü parti özel pencereler açıkken gerektiğinde menü imleci modu kullanılabilir. Sağ analog Windows imlecini hareket ettirir. Onay, sürükleme ve kaydırma mevcut fare yordamlarını kullanır. Menüden çıkıldığında veya oyun odağı kaybolduğunda sentetik basış bırakılır. Tutulan kontrolcü girdileri nötre dönene kadar DirectInput’a aktarılmaz.
 
 Garaj kökü, etkin modalın `0xb1780` görüntüleyici düğmesiyle tanınır. Görüntüleyicide aynı sahibe ait aydınlatma ve LOD kontrolleri (`0xb2dd0`, `0xb2de0`) aranır. Sahne ile alt düğmeleri ayıran sınır görünür düğmelerin dikey konumundan alınır.
 
@@ -102,7 +102,7 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 
 ## Kurulum betikleri
 
-Kurulum EXE’si paketle birlikte gelen PowerShell betiklerini kullanır. Yedekleme, sürüm kontrolü ve RFS zincirini geri yükleme bu betiklerde yürütülür.
+Kurulum EXE’si paketle birlikte gelen PowerShell betiklerini kullanır. Yedekleme, sürüm kontrolü ve mevcut eklenti zincirini koruma bu betiklerde yürütülür.
 
 ZIP paketinde de aynı betikler bulunur. LFS kapalıyken paketi çıkardığın klasörde PowerShell aç.
 
@@ -117,13 +117,13 @@ ZIP paketinde de aynı betikler bulunur. LFS kapalıyken paketi çıkardığın 
 ./tools/uninstall.ps1 -GameDirectory 'C:\LFS'
 ```
 
-Kurucu, eski kurulumları kayıtlı SHA-256 özetleriyle doğrular. Eski LfsPad yükleyicisi hâlâ `dinput8.dll` olarak duruyorsa kurucu zincirdeki özgün dosyayı geri yükler. RFS bu dosyayı güncellemişse kurucu onu yerinde bırakır. Oyun klasöründe başka bir DXGI modu varsa kurulum durur. Kaldırma sırasında `LfsPad.ini` ve RFS dosyaları korunur.
+Kurucu, eski kurulumları kayıtlı SHA-256 özetleriyle doğrular. Eski LfsPad yükleyicisi hâlâ `dinput8.dll` olarak duruyorsa kurucu zincirdeki özgün dosyayı geri yükler. Mevcut başka bir eklenti bu dosyayı güncellemişse kurucu onu yerinde bırakır. Oyun klasöründe başka bir DXGI modu varsa kurulum durur. Kaldırma sırasında `LfsPad.ini` ve diğer `dinput8.dll` eklentileri korunur.
 
 ## Otomatik güncellemeler
 
 Oyun açıldığında veya kullanıcı elle denetim istediğinde `addons/LfsPad/update` altındaki betik GitHub sürüm bilgilerini okur. Onaydan sonra ayrı bir işlem, belirli sürümün Windows ZIP dosyasını indirir ve gösterilen paketin boyutunu ve SHA-256 özetini doğrular. Yalnızca beklenen DLL ve güncelleme betikleri çıkarılır. DLL’nin x86 biçimi doğrulandıktan sonra LFS’ye InSim üzerinden temiz kapanma isteği gönderilir. Kurulum kilidi altında DLL, güncelleme betikleri ve kurulum kaydı hep birlikte değiştirilir. İşlem ardından LFS’yi aynı klasörden yeniden açar.
 
-Son denetimin sonucu `addons/LfsPad/update/status.log` dosyasındadır. **Güncelleme → Açılışta güncelleme denetle** seçeneği `LfsPad.ini` içindeki `[General]` bölümüne kaydedilir. Oyun içi güncelleyici GitHub’daki `LfsPad-<sürüm>-rfs-win32.zip` dosyasını kullanır.
+Son denetimin sonucu `addons/LfsPad/update/status.log` dosyasındadır. **Güncelleme → Açılışta güncelleme denetle** seçeneği `LfsPad.ini` içindeki `[General]` bölümüne kaydedilir. Oyun içi güncelleyici GitHub’daki `LfsPad-<sürüm>-win32.zip` dosyasını kullanır (eski paket adlarıyla da geriye dönük uyumludur).
 
 Yedekler oyun klasöründe `addons/LfsPad/backups` altında tutulur; güncellemeler özgün yedek klasörünü koruyarak son 3 `update-*` / `worker-*` yedeğini saklar ve daha eskilerini temizler.
 

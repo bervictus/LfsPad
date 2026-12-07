@@ -7,7 +7,7 @@ $versionLine=Select-String -LiteralPath "$buildRoot\CMakeCache.txt" -Pattern '^C
 if (!$versionLine) { throw 'Run tools/build.ps1 before building the installer.' }
 $version=$versionLine.Matches[0].Groups[1].Value
 $artifactRoot=Join-Path $projectRoot 'artifacts'
-$payloadRoot=Join-Path $artifactRoot "LfsPad-$version-rfs"
+$payloadRoot=Join-Path $artifactRoot "LfsPad-$version"
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $compiler)) { throw 'The .NET Framework C# compiler is missing.' }
 
@@ -46,7 +46,7 @@ $manifestPath=Join-Path $PSScriptRoot 'setup\LfsPadSetup.manifest'
 $extraFlags=@()
 if (Test-Path -LiteralPath $iconPath -PathType Leaf) { $extraFlags += "/win32icon:$iconPath" }
 if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { $extraFlags += "/win32manifest:$manifestPath" }
-$output=Join-Path $artifactRoot "LfsPad-$version-rfs-setup.exe"
+$output=Join-Path $artifactRoot "LfsPad-$version-setup.exe"
 & $compiler /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 @extraFlags `
     /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "/out:$output" `
     @resourceFlags "$PSScriptRoot\setup\LfsPadSetup.cs" "$PSScriptRoot\setup\LfsPadInstaller.cs" $generatedBuilds $versionSource

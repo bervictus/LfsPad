@@ -20,11 +20,12 @@ function Get-ReleaseAsset($Release, [version]$Current) {
     $version=$Matches[1]
     if ($Current.Revision -lt 0) { $Current=[version]::new($Current.Major,$Current.Minor,$Current.Build,0) }
     if ((ConvertTo-ComparableVersion $version) -le $Current) { return }
-    $name="LfsPad-$version-rfs-win32.zip"
-    $url="https://github.com/$repo/releases/download/$($Release.tag_name)/$name"
-    $assets=@($Release.assets | Where-Object { $_.name -ceq $name })
+    $primaryName="LfsPad-$version-win32.zip"
+    $legacyName="LfsPad-$version-rfs-win32.zip"
+    $assets=@($Release.assets | Where-Object { $_.name -ceq $primaryName -or $_.name -ceq $legacyName })
     if ($assets.Count -ne 1) { throw 'The release has no unique Windows package.' }
     $asset=$assets[0]
+    $url="https://github.com/$repo/releases/download/$($Release.tag_name)/$($asset.name)"
     if ($asset.state -ne 'uploaded' -or $asset.browser_download_url -cne $url -or
         ($asset.size -isnot [int] -and $asset.size -isnot [long]) -or
         $asset.size -le 0 -or $asset.size -gt $maxArchiveSize -or
@@ -88,7 +89,13 @@ function Copy-UpdateEntries([string]$ArchivePath, [string]$Destination, [string]
     Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
     $archive=[IO.Compression.ZipFile]::OpenRead($ArchivePath)
     try {
-        $prefix="LfsPad-$Version-rfs/"
+        $primaryPrefix="LfsPad-$Version/"
+        $legacyPrefix="LfsPad-$Version-rfs/"
+        $prefix=if (@($archive.Entries | Where-Object { $_.FullName.Replace('\','/').StartsWith($primaryPrefix,[StringComparison]::Ordinal) }).Count -gt 0) {
+            $primaryPrefix
+        } else {
+            $legacyPrefix
+        }
         $entries=[ordered]@{'dxgi.dll'=16MB; 'tools/install-common.ps1'=128KB;
             'tools/install.ps1'=128KB; 'tools/update.ps1'=128KB}
         if ($archive.Entries.Count -gt 256) { throw 'Too many archive entries.' }

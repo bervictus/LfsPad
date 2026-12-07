@@ -78,6 +78,26 @@ try {
     Check (([IO.File]::ReadAllText((Join-Path $zipDest 'dxgi.dll')) -eq 'payload-dxgi.dll') -and
            ([IO.File]::ReadAllText((Join-Path $zipDest 'update.ps1')) -eq 'payload-tools\update.ps1')) 'Copy-UpdateEntries extracts 4-part version package'
 
+    $cleanRelease=@{tag_name='v1.0.0'; draft=$false; prerelease=$false; assets=@(
+        @{name='LfsPad-1.0.0-win32.zip'; state='uploaded'; size=2000; digest='sha256:'+('d'*64);
+          browser_download_url='https://github.com/bervictus/LfsPad/releases/download/v1.0.0/LfsPad-1.0.0-win32.zip'}
+    )}
+    $cleanOffer=Get-ReleaseAsset $cleanRelease (ConvertTo-ComparableVersion '0.13.1')
+    Check ($cleanOffer -and $cleanOffer.Version -eq '1.0.0' -and $cleanOffer.Hash -eq ('d'*64)) 'clean LfsPad-1.0.0-win32.zip package asset is offered'
+    $cleanZipStage=Join-Path $fixtureRoot 'zip-stage-100'
+    $cleanZipSrc=Join-Path $cleanZipStage 'src\LfsPad-1.0.0'
+    $cleanZipDest=Join-Path $cleanZipStage 'dest'
+    [IO.Directory]::CreateDirectory("$cleanZipSrc\tools") | Out-Null
+    [IO.Directory]::CreateDirectory($cleanZipDest) | Out-Null
+    foreach ($rel in @('dxgi.dll','tools\install-common.ps1','tools\install.ps1','tools\update.ps1')) {
+        [IO.File]::WriteAllText((Join-Path $cleanZipSrc $rel), "clean-$rel")
+    }
+    $cleanZipPath=Join-Path $cleanZipStage 'LfsPad-1.0.0-win32.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $cleanZipStage 'src'), $cleanZipPath)
+    Copy-UpdateEntries $cleanZipPath $cleanZipDest '1.0.0'
+    Check (([IO.File]::ReadAllText((Join-Path $cleanZipDest 'dxgi.dll')) -eq 'clean-dxgi.dll') -and
+           ([IO.File]::ReadAllText((Join-Path $cleanZipDest 'update.ps1')) -eq 'clean-tools\update.ps1')) 'Copy-UpdateEntries extracts clean LfsPad-1.0.0 package'
+
     . "$projectRoot\tools\install-common.ps1"
     $pruneRoot=New-Fixture 'prune-backups' $false
     $initialBackup="$pruneRoot\addons\LfsPad\backups\20260101-000000-init"

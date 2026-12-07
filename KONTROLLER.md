@@ -64,7 +64,6 @@ Dokuz menü görevine A, B, X, Y, LB, RB, Start, Back, R3, L3 veya dört D-pad y
 - **Görüntüleyici**’de sağ analogla aracı çevir. LT uzaklaştırır, RT yakınlaştırır. B’ye bastığında garaja, aynı düğmeye dönersin. Alt+Tab yaptıysan veya kolun bağlantısı kesildiyse dönünce analogu ve tetikleri bırakıp tekrar kullan.
 - **Tekrar, sunucu ve mod araç listelerinde** yukarı/aşağı basılı tuttukça daha hızlı ilerlersin. LB/RB ile sayfa atlayabilirsin. Aynı oturumda listeye döndüğünde son baktığın satır hâlâ varsa oradan devam edersin.
 - **Yazı alanında** klavye kendiliğinden açılmazsa Y’ye bas. Türkçe harfleri, rakamları ve € ile £ dahil sembolleri kullanabilirsin. Yazdıklarını oyunun kendi alanında görürsün. Parolayı LFS gizler.
-- **RFS’de** LFS’nin Seçenekler menüsündeyken LB + RB ile RFS imlecine geç. Sağ analogla **RFS** sekmesine gel ve A ile aç. A’yı basılı tutarak sürükle, D-pad yukarı/aşağı ile kaydır. B ile imleci kapat.
 
 ## Sürüş ve tekrarlar
 

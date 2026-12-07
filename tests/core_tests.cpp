@@ -1481,6 +1481,20 @@ int main() {
               offer.version == "0.9.0" && offer.hash == hexLower,
           "GitHub release parser skips drafts, selects highest version, and normalizes SHA-256");
 
+    const std::string cleanFeed = R"([{
+      "tag_name":"v1.0.0",
+      "draft":false,
+      "prerelease":false,
+      "assets":[
+        {"name":"LfsPad-1.0.0-setup.exe","state":"uploaded","size":3000000,"digest":"sha256:)" + std::string(64, 'c') + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v1.0.0/LfsPad-1.0.0-setup.exe"},
+        {"name":"LfsPad-1.0.0-win32.zip","state":"uploaded","size":1500000,"digest":"sha256:)" + hexUpper + R"(","browser_download_url":"https://github.com/bervictus/LfsPad/releases/download/v1.0.0/LfsPad-1.0.0-win32.zip"}
+      ]
+    }])";
+    const auto cleanOffer = evaluateGitHubReleasesJson(cleanFeed, "0.13.1");
+    check(cleanOffer.status == ReleaseCheckStatus::Offer &&
+              cleanOffer.version == "1.0.0" && cleanOffer.hash == hexLower,
+          "GitHub release parser accepts clean LfsPad-<version>-win32.zip asset names");
+
     const auto current = evaluateGitHubReleasesJson(validFeed, "0.9.0");
     check(current.status == ReleaseCheckStatus::Current &&
               evaluateGitHubReleasesJson("[]", "0.8.2").status == ReleaseCheckStatus::Current,

@@ -10,7 +10,7 @@
 - **Yerel InSim bağlantısı:** LfsPad varsayılan olarak InSim TCP/UDP dinleyicisini yalnızca `127.0.0.1` arayüzüne bağlar. Harici InSim araçları gerekmedikçe `AllowRemoteInSim` ayarı kapalı (`0`) kalır.
 - **Doğrulanmış güncellemeler:** Oyun içi güncelleyici yalnızca izin verilen GitHub HTTPS alan adlarıyla (`api.github.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com`) iletişim kurar, paket boyutunu sınırlar ve indirilen arşivi kurulumdan önce **SHA-256** özetiyle doğrular.
 - **Gizlilik:** Tuş vuruşları, parolalar ve metin alanı içerikleri günlüğe (`LfsPad.log`) yazılmaz veya dışarı aktarılmaz.
-- **Yedek bütünlüğü:** Kurulum ve kaldırma betikleri mevcut `LFS.exe`, DLL ve RFS dosyalarının SHA-256 özetlerini doğrular; sembolik bağlantıları (reparse point) reddeder.
+- **Yedek bütünlüğü:** Kurulum ve kaldırma betikleri mevcut `LFS.exe` ve DLL dosyalarının SHA-256 özetlerini doğrular; sembolik bağlantıları (reparse point) reddeder.
 
 ### Güvenlik Açığı Bildirimi
 Bir güvenlik açığı tespit edersen, herkese açık bir Issue açmak yerine lütfen GitHub üzerinde **Private Vulnerability Reporting** (özel güvenlik bildirimi) üzerinden veya depo sahibiyle iletişime geçerek ayrıntıları paylaş.
