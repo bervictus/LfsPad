@@ -50,12 +50,12 @@ Launch races, adjust car setups and colours, type with the on-screen keyboard, a
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🏎️ Steering Assist &amp; Response Curves</h3>
-      Keeps full lock when parking while softening scrub and offering subtle countersteer (<em>Balanced</em> / <em>Strong</em>), paired with independent <em>Soft</em> / <em>Extra soft</em> steering curves.
+      <h3>🏎️ Steering Assist, Drift Mode &amp; Dual Deadzones</h3>
+      Keeps full lock when parking while scaling Ackermann targets to each car’s real wheelbase (<em>Balanced</em> / <em>Strong</em> / wide-angle <em>Drift</em>), <em>Soft</em> / <em>Extra soft</em> response curves, an independent <strong>Steering deadzone</strong>, and <strong>Auto car profiles</strong>.
     </td>
     <td width="50%" valign="top">
-      <h3>📳 Telemetry Rumble, Triggers &amp; Pad Check</h3>
-      OutSim and InSim rumble driven by RPM, shifts, slip, and impacts, separate <code>LT</code>/<code>RT</code> throttle and brake sliders, plus a guided <strong>Test controller</strong> screen.
+      <h3>📳 Vibration Presets, Brake Lockup &amp; Pad Check</h3>
+      OutSim and InSim rumble driven by RPM, shifts, tyre slip, <strong>front brake lockup (ABS)</strong>, and impacts with <em>Balanced</em> / <em>Grip &amp; brake</em> / <em>Full</em> presets, separate <code>LT</code>/<code>RT</code> sliders, and a guided <strong>Test controller</strong> screen.
     </td>
   </tr>
   <tr>
@@ -64,8 +64,8 @@ Launch races, adjust car setups and colours, type with the on-screen keyboard, a
       Direct on-track <strong>D-pad</strong> signals &amp; headlights, all <strong>38 LFS keyboard shortcuts</strong> (beams, fog, F9–F12, mirrors, HUD) via <strong>Back + LB/RB</strong>, 3 player profiles, and a <strong>Y</strong>-triggered <strong>English QWERTY / Turkish Q</strong> keyboard.
     </td>
     <td width="50%" valign="top">
-      <h3>🔄 Verified Updater &amp; Live Input Display</h3>
-      SHA-256 verified GitHub updates from inside LFS, automatic solo-race pause when a controller disconnects, and a transparent <strong>Live input display</strong> comparing raw vs. LFS axes.
+      <h3>🔄 Verified Updater &amp; Driving HUD</h3>
+      SHA-256 verified GitHub updates from inside LFS, automatic solo-race pause on disconnect, and a transparent <strong>Driving HUD</strong> showing <em>Input</em> axes and live steering assist / 4-wheel slip <em>Telemetry</em>.
     </td>
   </tr>
 </table>
@@ -141,7 +141,7 @@ With LFS closed, unzip `LfsPad-<version>-rfs-win32.zip` and run PowerShell from 
 | **0.8C40** | Full support | Full verified RVA profile (`src/lfs_profile.hpp`) |
 | **0.8C41** | Full support | Full verified RVA profile (`src/lfs_profile.hpp`) |
 | **0.8C43** | Full support | Full verified RVA profile (`src/lfs_profile.hpp`) |
-| Other / newer builds | Safe fallback | Native menu patches disable cleanly; driving features, `R3` / RFS pointer, and keyboard stay active |
+| Other / newer builds | AoB + Safe fallback | Scans code signatures to locate native Options; disables patches safely if unmatched while driving &amp; cursor stay active |
 
 ### Controllers
 
@@ -202,7 +202,7 @@ Outputs and the `.exe` installer are written to `artifacts/`.
 |---|---|
 | 📘 [CONTROLS.md](CONTROLS.md) / [KONTROLLER.md](KONTROLLER.md) | Full controller guide, shortcuts, profiles, steering assist, vibration, and input display (EN / TR) |
 | 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Loader chain, InSim/OutSim telemetry, native LFS Options integration, and module layout |
-| 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.9.0` |
+| 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.10.0` |
 | ✅ [VALIDATION.md](VALIDATION.md) | Automated core, virtual gamepad, and installation verification logs |
 | 🔒 [SECURITY.md](SECURITY.md) | Local InSim binding, SHA-256 verified update checks, and vulnerability reporting |
 | ⚖️ [LICENSE](LICENSE) | MIT License (third-party licenses are bundled in releases) |

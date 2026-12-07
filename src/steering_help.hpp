@@ -11,11 +11,20 @@ inline double steeringBlend(double value, double start, double end) {
 
 // Ackermann bicycle kinematics + peak tyre slip angle (adaptive observedLatAccel captures downforce).
 // Returns the physical front-wheel steer target (radians) needed for full cornering grip.
-inline double targetWheelAngle(double forwardSpeed, double peakLatAccel, bool strong) {
-  constexpr double wheelbase = 2.65;
-  const double peakSlip = strong ? 0.115 : 0.155;
+inline double targetWheelAngleForMode(double forwardSpeed, double peakLatAccel,
+                                      SteeringHelp mode, double wheelbase = 2.65) {
+  const double peakSlip = mode == SteeringHelp::Strong ? 0.115
+      : mode == SteeringHelp::Drift ? 0.240 : 0.155;
+  const double wb = std::clamp(wheelbase, 1.2, 4.0);
   const double v = std::max(forwardSpeed, 1.0);
-  return std::atan((wheelbase * peakLatAccel) / (v * v)) + peakSlip;
+  return std::atan((wb * peakLatAccel) / (v * v)) + peakSlip;
+}
+
+inline double targetWheelAngle(double forwardSpeed, double peakLatAccel, bool strong,
+                               double wheelbase = 2.65) {
+  return targetWheelAngleForMode(forwardSpeed, peakLatAccel,
+                                 strong ? SteeringHelp::Strong : SteeringHelp::Balanced,
+                                 wheelbase);
 }
 
 // Solves a * u + b * u^3 = deltaTarget for u in [0, 1].
@@ -139,13 +148,15 @@ struct SteeringHelpState {
   }
 
   SteeringResponse update(SteeringHelp mode, SteeringCurve curve, const RumbleSample &car,
-                          bool fresh, double axis, double seconds, double sentAxis = 0.) {
+                          bool fresh, double axis, double seconds, double sentAxis = 0.,
+                          double carWheelbase = 2.65) {
     if (mode == SteeringHelp::Off) {
       *this = {};
       return {curve};
     }
     seconds = std::clamp(seconds, 0., .05);
     const bool strong = mode == SteeringHelp::Strong;
+    const bool drift = mode == SteeringHelp::Drift;
     const double cosH = std::cos(car.heading);
     const double sinH = std::sin(car.heading);
     const double forward = car.velocity[1] * cosH - car.velocity[0] * sinH;
@@ -170,7 +181,7 @@ struct SteeringHelpState {
       hasPrevSent = false;
     }
 
-    const double baseLatAccel = strong ? 12.5 : 16.0;
+    const double baseLatAccel = strong ? 12.5 : drift ? 19.0 : 16.0;
     if (observedLatAccel < baseLatAccel)
       observedLatAccel = baseLatAccel;
 
@@ -205,18 +216,18 @@ struct SteeringHelpState {
       }
 
       const double peakLatAccel = std::max(baseLatAccel, observedLatAccel);
-      const double peakSlip = strong ? .115 : .155;
-      double targetAngle = targetWheelAngle(forward, peakLatAccel, strong);
+      const double peakSlip = strong ? .115 : drift ? .240 : .155;
+      double targetAngle = targetWheelAngleForMode(forward, peakLatAccel, mode, carWheelbase);
       const double kinematicAngle = targetAngle - peakSlip;
       if (car.hasWheels) {
         const double excessSlip = std::max(0., frontSlipAngle - peakSlip);
-        const double scrubGain = strong ? .55 : .40;
+        const double scrubGain = strong ? .55 : drift ? .15 : .40;
         targetAngle = std::max(kinematicAngle + .055, targetAngle - scrubGain * excessSlip);
       }
       targetLimit = std::clamp(solveCubicSteeringAxis(targetAngle, rackA, rackB),
-                               strong ? .14 : .18, 1.);
+                               strong ? .14 : drift ? .42 : .18, 1.);
       const double rackLinearity = rackA / std::max(rackA + rackB, 1e-6);
-      targetSoftening = steeringBlend(forward, 5., 23.) * (strong ? .16 : .10) * rackLinearity;
+      targetSoftening = steeringBlend(forward, 5., 23.) * (strong ? .16 : drift ? .05 : .10) * rackLinearity;
 
       if (polarity && (!car.hasWheels || axleContact[0] || axleContact[1])) {
         const double angle = std::abs(slide);
@@ -226,10 +237,15 @@ struct SteeringHelpState {
         // Turn rate adds urgency as it grows and damps the correction as it recovers.
         const double predicted = angle + .10 * std::clamp(yawIntoSlide, -1.5, 1.5);
         const double threshold = .10 - .045 * rearSlide;
-        const double amount = std::clamp((predicted - threshold) * (strong ? 1.95 : 1.55),
-                                         0., strong ? .42 : .32);
-        const double stableSlide = steeringBlend(angle, .045, .10) * (1. - steeringBlend(angle, .80, 1.25));
-        const double recovery = 1. - .65 * steeringBlend(-yawIntoSlide, 0., .8);
+        const double csGain = strong ? 1.95 : drift ? 2.15 : 1.55;
+        const double csCap = strong ? .42 : drift ? .50 : .32;
+        const double amount = std::clamp((predicted - threshold) * csGain, 0., csCap);
+        const double stableSlide = drift
+            ? steeringBlend(angle, .04, .10) * (1. - steeringBlend(angle, 1.15, 1.55))
+            : steeringBlend(angle, .045, .10) * (1. - steeringBlend(angle, .80, 1.25));
+        const double recovery = drift
+            ? 1. - .50 * steeringBlend(-yawIntoSlide, 0., .9)
+            : 1. - .65 * steeringBlend(-yawIntoSlide, 0., .8);
         const double rawCorrection = amount * cornerSpeed * stableSlide * recovery;
         const double axisCorrection = std::min(
             solveCubicSteeringAxis(rawCorrection * defaultRackLock, rackA, rackB), 0.50);
@@ -242,8 +258,10 @@ struct SteeringHelpState {
       correction = 0.;
       softening = 0.;
     } else {
+      const double correctionRate = drift ? 4.2 : 3.0;
       limit += std::clamp(targetLimit - limit, -2. * seconds, 2.5 * seconds);
-      correction += std::clamp(targetCorrection - correction, -3. * seconds, 3. * seconds);
+      correction += std::clamp(targetCorrection - correction,
+                               -correctionRate * seconds, correctionRate * seconds);
       softening += std::clamp(targetSoftening - softening, -1.25 * seconds, 1.25 * seconds);
     }
     return {curve, unsigned(std::lround(limit * fullSteering)),

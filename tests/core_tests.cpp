@@ -1,9 +1,11 @@
 #include "core.hpp"
+#include "car_specs.hpp"
 #include "controller_check.hpp"
 #include "driving_shortcuts.hpp"
 #include "lfs_profile.hpp"
 #include "player_profiles.hpp"
 #include "insim_packets.hpp"
+#include "lfs_scanner.hpp"
 #include <limits>
 #include "rumble.hpp"
 #include "steering_help.hpp"
@@ -53,7 +55,7 @@ int main() {
   input.rumbleStrength = 60;
   input.steeringCurve = SteeringCurve::Soft;
   input.controllerIcons = false;
-  input.inputMonitor = true;
+  input.inputMonitor = HudMonitorMode::Both;
   input.quickButton = 2;
   input.shortcutSequential = true;
   input.shortcuts[0] = {1, 6, 3, 4};
@@ -61,7 +63,7 @@ int main() {
   check(profiles.enabled && profiles.active == 1 && profiles.current().used &&
             input.bindings[0] == 9 && input.deadzone == .32f && input.cursorSpeed == 1100.f &&
             input.rumbleStrength == 60 && input.steeringCurve == SteeringCurve::Soft &&
-            !input.controllerIcons && input.inputMonitor &&
+            !input.controllerIcons && input.inputMonitor == HudMonitorMode::Both &&
             input.quickButton == 2 && input.shortcutSequential && input.shortcuts[0][1] == 6,
         "new profiles copy the player's current settings and shortcuts");
   profiles.current().name = L"Çağrı";
@@ -450,12 +452,15 @@ int main() {
   putInfoFloat(68, 4200.f);
   carInfo[64] = 1;
   carInfo[65] = 4;
+  const std::uint32_t expectedLights = (1u << 5) | (1u << 6);
+  std::memcpy(carInfo.data() + 80, &expectedLights, sizeof(expectedLights));
   RumbleSample fallback;
   check(decodeInSimRumble(carInfo.data(), carInfo.size(), 7, 125, fallback) &&
             !fallback.hasWheels && fallback.velocity[1] == 20.f &&
             fallback.engineSpeed > 439.f && fallback.engineSpeed < 441.f &&
-            fallback.gear == 4 && fallback.time == 125,
-        "InSim decodes speed, engine and gear without OutSim wheel data");
+            fallback.gear == 4 && fallback.time == 125 &&
+            fallback.showLights == expectedLights,
+        "InSim decodes speed, engine, gear and ShowLights without OutSim wheel data");
   check(!decodeInSimRumble(carInfo.data(), carInfo.size(), 8, 125, fallback),
         "InSim reply for another player is ignored");
   carInfo[2] = 3;
@@ -1201,15 +1206,15 @@ int main() {
   }
   SettingsNavigation nav;
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 15 && nav.rightCount() == 9,
+            nav.leftRow == 0 && nav.leftCount() == 18 && nav.rightCount() == 9,
         "settings navigation initializes cleanly on main left column");
   nav.moveVertical(-1);
-  check(nav.leftRow == 14, "moving up from top main left row wraps to bottom");
+  check(nav.leftRow == 17, "moving up from top main left row wraps to bottom");
   nav.moveVertical(1);
   check(nav.leftRow == 0, "moving down from bottom main left row wraps to top");
   check(nav.moveHorizontal(1, true) && nav.column == SettingsColumn::Left,
         "horizontal input on an adjustable left row triggers adjustment");
-  nav.leftRow = 14;
+  nav.leftRow = 17;
   check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 0,
         "pressing right on version row moves focus to right action column");
   nav.moveVertical(-1);
@@ -1478,6 +1483,418 @@ int main() {
               evaluateGitHubReleasesJson("{", "0.8.2").status == ReleaseCheckStatus::Error &&
               evaluateGitHubReleasesJson(deepJson, "0.8.2").status == ReleaseCheckStatus::Error,
           "GitHub release parser rejects wrong URLs, oversized/duplicate/unready assets, bad digests, and malformed JSON");
+  }
+
+  // v0.10.0 driving & feel features: motor floor, rumble modes, brake lockup,
+  // car detection/wheelbase, Drift assist, car-aware profiles, steering deadzone.
+  {
+    std::array<char, 280> outSim{};
+    std::memcpy(outSim.data(), "LFST", 4);
+    auto putF = [&](int off, float val) { std::memcpy(outSim.data() + off, &val, sizeof(val)); };
+    putF(40, 22.f);  // velocity[1]
+    putF(72, 0.2f);  // throttle
+    putF(76, 0.85f); // brake
+    putF(80, 0.f);   // steeringAngle
+    putF(88, 0.45f); // handbrake
+    putF(96, 300.f); // engineSpeed
+    outSim[92] = 3;
+    RumbleSample brakeSample;
+    check(decodeOutSim(outSim.data(), outSim.size(), brakeSample) &&
+              std::abs(brakeSample.brake - 0.85f) < 1e-5f &&
+              std::abs(brakeSample.handbrake - 0.45f) < 1e-5f,
+          "decodeOutSim decodes brake and handbrake inputs");
+    putF(76, INFINITY);
+    check(!decodeOutSim(outSim.data(), outSim.size(), brakeSample),
+          "decodeOutSim rejects non-finite brake input");
+
+    const auto deadband = motorLevels(0.03f, 0.05f, 100);
+    const auto scaledDeadband = motorLevels(0.06f, 0.10f, 50);
+    check(deadband.left == 0 && deadband.right > 0 &&
+              scaledDeadband.left == 0 && scaledDeadband.right > 0,
+          "motorLevels snaps sub-floor motor levels below 4% to zero");
+
+    RumbleSample cruise;
+    cruise.time = 100;
+    cruise.velocity = {0.f, 25.f, 0.f};
+    cruise.engineSpeed = 700.f;
+    cruise.throttle = 1.0f;
+    cruise.gear = 3;
+    cruise.hasWheels = true;
+    for (auto &w : cruise.wheels) {
+      w.touching = true;
+      w.slip = 10;
+    }
+    DrivingRumble gripMode, balMode, fullMode;
+    const auto gripLevels = gripMode.update(cruise, 100, 100, 100, RumbleMode::GripAndBrake);
+    const auto balLevels = balMode.update(cruise, 100, 100, 100, RumbleMode::Balanced);
+    const auto fullLevels = fullMode.update(cruise, 100, 100, 100, RumbleMode::Full);
+    check(gripLevels.left == 0 && gripLevels.right == 0 &&
+              fullLevels.left > balLevels.left && fullLevels.right > balLevels.right,
+          "GripAndBrake mutes steady engine hum while Full boosts rumble above Balanced");
+
+    RumbleSample lockSample = cruise;
+    lockSample.time = 120;
+    lockSample.throttle = 0.f;
+    lockSample.brake = 0.90f;
+    lockSample.wheels[2].slip = lockSample.wheels[3].slip = 210; // Front wheels locking
+    const auto lockLevels = gripMode.update(lockSample, 120, 120, 100, RumbleMode::GripAndBrake);
+    check(gripMode.lockup > 0.7f && lockLevels.left > 0 && lockLevels.right > 0,
+          "front brake lockup triggers dedicated ABS tactile rumble in GripAndBrake mode");
+
+    const unsigned char cnameXfg[4]{'X', 'F', 'G', 0};
+    const unsigned char cnameBf1[4]{'B', 'F', '1', 0};
+    const unsigned char cnameMod[4]{0xC3, 0xB2, 0xA1, 0x01};
+    const unsigned char cnameEmpty[4]{0, 0, 0, 0};
+    check(decodeCarCode(cnameXfg) == "XFG" &&
+              decodeCarCode(cnameBf1) == "BF1" &&
+              decodeCarCode(cnameMod) == "A1B2C3" &&
+              decodeCarCode(cnameEmpty).empty() &&
+              carWheelbase("MRT") == 1.54 &&
+              carWheelbase("BF1") == 3.12 &&
+              carWheelbase("A1B2C3") == defaultCarWheelbase,
+          "decodeCarCode and carWheelbase resolve official cars, mod IDs, and fallbacks");
+
+    PlayerProfiles carMap;
+    carMap.slots[0].used = true;
+    carMap.slots[1].used = true;
+    carMap.slots[0].input.steeringHelp = SteeringHelp::Balanced;
+    carMap.slots[1].input.steeringHelp = SteeringHelp::Drift;
+    carMap.setCarProfile("XRT", 1);
+    carMap.setCarProfile("BF1", 0);
+    PlayerInputSettings activeCfg = carMap.slots[0].input;
+    check(carMap.profileForCar("XRT") == 1 &&
+              carMap.profileForCar("BF1") == 0 &&
+              carMap.profileForCar("XFG") == -1 &&
+              carMap.selectSlot(1, activeCfg) &&
+              activeCfg.steeringHelp == SteeringHelp::Drift &&
+              carMap.active == 1 &&
+              !carMap.selectSlot(1, activeCfg) &&
+              !carMap.selectSlot(2, activeCfg),
+          "PlayerProfiles maps cars to used profiles and switches cleanly");
+
+    RumbleSample driftCar;
+    driftCar.gear = 2;
+    driftCar.hasWheels = true;
+    for (auto &w : driftCar.wheels)
+      w.touching = true;
+    driftCar.velocity = {0.f, 55.6f, 0.f};
+    SteeringHelpState driftAssist;
+    driftAssist.polarity = 1;
+    SteeringResponse driftCruise;
+    for (int f = 0; f < 30; ++f)
+      driftCruise = driftAssist.update(SteeringHelp::Drift, SteeringCurve::Linear, driftCar, true, 0., .02);
+    check(driftCruise.limit >= 420 && driftCruise.limit <= fullSteering,
+          "Drift mode retains generous steering lock at speed");
+
+    // 60 deg slide angle (~1.05 rad): Drift stays strongly supportive while Balanced fades earlier.
+    driftCar.velocity = {17.3f, 10.0f, 0.f}; // atan2(17.3, 10) ~= 1.047 rad
+    driftCar.yawRate = -0.35f;
+    driftCar.wheels[0].slip = driftCar.wheels[1].slip = 240;
+    driftCar.wheels[0].tanSlipAngle = driftCar.wheels[1].tanSlipAngle = 0.35f;
+    SteeringHelpState balSlide;
+    balSlide.polarity = 1;
+    SteeringResponse driftSlideResp, balSlideResp;
+    for (int f = 0; f < 40; ++f) {
+      driftSlideResp = driftAssist.update(SteeringHelp::Drift, SteeringCurve::Linear, driftCar, true, 0., .02);
+      balSlideResp = balSlide.update(SteeringHelp::Balanced, SteeringCurve::Linear, driftCar, true, 0., .02);
+    }
+    check(driftSlideResp.correction > balSlideResp.correction && driftSlideResp.correction <= 500,
+          "Drift mode sustains stronger bounded countersteer through deep drift angles");
+
+    RumbleSample speedCar;
+    speedCar.velocity = {0.f, 20.f, 0.f};
+    SteeringHelpState mrtAssist, bf1Assist;
+    SteeringResponse mrtResp, bf1Resp;
+    for (int f = 0; f < 40; ++f) {
+      mrtResp = mrtAssist.update(SteeringHelp::Balanced, SteeringCurve::Linear, speedCar, true, 0., .02, 0., carWheelbase("MRT"));
+      bf1Resp = bf1Assist.update(SteeringHelp::Balanced, SteeringCurve::Linear, speedCar, true, 0., .02, 0., carWheelbase("BF1"));
+    }
+    check(targetWheelAngle(20., 16., false, carWheelbase("MRT")) <
+              targetWheelAngle(20., 16., false, carWheelbase("BF1")) &&
+              mrtResp.limit < bf1Resp.limit,
+          "real car wheelbase scales Ackermann steering angle between MRT and BF1");
+
+    const SteeringResponse dzOnly{SteeringCurve::Linear, fullSteering, 0, 0, 100};
+    check(dzOnly.active() &&
+              curvedSteering(0, -1000, 1000, dzOnly) == 0 &&
+              curvedSteering(100, -1000, 1000, dzOnly) == 0 &&
+              curvedSteering(-100, -1000, 1000, dzOnly) == 0 &&
+              curvedSteering(550, -1000, 1000, dzOnly) == 500 &&
+              curvedSteering(1000, -1000, 1000, dzOnly) == 1000 &&
+              curvedSteering(-1000, -1000, 1000, dzOnly) == -1000,
+          "steering deadzone zeroes small noise cleanly and rescales full lock linearly");
+    const auto dzX = steeringDeadzoneRequest(80, true, 0);
+    const auto dzNative = steeringDeadzoneRequest(120, false, 0x0ce6054c);
+    check(requestedSteeringDeadzone(dzX, true, 0) == 80 &&
+              requestedSteeringDeadzone(dzX, false, 0x0ce6054c) == 0 &&
+              requestedSteeringDeadzone(dzNative, false, 0x0ce6054c) == 120 &&
+              requestedSteeringDeadzone(dzNative, false, 0x05c4054c) == 0 &&
+              steeringDeadzoneRequest(0, true, 0) == 0,
+          "steeringDeadzoneRequest isolates XInput and VID/PID native controllers");
+  }
+
+  // Package 2: AoB PE32 scanner + PlayerInputSettings / PlayerProfiles equality (unsaved guard).
+  {
+    std::vector<unsigned char> pe(0x8000, 0xCC);
+    auto put16 = [&](std::size_t off, std::uint16_t v) { std::memcpy(pe.data() + off, &v, 2); };
+    auto put32 = [&](std::size_t off, std::uint32_t v) { std::memcpy(pe.data() + off, &v, 4); };
+    auto putRel32 = [&](std::size_t instrRva, std::size_t dispOff, std::size_t targetRva) {
+      const std::int32_t rel = std::int32_t(std::int64_t(targetRva) - std::int64_t(instrRva + 5));
+      std::memcpy(pe.data() + dispOff, &rel, 4);
+    };
+    const std::uint32_t baseVa = 0x400000;
+    put16(0x00, 0x5A4D);     // MZ
+    put32(0x3C, 0x80);       // e_lfanew
+    put32(0x80, 0x00004550); // PE\0\0
+    put16(0x84, 0x014C);     // x86
+    put16(0x86, 2);          // 2 sections
+    put16(0x94, 0xE0);       // SizeOfOptionalHeader
+    put16(0x98, 0x010B);     // PE32
+    put32(0x98 + 28, baseVa);
+    put32(0x98 + 56, std::uint32_t(pe.size()));
+    const std::size_t sec0 = 0x98 + 0xE0;
+    std::memcpy(pe.data() + sec0, ".text\0\0\0", 8);
+    put32(sec0 + 8, 0x2000);
+    put32(sec0 + 12, 0x1000);
+    put32(sec0 + 16, 0x2000);
+    put32(sec0 + 20, 0x1000);
+    const std::size_t sec1 = sec0 + 40;
+    std::memcpy(pe.data() + sec1, ".data\0\0\0", 8);
+    put32(sec1 + 8, 0x4000);
+    put32(sec1 + 12, 0x3000);
+    put32(sec1 + 16, 0x4000);
+    put32(sec1 + 20, 0x3000);
+
+    const std::size_t optionsRender = 0x1200;
+    const std::size_t optionsSelect = 0x1500;
+    const std::size_t buttonAdd = 0x1600;
+    const std::size_t openOptions = 0x1700;
+    const std::size_t windowKeySite = 0x1800;
+    const std::size_t exitSite = 0x1900;
+    const std::size_t optionsNativeSelect = 0x1A00;
+    const std::size_t windowClose = 0x1B00;
+    const std::size_t windowAttachChild = 0x1C00;
+    const std::size_t buttonRegister = 0x1D00;
+    const std::size_t windowMouse = 0x1E00;
+    const std::size_t windowKey = 0x1F00;
+
+    const std::size_t selectedColour = 0x30F4;
+    const std::size_t paletteBlack = selectedColour - 4;
+    const std::size_t paletteNormal = selectedColour + 0x50;
+    const std::size_t paletteHeader = paletteNormal - 8;
+    const std::size_t optionsRoot = 0x3200;
+    const std::size_t optionsWindow = optionsRoot + 4;
+    const std::size_t optionsSelected = 0x3210;
+    const std::size_t optionsDisplayed = 0x3214;
+    const std::size_t buttonCount = 0x3220;
+    const std::size_t buttonTable = 0x3230;
+    const std::size_t modal = 0x3240;
+    const std::size_t exitFlag = 0x3244;
+
+    // Anchor 1: optionsRender
+    const unsigned char renderPrologue[] = {
+        0x55, 0x8B, 0xEC, 0x56, 0x8B, 0x75, 0x08, 0x80, 0x7E, 0x08, 0x00, 0x74, 0x1C, 0x8B,
+        0xCE, 0xE8, 0,    0,    0,    0,    0x8B, 0x46, 0x04, 0x85, 0xC0, 0x75, 0x59, 0x39,
+        0x46, 0x24, 0x75, 0x3B, 0x56, 0xE8, 0,    0,    0,    0,    0x83, 0xC4, 0x04};
+    std::memcpy(pe.data() + optionsRender, renderPrologue, sizeof(renderPrologue));
+    putRel32(optionsRender + 0x21, optionsRender + 0x22, windowClose);
+    const unsigned char dispChunk[] = {0xA1, 0, 0, 0, 0, 0xC7, 0x05, 0, 0, 0, 0, 0, 0, 0, 0};
+    std::memcpy(pe.data() + optionsRender + 0x29, dispChunk, sizeof(dispChunk));
+    put32(optionsRender + 0x29 + 7, baseVa + optionsDisplayed);
+    const unsigned char rootChunk[] = {
+        0xC7, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0x33, 0xC0, 0x5E, 0x5D, 0xC3, 0x8B, 0xCE, 0xE8, 0, 0, 0, 0};
+    std::memcpy(pe.data() + optionsRender + 0x4C, rootChunk, sizeof(rootChunk));
+    put32(optionsRender + 0x4C + 2, baseVa + optionsRoot);
+    const std::size_t optionsSelectOperand = optionsRender + 0x4C + 18;
+    putRel32(optionsRender + 0x4C + 17, optionsSelectOperand, optionsSelect);
+    const unsigned char catChunk[] = {
+        0x68, 0, 0, 0, 0, 0xBF, 0, 0, 0, 0, 0xBB, 0, 0, 0, 0, 0x8B,
+        0xC7, 0x0F, 0x45, 0xC3, 0x50, 0x6A, 0x04, 0x6A, 0x00, 0x6A, 0x00, 0xFF, 0x35, 0, 0, 0,
+        0, 0x51, 0x8B, 0xCE, 0xC7, 0x04, 0x24, 0x66, 0x66, 0x26, 0xBF, 0xE8, 0, 0, 0, 0};
+    const std::size_t catOff = optionsRender + 0x90;
+    std::memcpy(pe.data() + catOff, catChunk, sizeof(catChunk));
+    put32(catOff + 1, baseVa + optionsNativeSelect);
+    put32(catOff + 6, baseVa + selectedColour);
+    put32(catOff + 11, baseVa + paletteNormal);
+    putRel32(catOff + 43, catOff + 44, buttonAdd);
+
+    // optionsSelect
+    const unsigned char selPrefix[] = {
+        0x56, 0x8B, 0xF1, 0x8B, 0x46, 0x24, 0xA3, 0, 0, 0, 0, 0xA3,
+        0,    0,    0,    0,    0x8B, 0x46, 0x24, 0x48, 0x83, 0xF8, 0x08, 0x0F, 0x87};
+    std::memcpy(pe.data() + optionsSelect, selPrefix, sizeof(selPrefix));
+    put32(optionsSelect + 7, baseVa + optionsSelected);
+    put32(optionsSelect + 12, baseVa + optionsDisplayed);
+    const unsigned char attachChunk[] = {0x8B, 0xD0, 0x8B, 0xCE, 0xE8, 0, 0, 0, 0};
+    std::memcpy(pe.data() + optionsSelect + 0x24, attachChunk, sizeof(attachChunk));
+    putRel32(optionsSelect + 0x24 + 4, optionsSelect + 0x24 + 5, windowAttachChild);
+
+    // buttonAdd
+    const unsigned char addPrefix[] = {
+        0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x51, 0xA1, 0, 0, 0, 0, 0x56,
+        0x8B, 0xF1, 0x3D, 0x00, 0x04, 0x00, 0x00, 0x74, 0x74, 0xF3, 0x0F, 0x10, 0x45,
+        0x08, 0x6B, 0xC8, 0x34, 0x8B, 0x45, 0x0C, 0x81, 0xC1, 0, 0, 0, 0};
+    std::memcpy(pe.data() + buttonAdd, addPrefix, sizeof(addPrefix));
+    put32(buttonAdd + 8, baseVa + buttonCount);
+    put32(buttonAdd + 35, baseVa + buttonTable);
+    const unsigned char regChunk[] = {0xFF, 0x05, 0, 0, 0, 0, 0xE8, 0, 0, 0, 0};
+    std::memcpy(pe.data() + buttonAdd + 0x60, regChunk, sizeof(regChunk));
+    put32(buttonAdd + 0x60 + 2, baseVa + buttonCount);
+    putRel32(buttonAdd + 0x60 + 6, buttonAdd + 0x60 + 7, buttonRegister);
+
+    // Anchor 2: openOptions
+    const unsigned char openChunk[] = {
+        0x51, 0x68, 0, 0, 0, 0, 0x68, 0, 0, 0, 0, 0x8B, 0xD1, 0xB9, 0, 0,
+        0,    0,    0x68, 0, 0, 0, 0, 0xE8, 0, 0, 0, 0, 0x83, 0xC4, 0x14};
+    std::memcpy(pe.data() + openOptions, openChunk, sizeof(openChunk));
+    put32(openOptions + 2, baseVa + windowMouse);
+    put32(openOptions + 14, baseVa + optionsWindow);
+    const std::size_t optionsRenderOperand = openOptions + 19;
+    put32(optionsRenderOperand, baseVa + optionsRender);
+
+    // Anchor 3: windowKey + modal
+    const unsigned char keyChunk[] = {
+        0x68, 0, 0, 0, 0, 0x68, 0, 0, 0, 0, 0x0F, 0x11, 0x07, 0x68, 0, 0,
+        0,    0, 0x8B, 0xCF, 0x0F, 0x11, 0x47, 0x10, 0xE8, 0, 0, 0, 0, 0x83, 0xC4, 0x14,
+        0x89, 0x3D, 0, 0, 0, 0};
+    std::memcpy(pe.data() + windowKeySite, keyChunk, sizeof(keyChunk));
+    put32(windowKeySite + 1, baseVa + windowMouse);
+    put32(windowKeySite + 6, baseVa + windowKey);
+    put32(windowKeySite + 34, baseVa + modal);
+
+    // Anchor 4: exitFlag
+    const unsigned char exitChunk[] = {
+        0x83, 0x7F, 0x04, 0x00, 0x0F, 0x85, 0x17, 0x0C, 0x00, 0x00, 0x83, 0x3D,
+        0,    0,    0,    0,    0x00, 0x74, 0x09, 0x57, 0xE8, 0,    0,    0,    0};
+    std::memcpy(pe.data() + exitSite, exitChunk, sizeof(exitChunk));
+    put32(exitSite + 12, baseVa + exitFlag);
+    putRel32(exitSite + 20, exitSite + 21, windowClose);
+
+    LfsBuildProfile scanned;
+    check(discoverLfsProfileFromImage(pe.data(), pe.size(), baseVa, scanned) &&
+              std::string(scanned.version) == "auto (AoB)" &&
+              scanned.optionsRender == optionsRender &&
+              scanned.optionsSelect == optionsSelect &&
+              scanned.optionsRenderOperand == optionsRenderOperand &&
+              scanned.optionsSelectOperand == optionsSelectOperand &&
+              scanned.optionsNativeSelect == optionsNativeSelect &&
+              scanned.optionsWindow == optionsWindow &&
+              scanned.optionsRoot == optionsRoot &&
+              scanned.optionsSelected == optionsSelected &&
+              scanned.optionsDisplayed == optionsDisplayed &&
+              scanned.buttonCount == buttonCount &&
+              scanned.buttonTable == buttonTable &&
+              scanned.buttonRegister == buttonRegister &&
+              scanned.windowClose == windowClose &&
+              scanned.windowAttachChild == windowAttachChild &&
+              scanned.windowKey == windowKey &&
+              scanned.windowMouse == windowMouse &&
+              scanned.selectedColour == selectedColour &&
+              scanned.paletteBlack == paletteBlack &&
+              scanned.paletteNormal == paletteNormal &&
+              scanned.paletteHeader == paletteHeader &&
+              scanned.modal == modal &&
+              scanned.exitFlag == exitFlag,
+          "AoB PE32 scanner extracts all 22 native Options & exitFlag RVAs accurately");
+
+    // Missing exitFlag still succeeds cleanly with exitFlag == 0.
+    pe[exitSite] = 0x90;
+    LfsBuildProfile noExitScanned;
+    check(discoverLfsProfileFromImage(pe.data(), pe.size(), baseVa, noExitScanned) &&
+              noExitScanned.exitFlag == 0 && noExitScanned.optionsRender == optionsRender,
+          "AoB PE32 scanner allows missing exitFlag while preserving core RVAs");
+
+    // Corrupted palette stride rejected cleanly.
+    put32(catOff + 11, baseVa + paletteNormal + 4);
+    check(!discoverLfsProfileFromImage(pe.data(), pe.size(), baseVa, scanned),
+          "AoB PE32 scanner rejects broken paletteNormal stride invariant");
+
+    // PlayerInputSettings / PlayerProfiles equality (settings unsaved-changes guard).
+    PlayerProfiles pA, pB;
+    pA.slots[0].used = pB.slots[0].used = true;
+    check(pA == pB, "identical PlayerProfiles compare equal");
+    pA.slots[0].input.deadzone = .25f;
+    check(pA != pB, "editing deadzone marks PlayerProfiles dirty");
+    pA.slots[0].input.deadzone = .24f;
+    check(pA == pB, "reverting deadzone clears PlayerProfiles dirty state");
+    pA.slots[0].input.steeringDeadzone = .05f;
+    check(pA != pB, "editing steeringDeadzone marks PlayerProfiles dirty");
+    pA.slots[0].input.steeringDeadzone = 0.f;
+    pA.setCarProfile("XRT", 0);
+    check(pA != pB, "adding a car profile mapping marks PlayerProfiles dirty");
+
+    // DirectInput DIDFT_ANYINSTANCE button resolution (c_dfDIJoystick2 compatibility).
+    constexpr unsigned anyInstanceButton = 0x80FFFF0Cu;
+    check(directInputButtonInstance(anyInstanceButton, 0) == 0 &&
+              directInputButtonInstance(anyInstanceButton, 6) == 6 &&
+              directInputButtonInstance(anyInstanceButton, 7) == 7 &&
+              (1u << directInputButtonInstance(anyInstanceButton, 6)) == (1u << 6) &&
+              (1u << directInputButtonInstance(anyInstanceButton, 7)) == (1u << 7),
+          "c_dfDIJoystick2 DIDFT_ANYINSTANCE buttons resolve sequentially for XInput masks");
+    check(playStationButtonIndex(unsigned(directInputButtonInstance(anyInstanceButton, 8))) == 6 &&
+              playStationButtonIndex(unsigned(directInputButtonInstance(anyInstanceButton, 9))) == 7,
+          "c_dfDIJoystick2 DIDFT_ANYINSTANCE buttons map PlayStation Share/Options to 6/7");
+    check(directInputButtonInstance((7u << 8) | 0x0Cu, 2) == 7,
+          "explicit DirectInput button instance overrides sequential fallback");
+
+    // Indicator & hazard repeat-press toggle tracker + IS_AII ShowLights sync.
+    IndicatorToggleTracker ind;
+    check(std::string(ind.commandForShortcut(0, 1.0)) == "/press 7" &&
+              ind.state == IndicatorState::Left &&
+              std::string(ind.commandForShortcut(0, 1.5)) == "/press 0" &&
+              ind.state == IndicatorState::Off &&
+              std::string(ind.commandForShortcut(0, 2.0)) == "/press 7" &&
+              ind.state == IndicatorState::Left,
+          "left indicator toggles ON and OFF on repeat presses");
+    ind.reset();
+    check(std::string(ind.commandForShortcut(1, 1.0)) == "/press 8" &&
+              ind.state == IndicatorState::Right &&
+              std::string(ind.commandForShortcut(1, 1.5)) == "/press 0" &&
+              ind.state == IndicatorState::Off,
+          "right indicator toggles ON and OFF on repeat presses");
+    ind.reset();
+    check(std::string(ind.commandForShortcut(2, 1.0)) == "/press 9" &&
+              ind.state == IndicatorState::Hazard &&
+              std::string(ind.commandForShortcut(2, 1.5)) == "/press 0" &&
+              ind.state == IndicatorState::Off,
+          "hazard lights toggle ON and OFF on repeat presses");
+    ind.reset();
+    check(std::string(ind.commandForShortcut(0, 1.0)) == "/press 7" &&
+              std::string(ind.commandForShortcut(1, 1.4)) == "/press 8" &&
+              ind.state == IndicatorState::Right &&
+              std::string(ind.commandForShortcut(1, 1.9)) == "/press 0" &&
+              ind.state == IndicatorState::Off,
+          "switching left directly to right activates right and repeats off");
+    ind.reset();
+    ind.commandForShortcut(0, 1.0);
+    check(std::string(ind.commandForShortcut(3, 1.2)) == "/press 0" &&
+              ind.state == IndicatorState::Off &&
+              std::string(ind.commandForShortcut(0, 1.4)) == "/press 7",
+          "explicit indicators-off clears tracked indicator state");
+    ind.reset();
+    ind.commandForShortcut(2, 1.0);
+    check(std::string(ind.commandForShortcut(10, 1.2)) == "/light all off" &&
+              ind.state == IndicatorState::Off &&
+              std::string(ind.commandForShortcut(2, 1.4)) == "/press 9",
+          "lights-all-off clears tracked indicator state");
+    ind.reset();
+    ind.commandForShortcut(0, 10.0); // Left ON
+    ind.observeShowLights(IndicatorToggleTracker::dlSignalL, 10.4);
+    ind.observeShowLights(0, 11.2); // Blink OFF phase (< 1.5s hold)
+    check(ind.state == IndicatorState::Left,
+          "blink-off phase does not clear active indicator prematurely");
+    ind.observeShowLights(0, 12.1); // Auto-cancel (> 1.5s without DL_SIGNAL_L)
+    check(ind.state == IndicatorState::Off &&
+              std::string(ind.commandForShortcut(0, 12.2)) == "/press 7",
+          "auto-cancelled indicator re-arms so next press turns it back ON");
+    ind.commandForShortcut(0, 13.0); // Turn OFF (/press 0)
+    ind.observeShowLights(IndicatorToggleTracker::dlSignalL, 13.1); // Stale packet inside 0.35s grace
+    check(ind.state == IndicatorState::Off,
+          "stale ShowLights packet inside grace window does not flip state back ON");
+    ind.observeShowLights(IndicatorToggleTracker::dlSignalR, 14.0); // External keyboard press
+    check(ind.state == IndicatorState::Right &&
+              std::string(ind.commandForShortcut(1, 14.2)) == "/press 0",
+          "external keyboard indicator activation allows immediate gamepad toggle OFF");
   }
 
   std::cout << checks << " checks passed\n";

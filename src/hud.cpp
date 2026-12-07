@@ -397,16 +397,29 @@ void drawInputMeter(float width, float y, const XINPUT_GAMEPAD &gamepad,
 }
 static std::string drivingToastText;
 static double drivingToastUntil = 0;
+static IndicatorToggleTracker indicatorTracker;
+
+void resetIndicatorTracker() { indicatorTracker.reset(); }
+void observeIndicatorLights(std::uint32_t showLights, double now) {
+  indicatorTracker.observeShowLights(showLights, now);
+}
+
+void showDrivingToast(std::string message, double now, double duration) {
+  drivingToastText = std::move(message);
+  drivingToastUntil = now + duration;
+}
 
 void executeDrivingShortcut(int index, double now) {
   if (index < 0 || index >= int(drivingShortcuts.size()))
     return;
   const auto &sc = drivingShortcuts[index];
-  if (simCommand(sc.command)) {
-    drivingToastText = sc.label.get(cfg.language);
-    drivingToastUntil = now + 1.4;
+  const auto previous = indicatorTracker;
+  const char *command = indicatorTracker.commandForShortcut(index, now);
+  if (command && simCommand(command)) {
     if (cfg.diagnostics)
-      log("Driving shortcut: %s (%s)", sc.key, sc.command);
+      log("Driving shortcut: %s (%s)", sc.key, command);
+  } else {
+    indicatorTracker = previous;
   }
 }
 
@@ -422,6 +435,111 @@ void drawDrivingToast(float width, float height) {
   draw->AddRectFilled({l, t}, {l + w, t + h}, IM_COL32(15, 22, 32, 215), 7);
   draw->AddRect({l, t}, {l + w, t + h}, IM_COL32(65, 255, 196, 190), 7, 0, 1.5f);
   label(l + (w - textW) * .5f, t + 7.f, drivingToastText.c_str());
+}
+
+void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot &hud) {
+  constexpr float w = 264.f, h = 98.f;
+  if (width < w + 24.f || height < h + 80.f)
+    return;
+  const float l = (width - w) * .5f;
+  const float t = height - h - 60.f;
+  panel(l, t, l + w, t + h);
+  auto *draw = ImGui::GetForegroundDrawList();
+
+  const char *modeNames[] = {text("Kapalı", "Off"), text("Dengeli", "Balanced"),
+                             text("Güçlü", "Strong"), text("Drift", "Drift")};
+  const unsigned modeIdx = std::min(unsigned(hud.assistMode), 3u);
+  char header[48];
+  std::snprintf(header, sizeof(header), "%s · %s",
+                hud.carCode[0] ? hud.carCode.data() : "LFS", modeNames[modeIdx]);
+  hudLabel(l + 12.f, t + 8.f, header, hud.assistActive ? meterActive : meterMuted);
+
+  // Steering assist & countersteer bar (left column)
+  const float barL = l + 12.f, barW = 166.f, barY = t + 36.f, barCenter = barL + barW * .5f;
+  const float halfW = barW * .5f;
+  draw->AddRectFilled({barL, barY}, {barL + barW, barY + 8.f}, IM_COL32(34, 44, 56, 230), 3);
+  const float lim = std::clamp(hud.lockLimit, 0.f, 1.f) * halfW;
+  draw->AddRectFilled({barCenter - lim, barY + 1.f}, {barCenter + lim, barY + 7.f},
+                      IM_COL32(78, 223, 186, 110), 2);
+  draw->AddLine({barCenter - lim, barY - 2.f}, {barCenter - lim, barY + 10.f}, meterActive, 1.5f);
+  draw->AddLine({barCenter + lim, barY - 2.f}, {barCenter + lim, barY + 10.f}, meterActive, 1.5f);
+  draw->AddLine({barCenter, barY - 2.f}, {barCenter, barY + 10.f}, meterMuted, 1.f);
+
+  if (std::abs(hud.correction) > .005f) {
+    const float corr = std::clamp(hud.correction, -1.f, 1.f) * halfW;
+    draw->AddRectFilled({barCenter + std::min(0.f, corr), barY + 2.f},
+                        {barCenter + std::max(0.f, corr), barY + 6.f}, meterWarning, 1);
+  }
+  const float sent = std::clamp(hud.sentSteering, -1.f, 1.f) * halfW;
+  draw->AddRectFilled({barCenter + sent - 1.5f, barY - 3.f},
+                      {barCenter + sent + 1.5f, barY + 11.f}, IM_COL32_WHITE, 1);
+
+  char stats[48];
+  const long lockPct = std::lround(hud.lockLimit * 100.f);
+  const long corrPct = std::lround(hud.correction * 100.f);
+  if (corrPct != 0)
+    std::snprintf(stats, sizeof(stats), text("Kilit %ld%%  Karşı %+ld%%", "Lock %ld%%  CS %+ld%%"),
+                  lockPct, corrPct);
+  else
+    std::snprintf(stats, sizeof(stats), text("Kilit %ld%%", "Lock %ld%%"), lockPct);
+  hudLabel(barL, t + 50.f, stats, IM_COL32(226, 235, 244, 255));
+
+  // Motor levels micro-bars
+  const float motorY = t + 77.f, motorW = 72.f;
+  auto drawMotorBar = [&](float x, const char *tag, float level) {
+    hudLabel(x, motorY - 5.f, tag, meterMuted);
+    const float bx = x + 13.f, bw = motorW - 13.f;
+    draw->AddRectFilled({bx, motorY}, {bx + bw, motorY + 5.f}, IM_COL32(34, 44, 56, 220), 2);
+    if (level > .01f)
+      draw->AddRectFilled({bx, motorY}, {bx + bw * std::clamp(level, 0.f, 1.f), motorY + 5.f},
+                          hud.frontBrakeLockup ? IM_COL32(255, 110, 90, 255) : meterActive, 2);
+  };
+  drawMotorBar(barL, "L", hud.rumbleLeft);
+  drawMotorBar(barL + 90.f, "R", hud.rumbleRight);
+
+  // 4-wheel grip / lockup box (right column)
+  const float wx0 = l + 198.f, wy0 = t + 14.f;
+  if (!hud.freshTelemetry) {
+    hudLabel(wx0 + 18.f, wy0 + 26.f, "-", meterMuted);
+    return;
+  }
+  if (!hud.hasWheels) {
+    hudLabel(wx0 + 4.f, wy0 + 26.f, "InSim", meterMuted);
+    return;
+  }
+  // OutSim wheel indices: 0=RL, 1=RR, 2=FL, 3=FR
+  constexpr int layoutOrder[4] = {2, 3, 0, 1};
+  for (int i = 0; i < 4; ++i) {
+    const int wheelIdx = layoutOrder[i];
+    const int col = i % 2, row = i / 2;
+    const float px = wx0 + col * 32.f;
+    const float py = wy0 + row * 40.f;
+    const bool touching = hud.wheelTouching[wheelIdx];
+    const float slip = hud.wheelSlip[wheelIdx];
+    const bool isFront = wheelIdx >= 2;
+    ImU32 fill = IM_COL32(62, 72, 84, 190);
+    if (touching) {
+      if (isFront && hud.frontBrakeLockup && slip >= .20f)
+        fill = IM_COL32(255, 76, 76, 255);
+      else if (slip >= .65f)
+        fill = IM_COL32(255, 116, 78, 255);
+      else if (slip >= .30f)
+        fill = meterWarning;
+      else
+        fill = meterActive;
+    }
+    draw->AddRectFilled({px, py}, {px + 18.f, py + 28.f}, fill, 4);
+    draw->AddRect({px, py}, {px + 18.f, py + 28.f}, IM_COL32(12, 19, 28, 220), 4, 0, 1.5f);
+  }
+  if (hud.frontBrakeLockup) {
+    const char *absTag = "ABS";
+    const float tw = ImGui::CalcTextSize(absTag).x;
+    const float badgeX = wx0 + 25.f - tw * .5f;
+    const float badgeY = wy0 + 28.f;
+    draw->AddRectFilled({badgeX - 4.f, badgeY}, {badgeX + tw + 4.f, badgeY + 15.f},
+                        IM_COL32(220, 48, 48, 240), 3);
+    hudLabel(badgeX, badgeY - 1.f, absTag, IM_COL32_WHITE);
+  }
 }
 
 void drawQuickMenu(float width, float height, QuickAction selection,
@@ -603,5 +721,43 @@ void drawFinishHold(const Item &item, float width, float progress) {
                         {left + 12 + (right - left - 12) * progress, top + 38},
                         IM_COL32(65, 255, 196, 255), 2);
   draw->PopClipRect();
+}
+void drawUnsavedSettingsPrompt(float width, float height, int choice) {
+  if (width < 120 || height < 120)
+    return;
+  const float w = std::min(width - 24.f, 464.f), h = 158.f;
+  const float l = (width - w) * .5f, t = (height - h) * .5f;
+  auto *draw = ImGui::GetForegroundDrawList();
+  draw->AddRectFilled({0, 0}, {width, height}, IM_COL32(0, 0, 0, 120));
+  panel(l, t, l + w, t + h);
+  nextOverlayShield = hitRect({0, 0}, {width, height});
+  label(l + 22, t + 16, text("Kaydedilmemiş değişiklikler", "Unsaved changes"), meterWarning);
+  label(l + 22, t + 48,
+        text("Ayarları kaydetmeden çıkmak istiyor musun?",
+             "Leave LfsPad settings without saving changes?"));
+
+  const char *captions[] = {
+      text("Kaydet ve çık", "Save & leave"),
+      text("Vazgeç", "Discard"),
+      text("Kal", "Stay"),
+  };
+  const OverlayClick actions[] = {
+      OverlayClick::UnsavedSave,
+      OverlayClick::UnsavedDiscard,
+      OverlayClick::UnsavedStay,
+  };
+  const float btnW = (w - 64.f) / 3.f;
+  const float btnY0 = t + 98.f, btnY1 = t + 134.f;
+  for (int i = 0; i < 3; ++i) {
+    const float bx0 = l + 22.f + float(i) * (btnW + 10.f);
+    const ImVec2 a{bx0, btnY0}, b{bx0 + btnW, btnY1};
+    const bool focus = choice == i;
+    nextOverlayTargets[i] = {hitRect(a, b), actions[i]};
+    draw->AddRectFilled(a, b, focus ? IM_COL32(36, 104, 90, 255) : IM_COL32(47, 55, 65, 255), 5);
+    if (focus)
+      draw->AddRect(a, b, meterActive, 5, 0, 1.5f);
+    const auto tw = ImGui::CalcTextSize(captions[i]).x;
+    label(bx0 + (btnW - tw) * .5f, btnY0 + 8.f, captions[i]);
+  }
 }
 } // namespace pad

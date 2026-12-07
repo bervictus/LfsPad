@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "car_specs.hpp"
 #include "core.hpp"
 #include <algorithm>
 #include <cstring>
@@ -194,13 +195,21 @@ SimState pollSim() {
         if (p[1] == 21 && n == 76 && !(p[5] & (2 | 4)) && p[73]) {
           state.localPlayer = p[3];
           ++state.localPlayerGeneration;
+          state.carCode = {};
+          const auto code = decodeCarCode(p + 40);
+          const auto len = std::min(code.size(), state.carCode.size() - 1);
+          std::memcpy(state.carCode.data(), code.data(), len);
         }
         if (((p[1] == 22 || p[1] == 23) && n == 4 && p[3] == state.localPlayer) ||
-            (p[1] == 3 && n == 4 && (p[3] == 9 || p[3] == 11 || p[3] == 12)))
+            (p[1] == 3 && n == 4 && (p[3] == 9 || p[3] == 11 || p[3] == 12))) {
           state.localPlayer = 0;
+          state.carCode = {};
+        }
         if (p[1] == 31 && n == 8) {
-          if (p[3] == state.localPlayer)
+          if (p[3] == state.localPlayer) {
             state.localPlayer = 0;
+            state.carCode = {};
+          }
           tiny(14);
         }
         if (telemetryPlayer && telemetryPlayer == state.localPlayer &&

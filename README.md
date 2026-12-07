@@ -50,12 +50,12 @@ Yarış aç, araç ayarını ve rengini düzenle, Türkçe Q ekran klavyesiyle y
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🏎️ Direksiyon Yardımı ve Eğrileri</h3>
-      Park ederken tam dönüşü korur, yüksek hızda ve virajlarda lastik kaymasına göre yumuşak karşı direksiyon desteği (<em>Dengeli</em> / <em>Güçlü</em>) ve <em>Yumuşak</em> / <em>Çok yumuşak</em> direksiyon eğrileri sunar.
+      <h3>🏎️ Direksiyon Yardımı, Drift Modu ve Ölü Bölge</h3>
+      Park ederken tam dönüşü korur; aracın gerçek dingil mesafesine göre <em>Dengeli</em>, <em>Güçlü</em> ve geniş açılı <em>Drift</em> desteği, <em>Yumuşak</em> / <em>Çok yumuşak</em> eğriler ve menüden ayrı <strong>Direksiyon ölü bölgesi</strong> ile <strong>Araç bazlı otomatik profil</strong> sunar.
     </td>
     <td width="50%" valign="top">
-      <h3>📳 Titreşim, Tetikler ve Kol Testi</h3>
-      OutSim ve InSim telemetrisine bağlı motor devri, vites, kayma ve darbe titreşimi, ayrı <code>LT</code>/<code>RT</code> gaz-fren kaydırıcıları ve adım adım <strong>Kontrolcümü test et</strong> ekranı içerir.
+      <h3>📳 Titreşim Profilleri, ABS Kilitlenmesi ve Kol Testi</h3>
+      OutSim ve InSim telemetrisine bağlı motor devri, vites, kayma, <strong>ön fren kilitlenmesi (ABS)</strong> ve darbe titreşimi; <em>Dengeli</em> / <em>Tutuş ve fren</em> / <em>Tam</em> ön ayarları, ayrı <code>LT</code>/<code>RT</code> kaydırıcıları ve <strong>Kontrolcümü test et</strong> ekranı içerir.
     </td>
   </tr>
   <tr>
@@ -64,8 +64,8 @@ Yarış aç, araç ayarını ve rengini düzenle, Türkçe Q ekran klavyesiyle y
       Sürüşte <strong>D-pad</strong> ile doğrudan sinyal ve far kontrolü, <strong>Back + LB/RB</strong> hızlı merkezinden tüm <strong>38 LFS klavye kısayolu</strong> (uzun far, sis, F9–F12, ayna, HUD), 3 oyuncu profili ve <strong>Y</strong> ile <strong>Türkçe Q</strong> ekran klavyesi.
     </td>
     <td width="50%" valign="top">
-      <h3>🔄 Güvenli Güncelleyici ve Canlı Gösterge</h3>
-      SHA-256 doğrulamalı oyun içi güncelleme denetimi, tek oyunculuda kol kopunca otomatik duraklatma ve oyunun gördüğü eksenleri gösteren şeffaf <strong>Canlı giriş göstergesi</strong>.
+      <h3>🔄 Güvenli Güncelleyici ve Sürüş Göstergesi</h3>
+      SHA-256 doğrulamalı oyun içi güncelleme denetimi, tek oyunculuda kol kopunca otomatik duraklatma, oyunun gördüğü eksenler (<em>Giriş</em>) ve anlık direksiyon yardımı / 4 tekerlek kayma <strong>Telemetri</strong> HUD’u.
     </td>
   </tr>
 </table>
@@ -141,7 +141,7 @@ LFS kapalıyken `LfsPad-<sürüm>-rfs-win32.zip` arşivini açtığın klasörde
 | **0.8C40** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
 | **0.8C41** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
 | **0.8C43** | Tam destek | Tam RVA profili doğrulandı (`src/lfs_profile.hpp`) |
-| Diğer / yeni sürümler | Güvenli mod | Yerel bellek yamaları kapatılır; sürüş özellikleri, `R3` / RFS imleci ve klavye çalışmaya devam eder |
+| Diğer / yeni sürümler | AoB + Güvenli mod | İmza taramasıyla yerel menüyü bulmaya çalışır; uyuşmazsa bellek yamaları kapatılır, sürüş ve imleç çalışır |
 
 ### Kontrolcüler
 
@@ -200,7 +200,7 @@ Windows’ta CMake ve Ninja kuruluysa proje dizininde PowerShell açıp şu iki 
 |---|---|
 | 📘 [KONTROLLER.md](KONTROLLER.md) / [CONTROLS.md](CONTROLS.md) | Ayrıntılı tuş rehberi, menü kısayolları, profiller, direksiyon yardımı ve titreşim ayarları (TR / EN) |
 | 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Yükleme zinciri, InSim / OutSim telemetrisi, yerel LFS Seçenekler entegrasyonu ve modül yapısı |
-| 📋 [CHANGELOG.md](CHANGELOG.md) | `v0.1.0` sürümünden `v0.9.0` sürümüne değişiklik geçmişi |
+| 📋 [CHANGELOG.md](CHANGELOG.md) | `v0.1.0` sürümünden `v0.10.0` sürümüne değişiklik geçmişi |
 | ✅ [VALIDATION.md](VALIDATION.md) | Otomatik çekirdek, sanal kontrolcü ve kurulum test kayıtları |
 | 🔒 [SECURITY.md](SECURITY.md) | Yerel InSim ağı, SHA-256 doğrulamalı güncelleme politikası ve açık bildirim rehberi |
 | ⚖️ [LICENSE](LICENSE) | MIT Lisansı (üçüncü taraf lisanslar paket içinde yer alır) |

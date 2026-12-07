@@ -6,6 +6,34 @@
 
 ---
 
+## [v0.10.0] — 2026-12-07
+
+### Türkçe
+- **Sürüş ve hissiyat paketi (`src/car_specs.hpp`, `src/steering_help.hpp`, `src/rumble.hpp`, `src/controller_axes.hpp`, `src/hud.cpp`):**
+  - **Drift** direksiyon yardımı modu, 20 resmî LFS aracı için gerçek dingil mesafesi (`carWheelbase`) tabanlı Ackermann ölçeklemesi ve bağımsız direksiyon ölü bölgesi (`SteeringDeadzonePercent`) eklendi.
+  - Ön fren kilitleme (**ABS**, ~18 Hz darbe) titreşim geri bildirimi ile **Dengeli / Tutuş + Fren / Tam** (`RumbleMode`) seçenekleri eklendi; motor alt eşik koruması (`rumbleMotorFloor`) uygulandı.
+  - Araca göre otomatik profil geçişi (`AutoCarProfile`, `[CarProfiles]` INI bölümü) ve canlı sürüş telemetri göstergesi (`InputMonitor`: `Kapalı / Giriş / Telemetri / İkisi de`) eklendi.
+- **Dayanıklılık, AoB tarayıcı ve saf C# kurulum motoru (`tools/setup/LfsPadInstaller.cs`, `tools/setup/LfsPadSetup.cs`, `src/lfs_scanner.hpp`, `src/menu_nav.cpp`, `src/settings_ui.cpp`):**
+  - Kurulum/kaldırma/güncelleme/tanılama için `powershell.exe` bağımlılığı olmayan saf C# kurulum motoru (`LfsPadInstaller`) ve kurulum sihirbazına **Tanıla / Onar…** penceresi eklendi.
+  - Bilinmeyen LFS sürümlerinde 22 temel yerel Seçenekler/menü RVA'sını çözen AoB PE32 `.text` tarayıcısı (`discoverLfsProfileFromImage`, `"auto (AoB)"`), kaydedilmemiş ayarlar çıkış uyarısı (`Kaydet ve çık / Vazgeç / Kal`) ve `menu_nav.cpp` tablo/etiket önbelleği eklendi.
+- **Sürüş kısayolu ve DirectInput düzeltmeleri (`src/platform.cpp`, `src/controller_axes.hpp`, `src/driving_shortcuts.hpp`, `src/rumble.hpp`, `src/hud.cpp`, `src/runtime.cpp`):**
+  - `c_dfDIJoystick2` (`DIDFT_ANYINSTANCE`) formatındaki buton indeksleme hatası giderildi; `Back` tuşunun LFS duraklatma menüsünü açması engellendi ve Hızlı Menü / `InputDrain` / tuş göstergesi DirectInput yalıtımı düzeltildi.
+  - Sol sinyal (`/press 7`), sağ sinyal (`/press 8`) ve dörtlüler (`/press 9`) tekrar basıldığında `/press 0` ile kapanacak şekilde aç-kapa (`IndicatorToggleTracker` + canlı `IS_AII ShowLights` senkronu) yapıldı ve alttaki sürüş kısayolu bildirim şeridi kaldırıldı.
+
+### English
+- **Driving & feel package (`src/car_specs.hpp`, `src/steering_help.hpp`, `src/rumble.hpp`, `src/controller_axes.hpp`, `src/hud.cpp`):**
+  - Added **Drift** steering assist mode, real wheelbase (`carWheelbase`) Ackermann scaling across 20 official LFS cars, and an independent steering deadzone (`SteeringDeadzonePercent`).
+  - Added front brake lockup (**ABS**, ~18 Hz pulse) rumble, selectable `RumbleMode` (`Balanced` / `Grip & Brake` / `Full`), and motor floor deadband (`rumbleMotorFloor`).
+  - Added automatic per-car profile switching (`AutoCarProfile`, `[CarProfiles]` INI section) and a live driving telemetry HUD (`InputMonitor`: `Off / Input / Telemetry / Both`).
+- **Resilience, AoB scanner & pure C# installer (`tools/setup/LfsPadInstaller.cs`, `tools/setup/LfsPadSetup.cs`, `src/lfs_scanner.hpp`, `src/menu_nav.cpp`, `src/settings_ui.cpp`):**
+  - Replaced `powershell.exe` setup/repair execution with a zero-dependency pure C# installer engine (`LfsPadInstaller`) and added a **Diagnose / Repair…** dialog in `LfsPadSetup.exe`.
+  - Added a PE32 `.text` AoB fallback scanner (`discoverLfsProfileFromImage`, `"auto (AoB)"`) resolving all 22 core Options/menu RVAs on unknown LFS builds, an unsaved-settings guard (`Save & leave / Discard / Stay`), and native menu table/label caching in `src/menu_nav.cpp`.
+- **Driving shortcut & DirectInput fixes (`src/platform.cpp`, `src/controller_axes.hpp`, `src/driving_shortcuts.hpp`, `src/rumble.hpp`, `src/hud.cpp`, `src/runtime.cpp`):**
+  - Fixed DirectInput `DIDFT_ANYINSTANCE` (`c_dfDIJoystick2`) button-index resolution so `Back` no longer leaks into LFS's native pause menu and Quick Menu / `InputDrain` / Input Monitor button filtering works accurately.
+  - Made Left Indicator, Right Indicator, and Hazard Lights driving shortcuts toggle ON/OFF cleanly on repeat presses (`IndicatorToggleTracker` synced via `IS_AII ShowLights`), and removed the bottom driving-shortcut toast banner.
+
+---
+
 ## [v0.9.0] — 2026-12-07
 
 ### Türkçe

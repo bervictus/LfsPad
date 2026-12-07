@@ -36,7 +36,15 @@ struct ListSelection {
   int first = 0;
 };
 
-enum class OverlayClick { None, UpdateAccept, UpdateLater, KeyboardFirst };
+enum class OverlayClick {
+  None,
+  UpdateAccept,
+  UpdateLater,
+  UnsavedSave,
+  UnsavedDiscard,
+  UnsavedStay,
+  KeyboardFirst
+};
 struct OverlayTarget {
   RECT rect{};
   OverlayClick action{};
@@ -53,6 +61,7 @@ struct Config : PlayerInputSettings {
   int slot = -1;
   bool diagnostics = false;
   bool autoUpdate = true;
+  bool autoCarProfile = false;
 };
 
 enum Action {
@@ -90,11 +99,14 @@ enum PadButton {
 enum SettingRow {
   controllerSetting,
   profileSetting,
+  autoCarProfileSetting,
   languageSetting,
   controllerIconsSetting,
   deadzoneSetting,
+  steeringDeadzoneSetting,
   cursorSpeedSetting,
   rumbleSetting,
+  rumbleModeSetting,
   steeringSetting,
   steeringHelpSetting,
   quickMenuSetting,
@@ -107,6 +119,7 @@ enum SettingRow {
   firstDrivingShortcutSetting = firstBindingSetting + 9,
   settingCount = firstDrivingShortcutSetting + 8
 };
+static_assert(settingCount <= 40, "SettingRow indices must stay within nativeOptions action stride");
 
 enum class UpdateView { Idle, Checking, Offer, Downloading, Current, Failed };
 
@@ -169,7 +182,8 @@ extern ShortcutMappings savedShortcuts;
 extern int inputSlot;
 extern ControllerId activeSlot;
 extern bool playStationCaptions;
-extern bool missingSlot, settingsSaveFailed;
+extern bool missingSlot, settingsSaveFailed, settingsDirty, settingsUnsavedPrompt;
+extern int settingsUnsavedChoice;
 extern bool settings, cursorMode, keyboard, manualKeyboard, adjustingSlider;
 extern int selected;
 extern SettingsNavigation settingsNav;
@@ -177,7 +191,23 @@ extern Rect settingsFocusRect;
 extern bool settingsFocusValid, settingsConnected, settingsClutchAvailable,
     clutchUnavailableNotice, rumbleZeroNotice;
 extern const char *settingsProfileVersion;
+extern std::string settingsCarCode;
 extern DWORD vibrationPreviewResult;
+
+struct DrivingHudSnapshot {
+  bool freshTelemetry = false;
+  bool hasWheels = false;
+  bool assistActive = false;
+  SteeringHelp assistMode = SteeringHelp::Off;
+  float lockLimit = 1.f;
+  float correction = 0.f;
+  float sentSteering = 0.f;
+  std::array<float, 4> wheelSlip{};
+  std::array<bool, 4> wheelTouching{};
+  bool frontBrakeLockup = false;
+  float rumbleLeft = 0.f, rumbleRight = 0.f;
+  std::array<char, 8> carCode{};
+};
 extern KeyboardSelection gameKeys, profileKeys;
 extern bool modsText, gameTextEntry, dismissedText, profileNaming;
 extern std::wstring profileNameDraft;
@@ -311,9 +341,14 @@ void drawInputMeter(float width, float y, const XINPUT_GAMEPAD &gamepad,
                     bool connected, ControllerId slot, bool singlePad,
                     const DrivingInputSample &sample);
 void executeDrivingShortcut(int index, double now);
+void resetIndicatorTracker();
+void observeIndicatorLights(std::uint32_t showLights, double now);
+void showDrivingToast(std::string message, double now, double duration = 1.8);
 void clearDrivingToast();
 bool drivingToastVisible(double now);
 void drawDrivingToast(float width, float height);
+void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot &hud);
+void drawUnsavedSettingsPrompt(float width, float height, int choice);
 void drawQuickMenu(float width, float height, QuickAction selection,
                    const QuickHubState &hub);
 void applyQuickAction(QuickAction action);

@@ -284,6 +284,57 @@ try {
         [Convert]::ToBase64String($legacyPrefix)) 'autoexec retains original legacy encoded bytes'
     & "$projectRoot\tools\sync-builds.ps1" -VerifyOnly
     Check $true 'LFS build hash table stays synchronized across C++ and scripts'
+
+    # Pure C# LfsPadInstaller verification (install, cross-compat uninstall, diagnose, repair, update)
+    $buildsCs="$fixtureRoot\LfsPadSupportedBuilds.cs"
+    & "$projectRoot\tools\sync-builds.ps1" -CSharpOutput $buildsCs
+    Add-Type -Path @("$projectRoot\tools\setup\LfsPadInstaller.cs", $buildsCs)
+    $payloadDir=Join-Path $fixtureRoot 'cs-payload'
+    [IO.Directory]::CreateDirectory("$payloadDir\tools") | Out-Null
+    Copy-Item -LiteralPath $builtDll -Destination "$payloadDir\dxgi.dll"
+    Copy-Item -LiteralPath "$projectRoot\LfsPad.ini" -Destination "$payloadDir\LfsPad.ini"
+    Copy-Item -LiteralPath "$projectRoot\tools\install-common.ps1","$projectRoot\tools\install.ps1","$projectRoot\tools\update.ps1" -Destination "$payloadDir\tools"
+    $payload=[LfsPadSetup.PayloadProvider]::FromDirectory($payloadDir)
+    $dllBytes=[IO.File]::ReadAllBytes($builtDll)
+
+    $csRoot=New-Fixture 'csharp-install'
+    $res=[LfsPadSetup.LfsPadInstaller]::InstallOrUpdate($csRoot, $payload, $true, $false)
+    Check ($res.Outcome -eq [LfsPadSetup.InstallOutcome]::Installed -and
+           (Get-FileHash -LiteralPath "$csRoot\dxgi.dll").Hash -eq $currentHash -and
+           [IO.File]::ReadAllText("$csRoot\data\script\autoexec.lfs").Contains('/insim 29999') -and
+           [IO.File]::Exists("$csRoot\addons\LfsPad\installation.json") -and
+           [IO.File]::Exists("$csRoot\addons\LfsPad\update\update.ps1")) 'pure C# installer installs identically'
+
+    $diagOk=[LfsPadSetup.LfsPadInstaller]::Diagnose($csRoot, $dllBytes, $true)
+    Check ($diagOk.BuildVersion -ne $null -and !$diagOk.CanRepair) 'C# Diagnose reports healthy install cleanly'
+
+    Uninstall $csRoot
+    Check (![IO.File]::Exists("$csRoot\dxgi.dll") -and ![IO.File]::Exists("$csRoot\addons\LfsPad\installation.json")) 'PowerShell uninstaller removes pure C# installation cleanly'
+
+    Install $csRoot
+    $resUn=[LfsPadSetup.LfsPadInstaller]::Uninstall($csRoot, $true)
+    Check ($resUn.Outcome -eq [LfsPadSetup.InstallOutcome]::Uninstalled -and ![IO.File]::Exists("$csRoot\dxgi.dll")) 'pure C# uninstaller removes PowerShell installation cleanly'
+
+    # Diagnose + Repair test: drift DLL and erase /insim while preserving custom INI
+    [LfsPadSetup.LfsPadInstaller]::InstallOrUpdate($csRoot, $payload, $false, $false) | Out-Null
+    [IO.File]::AppendAllText("$csRoot\LfsPad.ini","`r`n; keep user edit")
+    $customIniHash=(Get-FileHash -LiteralPath "$csRoot\LfsPad.ini").Hash
+    [IO.File]::AppendAllText("$csRoot\dxgi.dll",'tampered')
+    [IO.File]::WriteAllText("$csRoot\data\script\autoexec.lfs",'// wiped')
+    $diagBad=[LfsPadSetup.LfsPadInstaller]::Diagnose($csRoot, $dllBytes, $true)
+    Check ($diagBad.CanRepair) 'C# Diagnose detects tampered DLL and missing /insim as repairable'
+    $resRep=[LfsPadSetup.LfsPadInstaller]::InstallOrUpdate($csRoot, $payload, $false, $true)
+    Check ($resRep.Outcome -eq [LfsPadSetup.InstallOutcome]::Repaired -and
+           (Get-FileHash -LiteralPath "$csRoot\dxgi.dll").Hash -eq $currentHash -and
+           [IO.File]::ReadAllText("$csRoot\data\script\autoexec.lfs").Contains('/insim 29999') -and
+           (Get-FileHash -LiteralPath "$csRoot\LfsPad.ini").Hash -eq $customIniHash) 'C# Repair fixes DLL and /insim while preserving LfsPad.ini'
+
+    # C# Update check
+    Copy-Item -LiteralPath $update -Destination "$payloadDir\dxgi.dll" -Force
+    $resUpd=[LfsPadSetup.LfsPadInstaller]::InstallOrUpdate($csRoot, $payload, $false, $false)
+    Check ($resUpd.Outcome -eq [LfsPadSetup.InstallOutcome]::Updated -and
+           (Get-FileHash -LiteralPath "$csRoot\dxgi.dll").Hash -eq $updateHash) 'pure C# updater updates DLL cleanly'
+
     Write-Output "$script:checks installation checks passed"
 } finally {
     # Resolve and validate the entire recursive deletion target before use.

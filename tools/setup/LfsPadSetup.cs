@@ -662,6 +662,7 @@ namespace LfsPadSetup
         private readonly RoundedTextBoxHost folderHost = new RoundedTextBoxHost();
         private readonly WizardButton browse = new WizardButton { Kind = WizardButtonKind.Secondary, Size = new Size(100, 32) };
         private readonly WizardButton remove = new WizardButton { Kind = WizardButtonKind.DangerOutline, Size = new Size(168, 32) };
+        private readonly WizardButton diagnose = new WizardButton { Kind = WizardButtonKind.Secondary, Size = new Size(168, 32) };
         private readonly ModernProgressBar progress = new ModernProgressBar();
 
         private readonly LinkLabel license = new LinkLabel { AutoSize = true };
@@ -748,6 +749,8 @@ namespace LfsPadSetup
 
             remove.Location = new Point(28, 274);
             bodyPanel.Controls.Add(remove);
+            diagnose.Location = new Point(206, 274);
+            bodyPanel.Controls.Add(diagnose);
 
             // Working page controls
             progress.Bounds = new Rectangle(28, 134, 458, 10);
@@ -800,6 +803,7 @@ namespace LfsPadSetup
             back.Click += delegate { page = Page.Welcome; RefreshActions(); };
             cancel.Click += delegate { Close(); };
             remove.Click += async delegate { await Apply(true); };
+            diagnose.Click += delegate { ShowDiagnostics(); };
             folderHost.Inner.TextChanged += delegate
             {
                 StartBuildProbe(folderHost.Inner.Text.Trim());
@@ -859,23 +863,7 @@ namespace LfsPadSetup
 
         private static string DetectGameBuild(string root)
         {
-            try
-            {
-                string exePath = Path.Combine(root, "LFS.exe");
-                if (!File.Exists(exePath))
-                    return null;
-                using (var sha = SHA256.Create())
-                using (var exe = File.Open(exePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                {
-                    string hash = BitConverter.ToString(sha.ComputeHash(exe)).Replace("-", "");
-                    foreach (var b in SupportedBuilds.All)
-                        if (String.Equals(b.Hash, hash, StringComparison.OrdinalIgnoreCase))
-                            return b.Version;
-                }
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            return null;
+            return LfsPadInstaller.DetectGameBuild(root);
         }
 
         private static bool HasGame(string root)
@@ -1005,6 +993,7 @@ namespace LfsPadSetup
             folderLabel.Text = Ui.T("Live for Speed kurulum klasörü", "Live for Speed installation folder");
             browse.Text = Ui.T("Göz at…", "Browse…");
             remove.Text = Ui.T("LfsPad’i Kaldır…", "Uninstall LfsPad…");
+            diagnose.Text = Ui.T("Tanıla / Onar…", "Diagnose / Repair…");
             license.Text = Ui.T("Üçüncü taraf lisansları", "Third-party licenses");
             back.Text = Ui.T("← Geri", "← Back");
             cancel.Text = Ui.T("İptal", "Cancel");
@@ -1017,6 +1006,8 @@ namespace LfsPadSetup
             folderHost.Visible = page == Page.Folder;
             browse.Visible = page == Page.Folder;
             remove.Visible = page == Page.Folder && installed;
+            diagnose.Visible = page == Page.Folder && valid;
+            diagnose.Location = new Point(installed ? 206 : 28, 274);
             progress.Visible = page == Page.Working;
 
             back.Visible = page == Page.Folder;
@@ -1525,104 +1516,133 @@ namespace LfsPadSetup
             }
         }
 
-        private static void Extract(string name, string destination)
+        private static byte[] GetResourceBytes(string name)
         {
             using (Stream source = GetResource(name))
-            using (FileStream target = File.Open(destination, FileMode.CreateNew, FileAccess.Write))
-                source.CopyTo(target);
+            using (var ms = new MemoryStream())
+            {
+                source.CopyTo(ms);
+                return ms.ToArray();
+            }
         }
 
-        private static string QuotePath(string path)
+        private static PayloadProvider CreateEmbeddedPayload()
         {
-            return "\"" + path + new string('\\', path.Length - path.TrimEnd('\\').Length) + "\"";
+            return new PayloadProvider(delegate(string name)
+            {
+                Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
+                if (stream == null)
+                    return null;
+                using (stream)
+                using (var ms = new MemoryStream())
+                {
+                    stream.CopyTo(ms);
+                    return ms.ToArray();
+                }
+            });
+        }
+
+        private void ShowDiagnostics()
+        {
+            string root = folderHost.Inner.Text.Trim();
+            if (!HasGame(root))
+                return;
+            byte[] dllBytes = GetResourceBytes("dxgi.dll");
+            DiagnosticReport report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
+
+            using (var dialogFont = new Font("Segoe UI", 9f))
+            using (var boxFont = new Font("Consolas", 8.75f))
+            using (var dialog = new Form
+            {
+                Text = Ui.T("LfsPad Tanılama ve Onarım", "LfsPad Diagnostics & Repair"),
+                StartPosition = FormStartPosition.CenterParent,
+                ClientSize = new Size(620, 440),
+                BackColor = Color.White,
+                MinimizeBox = false,
+                Font = dialogFont,
+                Icon = this.Icon
+            })
+            {
+                var box = new TextBox
+                {
+                    Text = report.FormatSummary(Ui.English),
+                    ReadOnly = true,
+                    Multiline = true,
+                    ScrollBars = ScrollBars.Vertical,
+                    Dock = DockStyle.Fill,
+                    BackColor = Color.White,
+                    Font = boxFont,
+                    BorderStyle = BorderStyle.FixedSingle
+                };
+                var bottom = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(248, 250, 252) };
+                var repairBtn = new WizardButton
+                {
+                    Kind = WizardButtonKind.Primary,
+                    Text = Ui.T("Kurulumu Onar", "Repair Installation"),
+                    Size = new Size(150, 32),
+                    Location = new Point(16, 10),
+                    Enabled = report.CanRepair
+                };
+                var logBtn = new WizardButton
+                {
+                    Kind = WizardButtonKind.Secondary,
+                    Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder"),
+                    Size = new Size(124, 32),
+                    Location = new Point(176, 10)
+                };
+                var close = new WizardButton
+                {
+                    Kind = WizardButtonKind.Secondary,
+                    Text = Ui.T("Kapat", "Close"),
+                    Size = new Size(92, 32),
+                    Location = new Point(512, 10)
+                };
+                repairBtn.Click += delegate
+                {
+                    try
+                    {
+                        InstallResult res = LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.English, true);
+                        report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
+                        box.Text = report.FormatSummary(Ui.English);
+                        repairBtn.Enabled = report.CanRepair;
+                        logBtn.Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder");
+                        RefreshActions();
+                        MessageBox.Show(dialog, res.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(dialog, ex.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                };
+                logBtn.Click += delegate
+                {
+                    try
+                    {
+                        if (File.Exists(report.LogPath))
+                            Process.Start("explorer.exe", "/select,\"" + report.LogPath + "\"");
+                        else if (Directory.Exists(report.GameDirectory))
+                            Process.Start("explorer.exe", "\"" + report.GameDirectory + "\"");
+                    }
+                    catch { }
+                };
+                close.Click += delegate { dialog.Close(); };
+                bottom.Controls.Add(repairBtn);
+                bottom.Controls.Add(logBtn);
+                bottom.Controls.Add(close);
+                dialog.CancelButton = close;
+                dialog.Controls.Add(box);
+                dialog.Controls.Add(bottom);
+                dialog.ShowDialog(this);
+            }
         }
 
         private static string RunOperation(string root, bool uninstall)
         {
-            bool update = !uninstall && HasInstallation(root);
             if (root.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || root.Contains("\""))
                 throw new InvalidOperationException(Ui.T("Oyun klasörünün yolu geçersiz.", "The game folder path is invalid."));
-            string staging = Path.Combine(Path.GetTempPath(), "LfsPadSetup-" + Guid.NewGuid().ToString("N"));
-            string tools = Path.Combine(staging, "tools");
-            string scriptName = uninstall ? "uninstall.ps1" : "install.ps1";
-            string script = Path.Combine(tools, scriptName);
-            string common = Path.Combine(tools, "install-common.ps1");
-            string worker = Path.Combine(tools, "update.ps1");
-            string dll = Path.Combine(staging, "dxgi.dll");
-            string ini = Path.Combine(staging, "LfsPad.ini");
-            try
-            {
-                Directory.CreateDirectory(tools);
-                Extract("install-common.ps1", common);
-                Extract(scriptName, script);
-                if (!uninstall)
-                {
-                    Extract("update.ps1", worker);
-                    Extract("dxgi.dll", dll);
-                    Extract("LfsPad.ini", ini);
-                    if (Ui.English)
-                        File.WriteAllText(ini, File.ReadAllText(ini).Replace("Language=tr", "Language=en"));
-                }
-                string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-                var start = new ProcessStartInfo
-                {
-                    FileName = powershell,
-                    Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File " +
-                        QuotePath(script) + " -GameDirectory " + QuotePath(root) +
-                        (update ? " -Update" : ""),
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    WorkingDirectory = staging,
-                };
-                start.EnvironmentVariables.Remove("PSModulePath");
-                using (var process = Process.Start(start))
-                {
-                    Task<string> output = process.StandardOutput.ReadToEndAsync();
-                    Task<string> errors = process.StandardError.ReadToEndAsync();
-                    process.WaitForExit();
-                    if (process.ExitCode != 0)
-                    {
-                        string detail = errors.Result.Trim();
-                        if (detail.Contains("Close LFS before"))
-                            detail = Ui.T("LFS açık. Oyunu kapatıp tekrar dene.", "Close LFS and try again.");
-                        else if (detail.Contains("Only verified LFS builds") ||
-                                 detail.Contains("Only the verified 0.8C38"))
-                            detail = Ui.T("Bu klasörde doğrulanmamış bir LFS sürümü var. Desteklenen bir LFS sürümünün kurulu olduğu klasörü seç.", "Select a folder containing a supported LFS build.");
-                        else if (detail.Contains("Invalid InSim port in autoexec.lfs"))
-                            detail = Ui.T("autoexec.lfs dosyasındaki InSim portu geçersiz. /insim komutunda 1 ile 65535 arasında bir port kullan.", "The InSim port in autoexec.lfs is invalid. Use a port from 1 to 65535 after /insim.");
-                        else if (detail.Contains("Another dxgi.dll is already installed"))
-                            detail = Ui.T("Oyun klasöründe başka bir moda ait dxgi.dll var. Kurulum bu dosyayı değiştirmedi.", "The game folder already contains a dxgi.dll from another mod. Setup left that file in place.");
-                        if (detail.Length == 0)
-                            detail = Ui.T("Kurulum betiği hata koduyla kapandı (", "Setup returned error code (") + process.ExitCode + ").";
-                        throw new InvalidOperationException(detail);
-                    }
-                    if (uninstall)
-                        return Ui.T("LfsPad oyun klasöründen kaldırıldı.", "LfsPad has been uninstalled.");
-                    if (output.Result.Contains("already installed"))
-                        return Ui.T("Bu LfsPad sürümü zaten kurulu.", "This version is already installed.");
-                    return update ? Ui.T("LfsPad başarıyla güncellendi. LFS’yi açabilirsin.", "LfsPad has been updated. You can start LFS.") :
-                                    Ui.T("LfsPad başarıyla kuruldu. LFS’yi açabilirsin.", "LfsPad is installed. You can start LFS.");
-                }
-            }
-            finally
-            {
-                try
-                {
-                    File.Delete(script);
-                    File.Delete(common);
-                    File.Delete(worker);
-                    File.Delete(dll);
-                    File.Delete(ini);
-                    if (Directory.Exists(tools))
-                        Directory.Delete(tools);
-                    if (Directory.Exists(staging))
-                        Directory.Delete(staging);
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            if (uninstall)
+                return LfsPadInstaller.Uninstall(root, Ui.English).Message;
+            return LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.English, false).Message;
         }
     }
 }

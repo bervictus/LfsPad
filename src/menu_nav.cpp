@@ -1,8 +1,11 @@
 #include "runtime_state.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
+#include <unordered_map>
 
 namespace pad {
 std::vector<Item> items;
@@ -38,7 +41,19 @@ bool validMenuRect(const Rect &r) {
          std::isfinite(r.b) && r.r - r.l >= .001f && r.b - r.t >= .001f &&
          r.l >= -1.01f && r.r <= 1.01f && r.t >= -1.01f && r.b <= 1.01f;
 }
-void clearGatheredState() {
+struct GatherCache {
+  bool valid = false;
+  int count = 0;
+  uintptr_t modal = 0;
+  bool inGarageMode = false;
+  unsigned mainMenuSelection = 0;
+  bool raceMenu = false;
+  std::array<NativeItem, 1024> snapshot{};
+};
+static GatherCache gatherCache;
+static std::unordered_map<uintptr_t, std::string> labelCache;
+
+static void resetGatheredFields() {
   items.clear();
   list.kind = ListKind::None;
   list.entries.clear();
@@ -61,16 +76,33 @@ void clearGatheredState() {
   raceFinishItem = -1;
   raceResumeItem = -1;
 }
+void clearGatheredState() {
+  resetGatheredFields();
+  gatherCache.valid = false;
+  labelCache.clear();
+}
 bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) {
-  const bool garageContext = garageRoot || garageViewer || garageSkins || garageModal;
-  clearGatheredState();
-  if (!profile.buttonCount || !profile.buttonTable)
+  if (!profile.buttonCount || !profile.buttonTable) {
+    clearGatheredState();
     return false;
-  bool raceMenu = false;
+  }
   const int count = *reinterpret_cast<const int *>(imageBase + profile.buttonCount);
-  if (count < 0 || count > 1024)
+  if (count < 0 || count > 1024) {
+    clearGatheredState();
     return false;
+  }
   auto native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
+  if (gatherCache.valid && gatherCache.count == count && gatherCache.modal == modal &&
+      gatherCache.inGarageMode == inGarageMode &&
+      gatherCache.mainMenuSelection == mainMenuSelection &&
+      (count == 0 ||
+       std::memcmp(gatherCache.snapshot.data(), native, std::size_t(count) * sizeof(NativeItem)) == 0))
+    return gatherCache.raceMenu;
+
+  const bool garageContext = garageRoot || garageViewer || garageSkins || garageModal;
+  resetGatheredFields();
+  labelCache.clear();
+  bool raceMenu = false;
   const auto raceMenuCallback = profile.raceMenuCallback ? uintptr_t(imageBase + profile.raceMenuCallback) : 0;
   bool viewerLight = false, viewerLod = false;
   for (int i = 0; modal && i < count; ++i) {
@@ -233,6 +265,14 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
       }));
     }
   }
+  gatherCache.count = count;
+  gatherCache.modal = modal;
+  gatherCache.inGarageMode = inGarageMode;
+  gatherCache.mainMenuSelection = mainMenuSelection;
+  gatherCache.raceMenu = raceMenu;
+  if (count > 0)
+    std::memcpy(gatherCache.snapshot.data(), native, std::size_t(count) * sizeof(NativeItem));
+  gatherCache.valid = true;
   return raceMenu;
 }
 void releaseMouse() {
@@ -305,10 +345,15 @@ int listSlot(int item, const ListView &view) {
   return it == view.entries.end() ? -1 : int(it - view.entries.begin());
 }
 std::string nativeLabel(uintptr_t addressValue) {
+  if (!addressValue)
+    return {};
+  const auto cached = labelCache.find(addressValue);
+  if (cached != labelCache.end())
+    return cached->second;
   // Only the verified list label descriptors carry plain text here.
   MEMORY_BASIC_INFORMATION region{};
   auto address = reinterpret_cast<const char *>(addressValue);
-  if (!address || !VirtualQuery(address, &region, sizeof(region)) ||
+  if (!VirtualQuery(address, &region, sizeof(region)) ||
       region.State != MEM_COMMIT || (region.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
     return {};
   auto room = reinterpret_cast<uintptr_t>(region.BaseAddress) + region.RegionSize - addressValue;
@@ -316,7 +361,10 @@ std::string nativeLabel(uintptr_t addressValue) {
   auto size = std::min(sizeof(name) - 1, size_t(room));
   if (!ReadProcessMemory(GetCurrentProcess(), address, name, size, nullptr))
     return {};
-  return name;
+  std::string result(name);
+  if (labelCache.size() < 256)
+    labelCache.emplace(addressValue, result);
+  return result;
 }
 static unsigned listLabel(const ListItem &entry) {
   auto name = nativeLabel(entry.text);

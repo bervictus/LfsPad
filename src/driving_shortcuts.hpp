@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -207,6 +208,74 @@ struct QuickHubState {
     const auto &cat = drivingShortcutCategories[tab - 1];
     const int clamped = std::clamp(row[tab - 1], 0, cat.count - 1);
     return cat.first + clamped;
+  }
+};
+
+enum class IndicatorState : unsigned char { Off = 0, Left = 1, Right = 2, Hazard = 3 };
+
+struct IndicatorToggleTracker {
+  static constexpr std::uint32_t dlSignalL = 1u << 5;
+  static constexpr std::uint32_t dlSignalR = 1u << 6;
+  static constexpr double graceSeconds = 0.35;
+  static constexpr double blinkHoldSeconds = 1.50;
+
+  IndicatorState state = IndicatorState::Off;
+  double lastSeenL = -10.0;
+  double lastSeenR = -10.0;
+  double lastCommandAt = -10.0;
+
+  void reset() {
+    state = IndicatorState::Off;
+    lastSeenL = lastSeenR = lastCommandAt = -10.0;
+  }
+
+  void observeShowLights(std::uint32_t showLights, double now) {
+    if (now - lastCommandAt < graceSeconds)
+      return;
+    if (showLights & dlSignalL)
+      lastSeenL = now;
+    if (showLights & dlSignalR)
+      lastSeenR = now;
+    const bool lOn = (now - lastSeenL) <= blinkHoldSeconds;
+    const bool rOn = (now - lastSeenR) <= blinkHoldSeconds;
+    if (lOn && rOn)
+      state = IndicatorState::Hazard;
+    else if (lOn)
+      state = IndicatorState::Left;
+    else if (rOn)
+      state = IndicatorState::Right;
+    else
+      state = IndicatorState::Off;
+  }
+
+  const char *commandForShortcut(int shortcutIndex, double now) {
+    if (shortcutIndex < 0 || shortcutIndex >= int(drivingShortcuts.size()))
+      return nullptr;
+    IndicatorState target = IndicatorState::Off;
+    if (shortcutIndex == 0)
+      target = IndicatorState::Left;
+    else if (shortcutIndex == 1)
+      target = IndicatorState::Right;
+    else if (shortcutIndex == 2)
+      target = IndicatorState::Hazard;
+    else {
+      if (shortcutIndex == 3 || shortcutIndex == 10) { // ind_off or lights_all_off
+        state = IndicatorState::Off;
+        lastSeenL = lastSeenR = -10.0;
+        lastCommandAt = now;
+      }
+      return drivingShortcuts[shortcutIndex].command;
+    }
+    lastCommandAt = now;
+    if (state == target) {
+      state = IndicatorState::Off;
+      lastSeenL = lastSeenR = -10.0;
+      return "/press 0";
+    }
+    state = target;
+    lastSeenL = (target == IndicatorState::Left || target == IndicatorState::Hazard) ? now : -10.0;
+    lastSeenR = (target == IndicatorState::Right || target == IndicatorState::Hazard) ? now : -10.0;
+    return drivingShortcuts[shortcutIndex].command;
   }
 };
 } // namespace pad

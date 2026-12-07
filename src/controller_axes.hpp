@@ -16,7 +16,7 @@ inline bool drivingInputActive(int steering, int deadzone, int brake, int thrott
 }
 
 enum class SteeringCurve : unsigned { Linear, Soft, ExtraSoft };
-enum class SteeringHelp : unsigned { Off, Balanced, Strong };
+enum class SteeringHelp : unsigned { Off, Balanced, Strong, Drift };
 
 inline constexpr unsigned fullSteering = 1000;
 
@@ -25,9 +25,11 @@ struct SteeringResponse {
   unsigned limit = fullSteering;
   int correction = 0;
   unsigned softening = 0;
+  unsigned deadzone = 0;
 
   bool active() const {
-    return curve != SteeringCurve::Linear || limit != fullSteering || correction || softening;
+    return curve != SteeringCurve::Linear || limit != fullSteering || correction ||
+           softening || deadzone != 0;
   }
 };
 
@@ -40,7 +42,13 @@ inline std::int32_t curvedSteering(std::int32_t value, std::int32_t minimum,
   const auto span = delta < 0 ? std::int64_t(centre) - minimum : std::int64_t(maximum) - centre;
   if (!span)
     return value;
-  const double position = double(delta) / double(span);
+  const double rawPos = double(delta) / double(span);
+  const double dz = std::clamp(double(response.deadzone) / fullSteering, 0.0, 0.25);
+  double position = rawPos;
+  if (dz > 0.) {
+    const double mag = std::abs(rawPos);
+    position = mag <= dz ? 0. : std::copysign((mag - dz) / (1. - dz), rawPos);
+  }
   const double stick = std::abs(position);
   const bool driverCorrecting = position * response.correction > 0.;
   const double restore = driverCorrecting
@@ -86,6 +94,21 @@ inline SteeringResponse requestedSteering(std::uint64_t request, bool xinput,
   return {SteeringCurve(request & 3), unsigned((request >> 3) & 1023),
           int((request >> 13) & 1023) - 512, unsigned(request >> 55)};
 }
+inline std::uint64_t steeringDeadzoneRequest(unsigned deadzonePermille, bool xinput,
+                                             std::uint32_t vidpid) {
+  const unsigned dz = std::min(deadzonePermille, 250u);
+  if (!dz || (!xinput && !vidpid))
+    return 0;
+  return (std::uint64_t(dz) << 33) | (xinput ? (std::uint64_t(1) << 32) : 0ull) |
+         std::uint64_t(vidpid);
+}
+inline unsigned requestedSteeringDeadzone(std::uint64_t request, bool xinput,
+                                          std::uint32_t vidpid) {
+  if (!request || bool((request >> 32) & 1) != xinput ||
+      (!xinput && std::uint32_t(request) != vidpid))
+    return 0;
+  return std::min(unsigned(request >> 33), 250u);
+}
 
 struct RumbleControllerChoice {
   std::int64_t previous;
@@ -125,5 +148,9 @@ inline int playStationButtonIndex(unsigned instance) {
   // Windows exposes Square, Cross, Circle, Triangle before the shoulders.
   constexpr int indices[]{2, 0, 1, 3, 4, 5, -1, -1, 6, 7, 8, 9};
   return instance < sizeof(indices) / sizeof(*indices) ? indices[instance] : -1;
+}
+inline int directInputButtonInstance(unsigned dwType, int sequentialIndex) {
+  const unsigned instance = (dwType >> 8) & 0xffffu;
+  return instance == 0xffffu ? sequentialIndex : int(instance);
 }
 } // namespace pad

@@ -1,5 +1,6 @@
 #include "core.hpp"
 #include "controller_axes.hpp"
+#include "lfs_scanner.hpp"
 #include "runtime.hpp"
 #include <bcrypt.h>
 #include <cstddef>
@@ -25,6 +26,7 @@ std::atomic<bool> monitorInput{false};
 std::atomic<int> pedalSlot{-1};
 std::atomic<std::uint64_t> nativePedals{0};
 std::atomic<std::uint64_t> steeringAssist{0};
+std::atomic<std::uint64_t> steeringDeadzone{0};
 std::atomic<bool> stopping{false};
 std::wstring path(const wchar_t *name) {
   wchar_t p[32768];
@@ -93,11 +95,43 @@ static const LfsBuildProfile *detectBuildProfile() {
   if (alg)
     BCryptCloseAlgorithmProvider(alg, 0);
   const LfsBuildProfile *profile = ok ? findLfsProfile(digest) : nullptr;
-  if (profile)
+  if (profile) {
     log("LFS build validation: PASS (%s)", profile->version);
-  else
-    log("LFS build validation: UNSUPPORTED - native menu disabled, driving features active");
-  return profile;
+    return profile;
+  }
+  static LfsBuildProfile aobProfile{};
+  const auto *mod = reinterpret_cast<const unsigned char *>(GetModuleHandleW(nullptr));
+  MEMORY_BASIC_INFORMATION mbi{};
+  if (mod && VirtualQuery(mod, &mbi, sizeof(mbi)) && mbi.RegionSize >= 0x200 &&
+      readLe16(mod) == 0x5A4D) {
+    const std::uint32_t peOff = readLe32(mod + 0x3C);
+    if (peOff >= 0x40 && peOff <= mbi.RegionSize - 0xF8 &&
+        readLe32(mod + peOff) == 0x00004550 &&
+        readLe16(mod + peOff + 24) == 0x010B) {
+      const std::size_t sizeOfImage = readLe32(mod + peOff + 24 + 56);
+      std::uintptr_t textRva = 0, headerBase = 0;
+      std::size_t textSize = 0;
+      MEMORY_BASIC_INFORMATION textMbi{};
+      if (sizeOfImage >= 0x1000 && sizeOfImage <= 0x10000000 &&
+          peOff + 24 + readLe16(mod + peOff + 20) +
+                  std::size_t(readLe16(mod + peOff + 6)) * 40 <= mbi.RegionSize &&
+          findPeTextSection(mod, sizeOfImage, textRva, textSize, headerBase) &&
+          VirtualQuery(mod + textRva, &textMbi, sizeof(textMbi)) &&
+          textMbi.State == MEM_COMMIT &&
+          !(textMbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
+          textRva + textSize <= reinterpret_cast<std::uintptr_t>(textMbi.BaseAddress) +
+                                    textMbi.RegionSize - reinterpret_cast<std::uintptr_t>(mod) &&
+          discoverLfsProfileFromImage(mod, sizeOfImage, reinterpret_cast<std::uintptr_t>(mod),
+                                      aobProfile)) {
+        log("LFS build validation: AoB FALLBACK (optionsRender=0x%zx buttonCount=0x%zx modal=0x%zx exitFlag=0x%zx)",
+            aobProfile.optionsRender, aobProfile.buttonCount, aobProfile.modal,
+            aobProfile.exitFlag);
+        return &aobProfile;
+      }
+    }
+  }
+  log("LFS build validation: UNSUPPORTED - native menu disabled, driving features active");
+  return nullptr;
 }
 const LfsBuildProfile *activeBuildProfile() {
   static const LfsBuildProfile *const profile = detectBuildProfile();
@@ -398,11 +432,12 @@ static GamepadFormat describeFormat(const DIDATAFORMAT &format, const GamepadFor
   result.vidpid = device.vidpid;
   result.xinput = device.xinput;
   const bool knownButtons = !device.xinput && knownPlayStationButtonLayout(device.vidpid);
+  int buttonOrdinal = 0;
   for (DWORD i = 0; i < format.dwNumObjs; ++i) {
     const auto &object = format.rgodf[i];
     Control control{object.dwOfs, ControlKind::Button};
     if (object.dwType & DIDFT_BUTTON) {
-      int instance = DIDFT_GETINSTANCE(object.dwType);
+      int instance = directInputButtonInstance(object.dwType, buttonOrdinal++);
       if (knownButtons)
         instance = playStationButtonIndex(unsigned(instance));
       if ((device.xinput || knownButtons) && instance >= 0 && instance < 10)
@@ -592,6 +627,7 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
   constexpr unsigned testPov = 0xffffffff;
 #endif
   const auto steer = steeringAssist.load();
+  const auto dzReq = steeringDeadzone.load();
   if (SUCCEEDED(hr) && data) {
     std::lock_guard<std::mutex> lock(hooksMutex);
     auto gamepad = gamepads.find(obj);
@@ -600,7 +636,8 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
     auto &format = gamepad->second;
     if (!supportedGamepad(format))
       return hr;
-    const auto response = requestedSteering(steer, format.xinput, format.vidpid);
+    auto response = requestedSteering(steer, format.xinput, format.vidpid);
+    response.deadzone = requestedSteeringDeadzone(dzReq, format.xinput, format.vidpid);
     if (!(axes || buttons || quick || observe || format.splitPedals || testPov < 36000 ||
           response.active()))
       return hr;
@@ -696,7 +733,8 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
   const bool buttons = captureButtons.load();
   const auto quick = captureQuickInput.load();
   const auto steer = steeringAssist.load();
-  if (SUCCEEDED(hr) && (axes || buttons || quick || steer) && count && data &&
+  const auto dzReq = steeringDeadzone.load();
+  if (SUCCEEDED(hr) && (axes || buttons || quick || steer || dzReq) && count && data &&
       (size == sizeof(DIDEVICEOBJECTDATA) ||
        size == sizeof(DIDEVICEOBJECTDATA_DX3))) {
     std::lock_guard<std::mutex> lock(hooksMutex);
@@ -708,7 +746,8 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
       return hr;
     }
     auto &format = gamepad->second;
-    const auto response = requestedSteering(steer, format.xinput, format.vidpid);
+    auto response = requestedSteering(steer, format.xinput, format.vidpid);
+    response.deadzone = requestedSteeringDeadzone(dzReq, format.xinput, format.vidpid);
     if (!buttons && !quick && !response.active())
       return hr;
     if (response.active() && !format.rangesKnown)

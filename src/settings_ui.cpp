@@ -8,6 +8,7 @@ void syncAllSliders() {
   nativeOptions::syncSlider(0, std::round(cfg.deadzone * 100.f));
   nativeOptions::syncSlider(1, cfg.cursorSpeed);
   nativeOptions::syncSlider(2, float(cfg.rumbleStrength));
+  nativeOptions::syncSlider(3, std::round(cfg.steeringDeadzone * 100.f));
 }
 void adjustSetting(int row, int direction) {
   switch (row) {
@@ -20,6 +21,9 @@ void adjustSetting(int row, int direction) {
     rumbleZeroNotice = false;
     syncAllSliders();
     blockMenuInput();
+    break;
+  case autoCarProfileSetting:
+    cfg.autoCarProfile = !cfg.autoCarProfile;
     break;
   case languageSetting:
     cfg.language = cfg.language == Language::English ? Language::Turkish : Language::English;
@@ -34,6 +38,10 @@ void adjustSetting(int row, int direction) {
     cfg.deadzone = std::clamp(cfg.deadzone + direction * .01f, .1f, .45f);
     nativeOptions::syncSlider(0, std::round(cfg.deadzone * 100.f));
     break;
+  case steeringDeadzoneSetting:
+    cfg.steeringDeadzone = std::clamp(cfg.steeringDeadzone + direction * .01f, 0.f, .25f);
+    nativeOptions::syncSlider(3, std::round(cfg.steeringDeadzone * 100.f));
+    break;
   case cursorSpeedSetting:
     cfg.cursorSpeed =
         std::clamp(cfg.cursorSpeed + direction * 50.f, 200.f, 2400.f);
@@ -47,7 +55,7 @@ void adjustSetting(int row, int direction) {
         DrivingShortcutMode((int(cfg.drivingShortcutsMode) + 3 + direction) % 3);
     break;
   case monitorSetting:
-    cfg.inputMonitor = !cfg.inputMonitor;
+    cfg.inputMonitor = HudMonitorMode((int(cfg.inputMonitor) + 4 + direction) % 4);
     break;
   case manualUpdateSetting:
     break;
@@ -60,11 +68,14 @@ void adjustSetting(int row, int direction) {
       rumbleZeroNotice = false;
     nativeOptions::syncSlider(2, float(cfg.rumbleStrength));
     break;
+  case rumbleModeSetting:
+    cfg.rumbleMode = RumbleMode((int(cfg.rumbleMode) + 3 + direction) % 3);
+    break;
   case steeringSetting:
     cfg.steeringCurve = SteeringCurve((int(cfg.steeringCurve) + 3 + direction) % 3);
     break;
   case steeringHelpSetting:
-    cfg.steeringHelp = SteeringHelp((int(cfg.steeringHelp) + 3 + direction) % 3);
+    cfg.steeringHelp = SteeringHelp((int(cfg.steeringHelp) + 4 + direction) % 4);
     break;
   default:
     if (row >= firstDrivingShortcutSetting && row < settingCount) {
@@ -159,7 +170,8 @@ static void paintMainSettings() {
     y += rowPitch;
   };
 
-  char ctrlVal[64], deadzoneLbl[64], speedLbl[64], rumbleLbl[64], verVal[80];
+  char ctrlVal[64], deadzoneLbl[64], steerDeadzoneLbl[64], speedLbl[64], rumbleLbl[64],
+      verVal[80];
   if (cfg.slot == nativePreference)
     std::snprintf(ctrlVal, sizeof(ctrlVal), "%s", text("Yerel gamepad", "Native gamepad"));
   else if (cfg.slot >= 0)
@@ -168,8 +180,12 @@ static void paintMainSettings() {
     std::snprintf(ctrlVal, sizeof(ctrlVal), "%s", text("Otomatik", "Auto"));
 
   const int deadzonePct = int(cfg.deadzone * 100.f + .5f);
+  const int steerDeadzonePct = int(cfg.steeringDeadzone * 100.f + .5f);
   std::snprintf(deadzoneLbl, sizeof(deadzoneLbl),
-                text("Analog ölü bölgesi (%d%%):", "Stick deadzone (%d%%):"), deadzonePct);
+                text("Menü ölü bölgesi (%d%%):", "Menu deadzone (%d%%):"), deadzonePct);
+  std::snprintf(steerDeadzoneLbl, sizeof(steerDeadzoneLbl),
+                text("Direksiyon ölü bölgesi (%d%%):", "Steering deadzone (%d%%):"),
+                steerDeadzonePct);
   std::snprintf(speedLbl, sizeof(speedLbl),
                 text("İmleç hızı (%.0f):", "Cursor speed (%.0f):"), cfg.cursorSpeed);
   std::snprintf(rumbleLbl, sizeof(rumbleLbl),
@@ -187,26 +203,36 @@ static void paintMainSettings() {
   else
     std::snprintf(verVal, sizeof(verVal), text("v%s - denetle", "v%s - check"), LFSPAD_VERSION);
 
+  const char *rumbleModeOptions[]{text("Dengeli", "Balanced"),
+                                  text("Tutuş ve fren", "Grip & brake"),
+                                  text("Tam", "Full")};
   const char *steeringOptions[]{text("Doğrusal", "Linear"), text("Yumuşak", "Soft"),
                                 text("Çok yumuşak", "Extra soft")};
   const char *steeringHelpOptions[]{text("Kapalı", "Off"), text("Dengeli", "Balanced"),
-                                    text("Güçlü", "Strong")};
+                                    text("Güçlü", "Strong"), text("Drift", "Drift")};
   const char *drivingShortcutModeOptions[]{text("D-pad + kısayol", "D-pad + chord"),
                                            text("Yalnızca kısayol", "Chord only"),
                                            text("Kapalı", "Off")};
+  const char *hudMonitorOptions[]{text("Kapalı", "Off"), text("Giriş", "Input"),
+                                  text("Telemetri", "Telemetry"), text("Tümü", "All")};
 
   sectionHeader(text("GENEL", "GENERAL"));
   pillRow(controllerSetting, text("Kontrolcü:", "Controller:"), ctrlVal);
   pillRow(profileSetting, text("Oyuncu profili:", "Player profile:"), profileCaption().c_str());
+  pillRow(autoCarProfileSetting, text("Araç bazlı profil:", "Auto car profile:"),
+          cfg.autoCarProfile ? text("Açık", "On") : text("Kapalı", "Off"));
   pillRow(languageSetting, text("Dil:", "Language:"), text("Türkçe", "English"));
   pillRow(controllerIconsSetting, text("Kontrolcü simgeleri:", "Controller icons:"),
           cfg.controllerIcons ? text("Açık", "On") : text("Kapalı", "Off"));
   sliderRow(deadzoneSetting, deadzoneLbl, 0, float(deadzonePct), 10.f, 45.f);
+  sliderRow(steeringDeadzoneSetting, steerDeadzoneLbl, 3, float(steerDeadzonePct), 0.f, 25.f);
   sliderRow(cursorSpeedSetting, speedLbl, 1, cfg.cursorSpeed, 200.f, 2400.f);
 
   y += sectionGap;
   sectionHeader(text("SÜRÜŞ", "DRIVING"));
   sliderRow(rumbleSetting, rumbleLbl, 2, float(cfg.rumbleStrength), 0.f, 100.f);
+  pillRow(rumbleModeSetting, text("Titreşim profili:", "Vibration preset:"),
+          rumbleModeOptions[unsigned(cfg.rumbleMode)]);
   pillRow(steeringSetting, text("Direksiyon eğrisi:", "Steering curve:"),
           steeringOptions[unsigned(cfg.steeringCurve)]);
   pillRow(steeringHelpSetting, text("Direksiyon yardımı:", "Steering assist:"),
@@ -214,8 +240,8 @@ static void paintMainSettings() {
   pillRow(quickMenuSetting, text("Hızlı işlem menüsü:", "Quick actions:"), quickButtonCaption());
   pillRow(drivingShortcutsModeSetting, text("Sürüş kısayolları:", "Driving shortcuts:"),
           drivingShortcutModeOptions[unsigned(cfg.drivingShortcutsMode)]);
-  pillRow(monitorSetting, text("Canlı giriş göstergesi:", "Live input display:"),
-          cfg.inputMonitor ? text("Açık", "On") : text("Kapalı", "Off"));
+  pillRow(monitorSetting, text("Sürüş göstergesi:", "Driving HUD:"),
+          hudMonitorOptions[unsigned(cfg.inputMonitor)]);
 
   y += sectionGap;
   sectionHeader(text("KISAYOLLAR VE SÜRÜM", "SHORTCUTS & VERSION"));
@@ -227,7 +253,7 @@ static void paintMainSettings() {
   pillRow(manualUpdateSetting, text("Sürüm:", "Version:"), verVal);
 
   // Right info block + AYARLAR actions column
-  char padLine[64], buildLine[64], statusLine[96];
+  char padLine[64], buildLine[80], statusLine[96];
   if (!settingsConnected)
     std::snprintf(padLine, sizeof(padLine), "%s", text("Kontrolcü bağlı değil", "No controller connected"));
   else if (isNativeController(activeSlot))
@@ -237,10 +263,19 @@ static void paintMainSettings() {
     std::snprintf(padLine, sizeof(padLine), text("Kontrolcü: XInput %d", "Controller: XInput %d"),
                   int(activeSlot) + 1);
 
-  if (settingsProfileVersion)
-    std::snprintf(buildLine, sizeof(buildLine), "LFS %s", settingsProfileVersion);
-  else
-    std::snprintf(buildLine, sizeof(buildLine), "%s", text("LFS uyumlu mod", "LFS fallback mode"));
+  if (settingsProfileVersion) {
+    if (!settingsCarCode.empty())
+      std::snprintf(buildLine, sizeof(buildLine), "LFS %s · %s",
+                    settingsProfileVersion, settingsCarCode.c_str());
+    else
+      std::snprintf(buildLine, sizeof(buildLine), "LFS %s", settingsProfileVersion);
+  } else {
+    if (!settingsCarCode.empty())
+      std::snprintf(buildLine, sizeof(buildLine), "%s · %s",
+                    text("LFS uyumlu mod", "LFS fallback mode"), settingsCarCode.c_str());
+    else
+      std::snprintf(buildLine, sizeof(buildLine), "%s", text("LFS uyumlu mod", "LFS fallback mode"));
+  }
 
   if (missingSlot)
     std::snprintf(statusLine, sizeof(statusLine), "%s",
@@ -267,6 +302,9 @@ static void paintMainSettings() {
   else if (updateView == UpdateView::Offer)
     std::snprintf(statusLine, sizeof(statusLine), "%s",
                   text("Kurmak için ana menüye dön.", "Return to main menu to install."));
+  else if (settingsDirty)
+    std::snprintf(statusLine, sizeof(statusLine), "%s",
+                  text("Kaydedilmemiş değişiklikler var.", "You have unsaved changes."));
   else
     std::snprintf(statusLine, sizeof(statusLine), "%s",
                   text("LT+RT ile ayarları aç/kapat.", "Hold LT+RT to toggle settings."));
@@ -312,7 +350,8 @@ static void paintMainSettings() {
   ry += sectionGap;
   const Rect saveRect{rightL, ry, 0.355f, ry + pillH};
   const Rect cancelRect{0.365f, ry, rightR, ry + pillH};
-  button(saveRect, text("Kaydet", "Save"), Save, Tone::FrostedLight);
+  button(saveRect, settingsDirty ? text("Kaydet *", "Save *") : text("Kaydet", "Save"),
+         Save, Tone::FrostedLight);
   button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
   recordFocus(isRightFocus(7), saveRect);
   recordFocus(isRightFocus(8), cancelRect);
@@ -399,7 +438,8 @@ static void paintBindingsSettings() {
 
   const Rect saveRect{rightL, ry, 0.355f, ry + rPillH};
   const Rect cancelRect{0.365f, ry, rightR, ry + rPillH};
-  button(saveRect, text("Kaydet", "Save"), Save, Tone::FrostedLight);
+  button(saveRect, settingsDirty ? text("Kaydet *", "Save *") : text("Kaydet", "Save"),
+         Save, Tone::FrostedLight);
   button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
   recordFocus(isRightFocus(2), saveRect);
   recordFocus(isRightFocus(3), cancelRect);
@@ -500,7 +540,8 @@ static void paintDrivingShortcutsSettings() {
 
   const Rect saveRect{rightL, ry, 0.355f, ry + rPillH};
   const Rect cancelRect{0.365f, ry, rightR, ry + rPillH};
-  button(saveRect, text("Kaydet", "Save"), Save, Tone::FrostedLight);
+  button(saveRect, settingsDirty ? text("Kaydet *", "Save *") : text("Kaydet", "Save"),
+         Save, Tone::FrostedLight);
   button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
   recordFocus(isRightFocus(2), saveRect);
   recordFocus(isRightFocus(3), cancelRect);

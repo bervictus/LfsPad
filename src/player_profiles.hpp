@@ -1,18 +1,26 @@
 #pragma once
+#include "car_specs.hpp"
 #include "controller_axes.hpp"
 #include "driving_shortcuts.hpp"
+#include "rumble.hpp"
 #include "shortcuts.hpp"
 #include <array>
+#include <cmath>
+#include <map>
 #include <string>
 #include <string_view>
 
 namespace pad {
+enum class HudMonitorMode : unsigned { Off = 0, Input = 1, Telemetry = 2, Both = 3 };
+
 struct PlayerInputSettings {
-  float deadzone = .24f, cursorSpeed = 900.f;
+  float deadzone = .24f, steeringDeadzone = 0.f, cursorSpeed = 900.f;
   std::array<int, 9> bindings{0, 1, 2, 3, 4, 5, 6, 7, 8};
   int quickButton = 1;
-  bool inputMonitor = false, controllerIcons = true;
+  HudMonitorMode inputMonitor = HudMonitorMode::Off;
+  bool controllerIcons = true;
   int rumbleStrength = 50;
+  RumbleMode rumbleMode = RumbleMode::Balanced;
   SteeringCurve steeringCurve = SteeringCurve::Linear;
   SteeringHelp steeringHelp = SteeringHelp::Balanced;
   DrivingShortcutMode drivingShortcutsMode = DrivingShortcutMode::DirectDpad;
@@ -23,12 +31,36 @@ struct PlayerInputSettings {
     mappings.fill(defaultShortcutDirections);
     return mappings;
   }();
+
+  bool operator==(const PlayerInputSettings &other) const {
+    return std::abs(deadzone - other.deadzone) < 1e-4f &&
+           std::abs(steeringDeadzone - other.steeringDeadzone) < 1e-4f &&
+           std::abs(cursorSpeed - other.cursorSpeed) < 1e-2f &&
+           bindings == other.bindings &&
+           quickButton == other.quickButton &&
+           inputMonitor == other.inputMonitor &&
+           controllerIcons == other.controllerIcons &&
+           rumbleStrength == other.rumbleStrength &&
+           rumbleMode == other.rumbleMode &&
+           steeringCurve == other.steeringCurve &&
+           steeringHelp == other.steeringHelp &&
+           drivingShortcutsMode == other.drivingShortcutsMode &&
+           drivingShortcuts == other.drivingShortcuts &&
+           shortcutSequential == other.shortcutSequential &&
+           shortcuts == other.shortcuts;
+  }
+  bool operator!=(const PlayerInputSettings &other) const { return !(*this == other); }
 };
 
 struct PlayerProfile {
   PlayerInputSettings input;
   std::wstring name;
   bool used = false;
+
+  bool operator==(const PlayerProfile &other) const {
+    return input == other.input && name == other.name && used == other.used;
+  }
+  bool operator!=(const PlayerProfile &other) const { return !(*this == other); }
 };
 
 struct PlayerProfiles {
@@ -36,6 +68,13 @@ struct PlayerProfiles {
   std::array<PlayerProfile, count> slots;
   int active = 0;
   bool enabled = false;
+  std::map<std::string, int> carProfiles;
+
+  bool operator==(const PlayerProfiles &other) const {
+    return slots == other.slots && active == other.active &&
+           enabled == other.enabled && carProfiles == other.carProfiles;
+  }
+  bool operator!=(const PlayerProfiles &other) const { return !(*this == other); }
 
   PlayerProfile &current() { return slots[active]; }
 
@@ -49,6 +88,35 @@ struct PlayerProfiles {
     }
     input = current().input;
     enabled = true;
+  }
+
+  int profileForCar(std::string_view code) const {
+    if (!validCarProfileKey(code))
+      return -1;
+    const auto it = carProfiles.find(std::string(code));
+    if (it == carProfiles.end() || it->second < 0 || it->second >= count ||
+        !slots[it->second].used)
+      return -1;
+    return it->second;
+  }
+
+  void setCarProfile(std::string_view code, int slot) {
+    if (!validCarProfileKey(code) || slot < 0 || slot >= count)
+      return;
+    carProfiles[std::string(code)] = slot;
+    slots[slot].used = true;
+    enabled = true;
+  }
+
+  bool selectSlot(int slot, PlayerInputSettings &input) {
+    if (slot < 0 || slot >= count || !slots[slot].used || slot == active)
+      return false;
+    current().input = input;
+    current().used = true;
+    active = slot;
+    input = current().input;
+    enabled = true;
+    return true;
   }
 };
 

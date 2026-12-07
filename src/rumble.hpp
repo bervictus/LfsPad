@@ -9,8 +9,9 @@ namespace pad {
 struct RumbleSample {
   std::uint32_t time = 0;
   std::array<float, 3> acceleration{}, velocity{};
-  float throttle = 0, engineSpeed = 0;
+  float throttle = 0, brake = 0, handbrake = 0, engineSpeed = 0;
   float heading = 0, yawRate = 0, steeringAngle = 0;
+  std::uint32_t showLights = 0;
   unsigned char gear = 0;
   bool hasWheels = false, hasSteeringAngle = false;
   struct Wheel {
@@ -51,11 +52,14 @@ inline bool decodeOutSim(const char *data, int size, RumbleSample &sample) {
     return false;
   next.hasWheels = true;
   next.throttle = telemetryFloat(data + 72);
+  next.brake = telemetryFloat(data + 76);
   next.steeringAngle = telemetryFloat(data + 80);
   next.hasSteeringAngle = std::isfinite(next.steeringAngle);
+  const float handbrake = telemetryFloat(data + 88);
+  next.handbrake = std::isfinite(handbrake) ? std::clamp(handbrake, 0.f, 1.f) : 0.f;
   next.gear = static_cast<unsigned char>(data[92]);
   next.engineSpeed = telemetryFloat(data + 96);
-  if (!std::isfinite(next.throttle) || !std::isfinite(next.engineSpeed))
+  if (!std::isfinite(next.throttle) || !std::isfinite(next.brake) || !std::isfinite(next.engineSpeed))
     return false;
   for (int wheel = 0; wheel < 4; ++wheel) {
     const auto offset = 112 + wheel * 40;
@@ -93,13 +97,18 @@ inline bool decodeInSimRumble(const unsigned char *packet, unsigned size,
   next.time = tick;
   next.gear = packet[65];
   next.engineSpeed = (packet[64] & 1) ? rpm * .104719755f : 0.f;
+  std::memcpy(&next.showLights, packet + 80, sizeof(next.showLights));
   sample = next;
   return true;
 }
 
+enum class RumbleMode : unsigned { Balanced = 0, GripAndBrake = 1, Full = 2 };
+
 struct MotorLevels {
   std::uint16_t left = 0, right = 0;
 };
+
+inline constexpr float rumbleMotorFloor = 0.04f;
 
 // Refresh steady commands as well as changing ones. Keep writes bounded
 // while the render loop runs faster than the controller needs.
@@ -110,9 +119,12 @@ inline bool rumbleWriteDue(bool active, MotorLevels previous, MotorLevels next,
 }
 
 inline MotorLevels motorLevels(float left, float right, int strength) {
-  const double scale = 65535.0 * std::clamp(strength, 0, 100) / 100.0;
-  return {std::uint16_t(std::lround((std::isfinite(left) ? std::clamp(left, 0.f, 1.f) : 0.f) * scale)),
-          std::uint16_t(std::lround((std::isfinite(right) ? std::clamp(right, 0.f, 1.f) : 0.f) * scale))};
+  const double gain = std::clamp(strength, 0, 100) / 100.0;
+  const auto channel = [gain](float raw) -> std::uint16_t {
+    const double v = (std::isfinite(raw) ? std::clamp(double(raw), 0.0, 1.0) : 0.0) * gain;
+    return v < rumbleMotorFloor ? std::uint16_t(0) : std::uint16_t(std::lround(v * 65535.0));
+  };
+  return {channel(left), channel(right)};
 }
 
 inline constexpr std::uint64_t rumbleTimeout = 160;
@@ -137,10 +149,11 @@ inline DrivingTelemetry selectDrivingTelemetry(const DrivingTelemetry &outSim,
 struct DrivingRumble {
   RumbleSample previous{};
   std::uint64_t lastPacket = 0;
-  float road = 0, impact = 0, shift = 0;
+  float road = 0, impact = 0, shift = 0, lockup = 0, slipLevel = 0;
 
   MotorLevels update(const RumbleSample &sample, std::uint64_t received,
-                     std::uint64_t now, int strength) {
+                     std::uint64_t now, int strength,
+                     RumbleMode mode = RumbleMode::Balanced) {
     if (!strength || !received || now < received || now - received >= rumbleTimeout) {
       *this = {};
       return {};
@@ -149,18 +162,38 @@ struct DrivingRumble {
     const float load = std::clamp(sample.throttle, 0.f, 1.f);
     const float rpm = std::clamp((sample.engineSpeed - 75.f) / 675.f, 0.f, 1.f);
     const float engine = rpm * (sample.hasWheels ? .13f + .23f * load : .22f);
-    float slip = 0;
+    float rearSlip = 0.f, frontSlip = 0.f, frontLockRaw = 0.f;
     if (sample.hasWheels) {
-      for (const auto &wheel : sample.wheels) {
-        if (wheel.touching)
-          slip = std::max(slip, std::clamp((wheel.slip - 38.f) / 217.f, 0.f, 1.f));
+      for (std::size_t i = 0; i < sample.wheels.size(); ++i) {
+        const auto &wheel = sample.wheels[i];
+        if (!wheel.touching)
+          continue;
+        const float norm = std::clamp((wheel.slip - 38.f) / 217.f, 0.f, 1.f);
+        if (i < 2) {
+          rearSlip = std::max(rearSlip, norm);
+        } else {
+          frontSlip = std::max(frontSlip, norm);
+          frontLockRaw = std::max(frontLockRaw, std::clamp((wheel.slip - 55.f) / 180.f, 0.f, 1.f));
+        }
       }
     } else if (speed > 1.5f) {
       const float sideways = std::abs(sample.velocity[0] * std::cos(sample.heading) +
                                       sample.velocity[1] * std::sin(sample.heading));
-      slip = std::clamp((sideways / speed - .08f) / .55f, 0.f, .65f);
+      rearSlip = std::clamp((sideways / speed - .08f) / .55f, 0.f, .65f);
     }
-    slip *= std::clamp((speed - 1.5f) / 5.f, 0.f, 1.f);
+    const float speedScale = std::clamp((speed - 1.5f) / 5.f, 0.f, 1.f);
+    float lockupOut = 0.f;
+    if (sample.hasWheels && sample.brake > 0.12f && speed > 4.f) {
+      const float brakeWeight = std::clamp((sample.brake - 0.12f) / 0.55f, 0.f, 1.f);
+      const float lockSpeedWeight = std::clamp((speed - 4.f) / 8.f, 0.f, 1.f);
+      lockup = frontLockRaw * brakeWeight * lockSpeedWeight;
+      const float absPulse = 0.72f + 0.28f * std::sin(float(sample.time) * 0.113f);
+      lockupOut = lockup * absPulse;
+    } else {
+      lockup = 0.f;
+    }
+    const float slip = (lockup > 0.f ? rearSlip : std::max(rearSlip, frontSlip)) * speedScale;
+    slipLevel = std::max(slip, lockup);
     if (received != lastPacket) {
       const auto elapsed = sample.time - previous.time;
       if (lastPacket && sample.hasWheels == previous.hasWheels &&
@@ -189,9 +222,23 @@ struct DrivingRumble {
       previous = sample;
       lastPacket = received;
     }
-    return motorLevels(engine + .35f * road + impact + shift,
-                       .25f * engine + road + .75f * slip + .45f * impact + .55f * shift,
-                       strength);
+    const float engineScale = mode == RumbleMode::GripAndBrake ? 0.0f
+        : mode == RumbleMode::Full ? 1.35f : 1.0f;
+    const float roadScale = mode == RumbleMode::GripAndBrake ? 0.85f
+        : mode == RumbleMode::Full ? 1.30f : 1.0f;
+    const float slipScale = mode == RumbleMode::Balanced ? 1.0f : 1.15f;
+    const float lockupScale = mode == RumbleMode::GripAndBrake ? 1.25f
+        : mode == RumbleMode::Full ? 1.15f : 1.0f;
+    const float shiftScale = mode == RumbleMode::GripAndBrake ? 0.60f
+        : mode == RumbleMode::Full ? 1.25f : 1.0f;
+    constexpr float impactScale = 1.0f;
+    return motorLevels(
+        engineScale * engine + .35f * roadScale * road + impactScale * impact +
+            shiftScale * shift + .72f * lockupScale * lockupOut,
+        .25f * engineScale * engine + roadScale * road + .75f * slipScale * slip +
+            .45f * impactScale * impact + .55f * shiftScale * shift +
+            .55f * lockupScale * lockupOut,
+        strength);
   }
 };
 } // namespace pad

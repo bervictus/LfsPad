@@ -423,7 +423,7 @@ enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts };
 enum class SettingsColumn : unsigned char { Left, Right };
 
 struct SettingsNavigation {
-  static constexpr int mainLeftCount = 15, mainRightCount = 9,
+  static constexpr int mainLeftCount = 18, mainRightCount = 9,
                        bindingsLeftCount = 9, bindingsRightCount = 4,
                        drivingLeftCount = 8, drivingRightCount = 4;
   SettingsView view = SettingsView::Main;

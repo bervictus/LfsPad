@@ -4,6 +4,7 @@ namespace pad {
 static std::wstring ini;
 static constexpr wchar_t shortcutSection[] = L"MenuShortcuts";
 static constexpr wchar_t profileSection[] = L"PlayerProfiles";
+static constexpr wchar_t carProfileSection[] = L"CarProfiles";
 
 static std::wstring profileKeyPrefix(int slot) {
   return L"P" + std::to_wstring(slot + 1) + L".";
@@ -16,15 +17,17 @@ static PlayerInputSettings readPlayerInput(const wchar_t *section, const wchar_t
     return int(GetPrivateProfileIntW(section, (prefix + key).c_str(), fallback, ini.c_str()));
   };
   result.deadzone = std::clamp(get(L"DeadzonePercent", 24), 10, 45) / 100.f;
+  result.steeringDeadzone = std::clamp(get(L"SteeringDeadzonePercent", 0), 0, 25) / 100.f;
   result.cursorSpeed = float(std::clamp(get(L"CursorSpeed", 900), 200, 2400));
   for (int i = 0; i < int(result.bindings.size()); ++i)
     rebind(result.bindings, i, std::clamp(get(bindingKeys[i], i), 0, int(physical.size()) - 1));
   result.quickButton = std::clamp(get(L"QuickMenu", 1), 0, 3);
   result.controllerIcons = get(L"ControllerIcons", 1) != 0;
-  result.inputMonitor = get(L"InputMonitor", 0) != 0;
+  result.inputMonitor = HudMonitorMode(std::clamp(get(L"InputMonitor", 0), 0, 3));
   result.rumbleStrength = std::clamp(get(L"RumbleStrength", 50), 0, 100);
+  result.rumbleMode = RumbleMode(std::clamp(get(L"RumbleMode", 0), 0, 2));
   result.steeringCurve = SteeringCurve(std::clamp(get(L"SteeringCurve", 0), 0, 2));
-  result.steeringHelp = SteeringHelp(std::clamp(get(L"SpeedSteering", int(result.steeringHelp)), 0, 2));
+  result.steeringHelp = SteeringHelp(std::clamp(get(L"SpeedSteering", int(result.steeringHelp)), 0, 3));
   result.drivingShortcutsMode =
       DrivingShortcutMode(std::clamp(get(L"DrivingShortcutsMode", 0), 0, 2));
   {
@@ -50,11 +53,13 @@ static PlayerInputSettings readPlayerInput(const wchar_t *section, const wchar_t
 template <typename Put>
 static void writePlayerInput(const PlayerInputSettings &input, Put put) {
   put(L"DeadzonePercent", int(input.deadzone * 100 + .5f));
+  put(L"SteeringDeadzonePercent", int(input.steeringDeadzone * 100 + .5f));
   put(L"CursorSpeed", int(input.cursorSpeed));
   put(L"QuickMenu", input.quickButton);
-  put(L"InputMonitor", input.inputMonitor);
+  put(L"InputMonitor", int(input.inputMonitor));
   put(L"ControllerIcons", input.controllerIcons);
   put(L"RumbleStrength", input.rumbleStrength);
+  put(L"RumbleMode", int(input.rumbleMode));
   put(L"SteeringCurve", int(input.steeringCurve));
   put(L"SpeedSteering", int(input.steeringHelp));
   put(L"DrivingShortcutsMode", int(input.drivingShortcutsMode));
@@ -73,6 +78,8 @@ void loadConfig() {
   cfg.language = parseLanguage(language);
   cfg.autoUpdate =
       GetPrivateProfileIntW(L"General", L"AutoUpdate", 1, ini.c_str()) != 0;
+  cfg.autoCarProfile =
+      GetPrivateProfileIntW(L"General", L"AutoCarProfile", 0, ini.c_str()) != 0;
   cfg.slot = std::clamp(
       (int)GetPrivateProfileIntW(L"Input", L"Controller", 0, ini.c_str()) - 1,
       -1, nativePreference);
@@ -102,9 +109,52 @@ void loadConfig() {
     profiles.current().input = readPlayerInput(L"Input", shortcutSection, L"");
     profiles.current().used = true;
   }
+  {
+    wchar_t carBuffer[2048]{};
+    const auto length = GetPrivateProfileSectionW(carProfileSection, carBuffer,
+                                                  _countof(carBuffer), ini.c_str());
+    for (std::size_t pos = 0; pos < length;) {
+      const std::wstring_view entry(carBuffer + pos);
+      pos += entry.size() + 1;
+      const auto eq = entry.find(L'=');
+      if (eq == entry.npos || eq == 0 || eq + 1 >= entry.size())
+        continue;
+      std::string carKey;
+      bool ascii = true;
+      for (wchar_t ch : entry.substr(0, eq)) {
+        if (ch > 0x7f) {
+          ascii = false;
+          break;
+        }
+        carKey += char(ch);
+      }
+      if (!ascii || !validCarProfileKey(carKey))
+        continue;
+      const int slotNum = _wtoi(std::wstring(entry.substr(eq + 1)).c_str());
+      if (slotNum >= 1 && slotNum <= PlayerProfiles::count)
+        profiles.carProfiles[carKey] = slotNum - 1;
+    }
+  }
   static_cast<PlayerInputSettings &>(cfg) = profiles.current().input;
   savedShortcuts = cfg.shortcuts;
   inputSlot = cfg.slot;
+}
+
+static bool saveCarProfiles() {
+  std::wstring records;
+  for (const auto &entry : profiles.carProfiles) {
+    if (!validCarProfileKey(entry.first) || entry.second < 0 ||
+        entry.second >= PlayerProfiles::count)
+      continue;
+    for (char ch : entry.first)
+      records += wchar_t(ch);
+    records += L'=';
+    records += std::to_wstring(entry.second + 1);
+    records += wchar_t{};
+  }
+  if (records.empty())
+    records += wchar_t{};
+  return WritePrivateProfileSectionW(carProfileSection, records.c_str(), ini.c_str()) != 0;
 }
 
 static bool savePlayerProfiles() {
@@ -141,7 +191,10 @@ static bool savePlayerProfiles() {
 bool saveConfig() {
   if (!WritePrivateProfileStringW(L"Input", L"Controller", std::to_wstring(cfg.slot + 1).c_str(), ini.c_str()) ||
       !WritePrivateProfileStringW(L"General", L"Language", languageKey(cfg.language), ini.c_str()) ||
-      !WritePrivateProfileStringW(L"General", L"AutoUpdate", cfg.autoUpdate ? L"1" : L"0", ini.c_str()))
+      !WritePrivateProfileStringW(L"General", L"AutoUpdate", cfg.autoUpdate ? L"1" : L"0", ini.c_str()) ||
+      !WritePrivateProfileStringW(L"General", L"AutoCarProfile", cfg.autoCarProfile ? L"1" : L"0", ini.c_str()))
+    return false;
+  if (!saveCarProfiles())
     return false;
   if (profiles.enabled)
     return savePlayerProfiles();

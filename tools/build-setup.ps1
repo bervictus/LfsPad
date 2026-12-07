@@ -16,7 +16,6 @@ $resources=@(
     @{File='LfsPad.ini'; Name='LfsPad.ini'},
     @{File='tools\install-common.ps1'; Name='install-common.ps1'},
     @{File='tools\install.ps1'; Name='install.ps1'},
-    @{File='tools\uninstall.ps1'; Name='uninstall.ps1'},
     @{File='tools\update.ps1'; Name='update.ps1'},
     @{File='Dear-ImGui-LICENSE.txt'; Name='Dear-ImGui-LICENSE.txt'},
     @{File='SDL-LICENSE.txt'; Name='SDL-LICENSE.txt'},
@@ -50,6 +49,6 @@ if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { $extraFlags += "/win3
 $output=Join-Path $artifactRoot "LfsPad-$version-rfs-setup.exe"
 & $compiler /nologo /target:winexe /optimize+ /platform:anycpu /codepage:65001 @extraFlags `
     /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "/out:$output" `
-    @resourceFlags "$PSScriptRoot\setup\LfsPadSetup.cs" $generatedBuilds $versionSource
+    @resourceFlags "$PSScriptRoot\setup\LfsPadSetup.cs" "$PSScriptRoot\setup\LfsPadInstaller.cs" $generatedBuilds $versionSource
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 Get-FileHash -LiteralPath $output

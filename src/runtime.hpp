@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <d3d11.h>
@@ -21,6 +22,7 @@ extern std::atomic<bool> monitorInput;
 extern std::atomic<int> pedalSlot;
 extern std::atomic<std::uint64_t> nativePedals;
 extern std::atomic<std::uint64_t> steeringAssist;
+extern std::atomic<std::uint64_t> steeringDeadzone;
 extern std::atomic<bool> stopping;
 std::wstring path(const wchar_t *name);
 inline HMODULE loadSystemLibrary(const wchar_t *name) {
@@ -56,6 +58,7 @@ struct SimState {
   unsigned short flags = 0;
   unsigned mode = 0, subMode = 0;
   unsigned localPlayer = 0, viewedPlayer = 0, localPlayerGeneration = 0;
+  std::array<char, 8> carCode{};
 };
 struct ReplayState {
   bool active = false, multiplayer = false, paused = false, seeking = false;
