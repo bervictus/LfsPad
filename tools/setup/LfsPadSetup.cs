@@ -2,12 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -70,468 +67,6 @@ namespace LfsPadSetup
                     instance.ReleaseMutex();
                 }
             }
-        }
-    }
-
-    internal static class DrawUtil
-    {
-        internal static GraphicsPath RoundedRect(RectangleF bounds, float radius)
-        {
-            var path = new GraphicsPath();
-            float d = radius * 2f;
-            if (d <= 0.1f)
-            {
-                path.AddRectangle(bounds);
-                return path;
-            }
-            if (d > bounds.Width) d = bounds.Width;
-            if (d > bounds.Height) d = bounds.Height;
-            path.AddArc(bounds.X, bounds.Y, d, d, 180f, 90f);
-            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270f, 90f);
-            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0f, 90f);
-            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90f, 90f);
-            path.CloseFigure();
-            return path;
-        }
-
-        internal static void DrawLfsPadEmblem(Graphics g, float x, float y, float size)
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float s = size / 168f;
-            var box = new RectangleF(x + 2f * s, y + 2f * s, size - 4f * s, size - 4f * s);
-            using (var bgPath = RoundedRect(box, 26f * s))
-            using (var bgBrush = new LinearGradientBrush(box, Color.FromArgb(18, 30, 46), Color.FromArgb(11, 18, 28), LinearGradientMode.ForwardDiagonal))
-            using (var borderPen = new Pen(Color.FromArgb(65, 255, 196), Math.Max(1.5f, 6f * s)))
-            {
-                g.FillPath(bgBrush, bgPath);
-                g.DrawPath(borderPen, bgPath);
-            }
-
-            PointF[] pts = new PointF[]
-            {
-                new PointF(x + 44f * s, y + 66f * s),
-                new PointF(x + 48f * s, y + 51f * s),
-                new PointF(x + 68f * s, y + 46f * s),
-                new PointF(x + 100f * s, y + 46f * s),
-                new PointF(x + 120f * s, y + 51f * s),
-                new PointF(x + 124f * s, y + 66f * s),
-                new PointF(x + 134f * s, y + 107f * s),
-                new PointF(x + 127f * s, y + 123f * s),
-                new PointF(x + 113f * s, y + 121f * s),
-                new PointF(x + 100f * s, y + 112f * s),
-                new PointF(x + 84f * s, y + 108f * s),
-                new PointF(x + 68f * s, y + 112f * s),
-                new PointF(x + 55f * s, y + 121f * s),
-                new PointF(x + 41f * s, y + 123f * s),
-                new PointF(x + 34f * s, y + 107f * s)
-            };
-            using (var padPath = new GraphicsPath())
-            {
-                padPath.AddClosedCurve(pts, 0.32f);
-                var padRect = new RectangleF(x + 30f * s, y + 42f * s, 108f * s, 86f * s);
-                using (var padBrush = new LinearGradientBrush(padRect, Color.FromArgb(34, 54, 80), Color.FromArgb(17, 28, 43), LinearGradientMode.Vertical))
-                using (var padPen = new Pen(Color.FromArgb(148, 174, 204), Math.Max(1.0f, 3.6f * s)))
-                {
-                    g.FillPath(padBrush, padPath);
-                    g.DrawPath(padPen, padPath);
-                }
-            }
-
-            using (var darkBrush = new SolidBrush(Color.FromArgb(11, 18, 28)))
-            using (var mintBrush = new SolidBrush(Color.FromArgb(65, 255, 196)))
-            using (var mintPen = new Pen(Color.FromArgb(65, 255, 196), Math.Max(1.0f, 2.8f * s)))
-            using (var dpBrush = new SolidBrush(Color.FromArgb(196, 210, 218)))
-            using (var rsPen = new Pen(Color.FromArgb(126, 151, 180), Math.Max(1.0f, 2.4f * s)))
-            {
-                float lsR = 10.2f * s;
-                float lsX = x + 59f * s;
-                float lsY = y + 73f * s;
-                g.FillEllipse(darkBrush, lsX - lsR, lsY - lsR, 2f * lsR, 2f * lsR);
-                g.DrawEllipse(mintPen, lsX - lsR, lsY - lsR, 2f * lsR, 2f * lsR);
-                float dotR = 4.2f * s;
-                g.FillEllipse(mintBrush, lsX - dotR, lsY - dotR, 2f * dotR, 2f * dotR);
-
-                g.FillRectangle(dpBrush, x + 65f * s, y + 90.5f * s, 16f * s, 5.2f * s);
-                g.FillRectangle(dpBrush, x + 70.4f * s, y + 85.1f * s, 5.2f * s, 16f * s);
-
-                float rsR = 8f * s;
-                float rsX = x + 99f * s;
-                float rsY = y + 95.5f * s;
-                g.FillEllipse(darkBrush, rsX - rsR, rsY - rsR, 2f * rsR, 2f * rsR);
-                g.DrawEllipse(rsPen, rsX - rsR, rsY - rsR, 2f * rsR, 2f * rsR);
-
-                float abR = 4.6f * s;
-                DrawDot(g, x + 108f * s, y + 64f * s, abR, Color.FromArgb(218, 255, 87));
-                DrawDot(g, x + 117.5f * s, y + 73.5f * s, abR, Color.FromArgb(210, 98, 32));
-                DrawDot(g, x + 108f * s, y + 83f * s, abR, Color.FromArgb(65, 255, 196));
-                DrawDot(g, x + 98.5f * s, y + 73.5f * s, abR, Color.FromArgb(104, 168, 255));
-            }
-        }
-
-        private static void DrawDot(Graphics g, float cx, float cy, float r, Color c)
-        {
-            using (var b = new SolidBrush(c))
-                g.FillEllipse(b, cx - r, cy - r, 2f * r, 2f * r);
-        }
-    }
-
-    internal enum WizardButtonKind { Primary, Secondary, DangerOutline, SidebarToggle }
-
-    internal sealed class WizardButton : Control, IButtonControl
-    {
-        private bool hovered;
-        private bool pressed;
-        private bool isDefault;
-        private bool activeToggle;
-        private DialogResult dialogResult = DialogResult.None;
-        private WizardButtonKind kind = WizardButtonKind.Secondary;
-
-        internal WizardButtonKind Kind
-        {
-            get { return kind; }
-            set { kind = value; Invalidate(); }
-        }
-
-        internal bool ActiveToggle
-        {
-            get { return activeToggle; }
-            set { activeToggle = value; Invalidate(); }
-        }
-
-        public DialogResult DialogResult
-        {
-            get { return dialogResult; }
-            set { dialogResult = value; }
-        }
-
-        public void NotifyDefault(bool value)
-        {
-            if (isDefault != value)
-            {
-                isDefault = value;
-                Invalidate();
-            }
-        }
-
-        public void PerformClick()
-        {
-            if (Enabled && Visible)
-                OnClick(EventArgs.Empty);
-        }
-
-        internal WizardButton()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
-            BackColor = Color.Transparent;
-            Cursor = Cursors.Hand;
-            Size = new Size(94, 34);
-            Font = new Font("Segoe UI", 9.25f, FontStyle.Regular);
-        }
-
-        protected override bool IsInputKey(Keys keyData)
-        {
-            if (keyData == Keys.Space || keyData == Keys.Return)
-                return true;
-            return base.IsInputKey(keyData);
-        }
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            base.OnKeyDown(e);
-            if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Return)
-            {
-                pressed = true;
-                Invalidate();
-            }
-        }
-
-        protected override void OnKeyUp(KeyEventArgs e)
-        {
-            base.OnKeyUp(e);
-            if (pressed && (e.KeyCode == Keys.Space || e.KeyCode == Keys.Return))
-            {
-                pressed = false;
-                Invalidate();
-                PerformClick();
-            }
-        }
-
-        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hovered = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hovered = false; pressed = false; Invalidate(); }
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            base.OnMouseDown(e);
-            if (e.Button == MouseButtons.Left) { pressed = true; Invalidate(); }
-        }
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            base.OnMouseUp(e);
-            if (pressed) { pressed = false; Invalidate(); }
-        }
-        protected override void OnEnabledChanged(EventArgs e)
-        {
-            base.OnEnabledChanged(e);
-            Cursor = Enabled ? Cursors.Hand : Cursors.Default;
-            Invalidate();
-        }
-        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
-        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); pressed = false; Invalidate(); }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-            Color bg;
-            Color border;
-            Color fg;
-
-            if (kind == WizardButtonKind.Primary)
-            {
-                if (!Enabled)
-                {
-                    bg = Color.FromArgb(199, 214, 218);
-                    border = bg;
-                    fg = Color.FromArgb(245, 248, 250);
-                }
-                else if (pressed)
-                {
-                    bg = Color.FromArgb(17, 94, 89);
-                    border = bg;
-                    fg = Color.White;
-                }
-                else if (hovered)
-                {
-                    bg = Color.FromArgb(13, 148, 136);
-                    border = bg;
-                    fg = Color.White;
-                }
-                else
-                {
-                    bg = Color.FromArgb(15, 118, 110);
-                    border = bg;
-                    fg = Color.White;
-                }
-            }
-            else if (kind == WizardButtonKind.DangerOutline)
-            {
-                if (!Enabled)
-                {
-                    bg = Color.FromArgb(248, 250, 252);
-                    border = Color.FromArgb(226, 232, 240);
-                    fg = Color.FromArgb(148, 163, 184);
-                }
-                else if (pressed)
-                {
-                    bg = Color.FromArgb(254, 226, 226);
-                    border = Color.FromArgb(239, 68, 68);
-                    fg = Color.FromArgb(185, 28, 28);
-                }
-                else if (hovered)
-                {
-                    bg = Color.FromArgb(254, 242, 242);
-                    border = Color.FromArgb(248, 113, 113);
-                    fg = Color.FromArgb(185, 28, 28);
-                }
-                else
-                {
-                    bg = Color.White;
-                    border = Color.FromArgb(252, 165, 165);
-                    fg = Color.FromArgb(220, 38, 38);
-                }
-            }
-            else if (kind == WizardButtonKind.SidebarToggle)
-            {
-                if (!Enabled)
-                {
-                    bg = Color.FromArgb(20, 32, 48);
-                    border = Color.FromArgb(40, 58, 80);
-                    fg = Color.FromArgb(110, 132, 156);
-                }
-                else if (activeToggle)
-                {
-                    bg = Color.FromArgb(26, 54, 70);
-                    border = Color.FromArgb(65, 255, 196);
-                    fg = Color.FromArgb(184, 255, 240);
-                }
-                else if (hovered)
-                {
-                    bg = Color.FromArgb(28, 44, 66);
-                    border = Color.FromArgb(72, 102, 136);
-                    fg = Color.FromArgb(226, 238, 248);
-                }
-                else
-                {
-                    bg = Color.FromArgb(16, 27, 42);
-                    border = Color.FromArgb(46, 68, 94);
-                    fg = Color.FromArgb(156, 179, 202);
-                }
-            }
-            else
-            {
-                if (!Enabled)
-                {
-                    bg = Color.FromArgb(248, 250, 252);
-                    border = Color.FromArgb(226, 232, 240);
-                    fg = Color.FromArgb(148, 163, 184);
-                }
-                else if (pressed)
-                {
-                    bg = Color.FromArgb(226, 232, 240);
-                    border = Color.FromArgb(148, 163, 184);
-                    fg = Color.FromArgb(15, 23, 42);
-                }
-                else if (hovered)
-                {
-                    bg = Color.FromArgb(241, 245, 249);
-                    border = Color.FromArgb(148, 163, 184);
-                    fg = Color.FromArgb(15, 23, 42);
-                }
-                else
-                {
-                    bg = Color.White;
-                    border = Color.FromArgb(203, 213, 225);
-                    fg = Color.FromArgb(30, 41, 59);
-                }
-            }
-
-            var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            const float radius = 6f;
-            using (var path = DrawUtil.RoundedRect(rect, radius))
-            using (var bgBrush = new SolidBrush(bg))
-            using (var pen = new Pen(border, isDefault && Enabled && kind == WizardButtonKind.Primary ? 1.5f : 1f))
-            {
-                g.FillPath(bgBrush, path);
-                if (kind != WizardButtonKind.Primary || isDefault)
-                    g.DrawPath(pen, path);
-            }
-
-            if (Focused && ShowFocusCues)
-            {
-                var focusRect = new RectangleF(2.5f, 2.5f, Width - 5f, Height - 5f);
-                Color focusCol = kind == WizardButtonKind.Primary
-                    ? Color.FromArgb(160, 255, 255, 255)
-                    : (kind == WizardButtonKind.SidebarToggle ? Color.FromArgb(140, 65, 255, 196) : Color.FromArgb(13, 148, 136));
-                using (var fPath = DrawUtil.RoundedRect(focusRect, 4.5f))
-                using (var fPen = new Pen(focusCol, 1.2f))
-                {
-                    fPen.DashStyle = DashStyle.Dot;
-                    g.DrawPath(fPen, fPath);
-                }
-            }
-
-            var fontStyle = (kind == WizardButtonKind.Primary || activeToggle) ? FontStyle.Bold : FontStyle.Regular;
-            using (var f = new Font(Font.FontFamily, Font.Size, fontStyle))
-            {
-                TextRenderer.DrawText(g, Text, f, new Rectangle(0, 0, Width, Height), fg,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
-            }
-        }
-    }
-
-    internal sealed class ModernProgressBar : Control
-    {
-        private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
-        private float phase;
-
-        internal ModernProgressBar()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-            Size = new Size(440, 10);
-            timer.Interval = 24;
-            timer.Tick += delegate
-            {
-                phase += 0.022f;
-                if (phase > 1.45f) phase = -0.45f;
-                Invalidate();
-            };
-        }
-
-        protected override void OnVisibleChanged(EventArgs e)
-        {
-            base.OnVisibleChanged(e);
-            if (Visible)
-                timer.Start();
-            else
-                timer.Stop();
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-                timer.Dispose();
-            base.Dispose(disposing);
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            var track = new RectangleF(0f, 0f, Width - 1f, Height - 1f);
-            float r = track.Height / 2f;
-            using (var path = DrawUtil.RoundedRect(track, r))
-            using (var bg = new SolidBrush(Color.FromArgb(226, 232, 240)))
-            {
-                g.FillPath(bg, path);
-                g.SetClip(path);
-                float segW = Math.Max(70f, Width * 0.34f);
-                float x = phase * (Width + segW) - segW;
-                var bar = new RectangleF(x, 0f, segW, Height);
-                using (var bPath = DrawUtil.RoundedRect(bar, r))
-                using (var fill = new LinearGradientBrush(bar, Color.FromArgb(15, 118, 110), Color.FromArgb(65, 255, 196), LinearGradientMode.Horizontal))
-                {
-                    g.FillPath(fill, bPath);
-                }
-                g.ResetClip();
-            }
-        }
-    }
-
-    internal sealed class RoundedTextBoxHost : Panel
-    {
-        internal readonly TextBox Inner = new TextBox();
-
-        internal RoundedTextBoxHost()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
-            BackColor = Color.White;
-            Padding = new Padding(10, 7, 10, 7);
-            Inner.BorderStyle = BorderStyle.None;
-            Inner.Dock = DockStyle.Fill;
-            Inner.Font = new Font("Segoe UI", 9.5f);
-            Inner.ForeColor = Color.FromArgb(15, 23, 42);
-            Inner.BackColor = Color.White;
-            Inner.GotFocus += delegate { Invalidate(); };
-            Inner.LostFocus += delegate { Invalidate(); };
-            Controls.Add(Inner);
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            Color border = Inner.Focused ? Color.FromArgb(15, 118, 110) : Color.FromArgb(203, 213, 225);
-            using (var path = DrawUtil.RoundedRect(rect, 6f))
-            using (var bg = new SolidBrush(Color.White))
-            using (var pen = new Pen(border, Inner.Focused ? 1.5f : 1f))
-            {
-                g.FillPath(bg, path);
-                g.DrawPath(pen, path);
-            }
-        }
-    }
-
-    internal sealed class DoubleBufferedPanel : Panel
-    {
-        internal DoubleBufferedPanel()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
         }
     }
 
@@ -620,8 +155,7 @@ namespace LfsPadSetup
                     }
                     return null;
                 }
-                // User cancelled (ERROR_CANCELLED = 0x800704C7)
-                if (hr == unchecked((int)0x800704C7))
+                if (hr == unchecked((int)0x800704C7)) // ERROR_CANCELLED
                     return null;
             }
             catch { }
@@ -647,51 +181,72 @@ namespace LfsPadSetup
 
     internal sealed class SetupWindow : Form
     {
-        private enum Page { Welcome, Folder, Working, Finished }
+        private enum ViewState { Ready, Working, Finished }
 
-        private readonly DoubleBufferedPanel sidebar = new DoubleBufferedPanel();
-        private readonly DoubleBufferedPanel rightPane = new DoubleBufferedPanel();
-        private readonly DoubleBufferedPanel headerPanel = new DoubleBufferedPanel();
-        private readonly DoubleBufferedPanel bodyPanel = new DoubleBufferedPanel();
-        private readonly DoubleBufferedPanel footerPanel = new DoubleBufferedPanel();
+        private readonly Panel headerPanel = new Panel();
+        private readonly Panel bodyPanel = new Panel();
+        private readonly Panel footerPanel = new Panel();
 
-        private readonly WizardButton langTr = new WizardButton { Kind = WizardButtonKind.SidebarToggle, Size = new Size(88, 28), Text = "Türkçe" };
-        private readonly WizardButton langEn = new WizardButton { Kind = WizardButtonKind.SidebarToggle, Size = new Size(88, 28), Text = "English" };
+        private readonly PictureBox headerIconBox = new PictureBox();
+        private readonly Label headerTitleLabel = new Label();
+        private readonly Label headerSubLabel = new Label();
+        private readonly ComboBox langCombo = new ComboBox();
 
-        private readonly Label folderLabel = new Label { AutoSize = true };
-        private readonly RoundedTextBoxHost folderHost = new RoundedTextBoxHost();
-        private readonly WizardButton browse = new WizardButton { Kind = WizardButtonKind.Secondary, Size = new Size(100, 32) };
-        private readonly WizardButton remove = new WizardButton { Kind = WizardButtonKind.DangerOutline, Size = new Size(168, 32) };
-        private readonly WizardButton diagnose = new WizardButton { Kind = WizardButtonKind.Secondary, Size = new Size(168, 32) };
-        private readonly ModernProgressBar progress = new ModernProgressBar();
+        private readonly Label folderLabel = new Label();
+        private readonly TextBox folderBox = new TextBox();
+        private readonly Button browseBtn = new Button();
+        private readonly Label statusLabel = new Label();
+        private readonly Label runningLabel = new Label();
+        private readonly Label summaryHeading = new Label();
+        private readonly Label summaryBody = new Label();
 
-        private readonly LinkLabel license = new LinkLabel { AutoSize = true };
-        private readonly WizardButton back = new WizardButton { Kind = WizardButtonKind.Secondary, Size = new Size(90, 34) };
-        private readonly WizardButton next = new WizardButton { Kind = WizardButtonKind.Primary, Size = new Size(106, 34) };
-        private readonly WizardButton cancel = new WizardButton { Kind = WizardButtonKind.Secondary, Size = new Size(90, 34) };
+        private readonly Label workingLabel = new Label();
+        private readonly ProgressBar workingProgress = new ProgressBar();
+        private readonly Label workingPathLabel = new Label();
 
-        private Page page = Page.Welcome;
+        private readonly Label doneTitleLabel = new Label();
+        private readonly Label doneMessageLabel = new Label();
+        private readonly Label doneHintLabel = new Label();
+        private readonly CheckBox launchCheck = new CheckBox();
+
+        private readonly LinkLabel diagnoseLink = new LinkLabel();
+        private readonly LinkLabel uninstallLink = new LinkLabel();
+        private readonly LinkLabel licenseLink = new LinkLabel();
+        private readonly Button primaryBtn = new Button();
+        private readonly Button closeBtn = new Button();
+
+        private readonly System.Windows.Forms.Timer processPollTimer = new System.Windows.Forms.Timer();
+        private readonly List<IDisposable> ownedResources = new List<IDisposable>();
+
+        private ViewState view = ViewState.Ready;
         private bool searching = true;
         private bool lastActionUninstall;
         private bool lastActionUpdate;
+        private bool gameRunning;
+        private bool syncLangCombo;
         private string detectedFolder;
         private string verifiedBuildVersion;
         private bool verifiedHashChecked;
         private int probeSequence;
         private string finishedMessage = "";
         private string workingHeadline = "";
-        private string headerTitleText = "";
-        private string headerSubtitleText = "";
 
         internal SetupWindow()
         {
-            Font = new Font("Segoe UI", 9.5f);
-            ClientSize = new Size(740, 476);
-            BackColor = Color.White;
-            FormBorderStyle = FormBorderStyle.FixedSingle;
+            Font baseFont = SystemFonts.MessageBoxFont;
+            var titleFont = new Font(baseFont.FontFamily, baseFont.Size + 2.5f, FontStyle.Bold);
+            var boldFont = new Font(baseFont.FontFamily, baseFont.Size, FontStyle.Bold);
+            var doneFont = new Font(baseFont.FontFamily, baseFont.Size + 1.5f, FontStyle.Bold);
+            ownedResources.Add(titleFont);
+            ownedResources.Add(boldFont);
+            ownedResources.Add(doneFont);
+
+            Font = baseFont;
+            AutoScaleMode = AutoScaleMode.Font;
+            ClientSize = new Size(520, 326);
+            BackColor = SystemColors.Control;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
-            DoubleBuffered = true;
 
             try
             {
@@ -699,139 +254,254 @@ namespace LfsPadSetup
                 if (String.IsNullOrEmpty(exePath))
                     exePath = Application.ExecutablePath;
                 Icon exeIcon = Icon.ExtractAssociatedIcon(exePath);
-                if (exeIcon != null) Icon = exeIcon;
+                if (exeIcon != null)
+                {
+                    Icon = exeIcon;
+                    try
+                    {
+                        using (var small = new Icon(exeIcon, 32, 32))
+                        {
+                            Bitmap bmp = small.ToBitmap();
+                            ownedResources.Add(bmp);
+                            headerIconBox.Image = bmp;
+                        }
+                    }
+                    catch { }
+                }
             }
             catch { }
 
-            sidebar.Dock = DockStyle.Left;
-            sidebar.Width = 226;
-            sidebar.Paint += PaintSidebar;
-            Controls.Add(sidebar);
-
-            langTr.Location = new Point(20, 412);
-            langEn.Location = new Point(116, 412);
-            sidebar.Controls.Add(langTr);
-            sidebar.Controls.Add(langEn);
-
-            rightPane.Dock = DockStyle.Fill;
-            rightPane.BackColor = Color.White;
-            Controls.Add(rightPane);
-            rightPane.BringToFront();
-
+            // Header bar
             headerPanel.Dock = DockStyle.Top;
-            headerPanel.Height = 80;
-            headerPanel.BackColor = Color.White;
-            headerPanel.Paint += PaintHeader;
-            rightPane.Controls.Add(headerPanel);
+            headerPanel.Height = 62;
+            headerPanel.BackColor = SystemColors.Window;
+            headerPanel.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                using (var pen = new Pen(Color.FromArgb(217, 217, 217)))
+                    e.Graphics.DrawLine(pen, 0, headerPanel.Height - 1, headerPanel.Width, headerPanel.Height - 1);
+            };
+            Controls.Add(headerPanel);
 
+            headerIconBox.Bounds = new Rectangle(16, 15, 32, 32);
+            headerIconBox.SizeMode = PictureBoxSizeMode.CenterImage;
+            headerPanel.Controls.Add(headerIconBox);
+
+            headerTitleLabel.Font = titleFont;
+            headerTitleLabel.ForeColor = SystemColors.ControlText;
+            headerTitleLabel.AutoSize = true;
+            headerTitleLabel.Location = new Point(58, 12);
+            headerPanel.Controls.Add(headerTitleLabel);
+
+            headerSubLabel.ForeColor = SystemColors.GrayText;
+            headerSubLabel.AutoSize = false;
+            headerSubLabel.Bounds = new Rectangle(58, 36, 378, 18);
+            headerSubLabel.AutoEllipsis = true;
+            headerPanel.Controls.Add(headerSubLabel);
+
+            langCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+            langCombo.Items.AddRange(new object[] { "TR", "EN" });
+            langCombo.Bounds = new Rectangle(444, 19, 60, 23);
+            langCombo.TabStop = false;
+            syncLangCombo = true;
+            langCombo.SelectedIndex = Ui.English ? 1 : 0;
+            syncLangCombo = false;
+            langCombo.SelectedIndexChanged += delegate
+            {
+                if (syncLangCombo)
+                    return;
+                SetLanguage(langCombo.SelectedIndex == 1);
+            };
+            headerPanel.Controls.Add(langCombo);
+
+            // Footer action bar
             footerPanel.Dock = DockStyle.Bottom;
-            footerPanel.Height = 62;
-            footerPanel.BackColor = Color.FromArgb(248, 250, 252);
-            footerPanel.Paint += PaintFooter;
-            rightPane.Controls.Add(footerPanel);
+            footerPanel.Height = 48;
+            footerPanel.BackColor = SystemColors.Control;
+            footerPanel.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                using (var pen = new Pen(Color.FromArgb(217, 217, 217)))
+                    e.Graphics.DrawLine(pen, 0, 0, footerPanel.Width, 0);
+            };
+            Controls.Add(footerPanel);
 
+            ConfigureLink(diagnoseLink);
+            ConfigureLink(uninstallLink);
+            ConfigureLink(licenseLink);
+            footerPanel.Controls.Add(diagnoseLink);
+            footerPanel.Controls.Add(uninstallLink);
+            footerPanel.Controls.Add(licenseLink);
+
+            primaryBtn.Size = new Size(96, 26);
+            primaryBtn.UseVisualStyleBackColor = true;
+            footerPanel.Controls.Add(primaryBtn);
+
+            closeBtn.Size = new Size(88, 26);
+            closeBtn.Location = new Point(416, 11);
+            closeBtn.UseVisualStyleBackColor = true;
+            footerPanel.Controls.Add(closeBtn);
+
+            // Body panel
             bodyPanel.Dock = DockStyle.Fill;
-            bodyPanel.BackColor = Color.White;
-            bodyPanel.Paint += PaintBody;
-            rightPane.Controls.Add(bodyPanel);
+            bodyPanel.BackColor = SystemColors.Control;
+            Controls.Add(bodyPanel);
             bodyPanel.BringToFront();
 
-            // Folder page controls
-            folderLabel.Font = new Font("Segoe UI", 9.25f, FontStyle.Bold);
-            folderLabel.ForeColor = Color.FromArgb(30, 41, 59);
-            folderLabel.Location = new Point(28, 18);
+            // Ready view controls
+            folderLabel.AutoSize = true;
+            folderLabel.Location = new Point(16, 16);
             bodyPanel.Controls.Add(folderLabel);
 
-            folderHost.Bounds = new Rectangle(28, 42, 348, 32);
-            bodyPanel.Controls.Add(folderHost);
-            browse.Location = new Point(386, 42);
-            bodyPanel.Controls.Add(browse);
+            folderBox.Bounds = new Rectangle(16, 36, 396, 23);
+            bodyPanel.Controls.Add(folderBox);
 
-            remove.Location = new Point(28, 274);
-            bodyPanel.Controls.Add(remove);
-            diagnose.Location = new Point(206, 274);
-            bodyPanel.Controls.Add(diagnose);
+            browseBtn.Bounds = new Rectangle(418, 35, 86, 25);
+            browseBtn.UseVisualStyleBackColor = true;
+            bodyPanel.Controls.Add(browseBtn);
 
-            // Working page controls
-            progress.Bounds = new Rectangle(28, 134, 458, 10);
-            bodyPanel.Controls.Add(progress);
+            statusLabel.AutoSize = false;
+            statusLabel.Bounds = new Rectangle(16, 68, 488, 19);
+            statusLabel.AutoEllipsis = true;
+            bodyPanel.Controls.Add(statusLabel);
 
-            // Footer controls
-            license.LinkColor = Color.FromArgb(15, 118, 110);
-            license.ActiveLinkColor = Color.FromArgb(17, 94, 89);
-            license.VisitedLinkColor = Color.FromArgb(15, 118, 110);
-            license.LinkBehavior = LinkBehavior.HoverUnderline;
-            license.Font = new Font("Segoe UI", 8.75f);
-            license.Location = new Point(28, 22);
-            footerPanel.Controls.Add(license);
+            runningLabel.AutoSize = false;
+            runningLabel.Bounds = new Rectangle(16, 89, 488, 19);
+            runningLabel.Font = boldFont;
+            runningLabel.ForeColor = Color.FromArgb(180, 32, 32);
+            runningLabel.AutoEllipsis = true;
+            bodyPanel.Controls.Add(runningLabel);
 
-            back.Location = new Point(176, 14);
-            next.Location = new Point(274, 14);
-            cancel.Location = new Point(390, 14);
-            footerPanel.Controls.Add(back);
-            footerPanel.Controls.Add(next);
-            footerPanel.Controls.Add(cancel);
+            summaryHeading.AutoSize = true;
+            summaryHeading.Font = boldFont;
+            summaryHeading.Location = new Point(16, 115);
+            bodyPanel.Controls.Add(summaryHeading);
 
-            AcceptButton = next;
-            CancelButton = cancel;
-            next.TabIndex = 0;
-            back.TabIndex = 1;
-            cancel.TabIndex = 2;
-            langTr.TabStop = false;
-            langEn.TabStop = false;
+            summaryBody.AutoSize = false;
+            summaryBody.Bounds = new Rectangle(16, 136, 488, 68);
+            summaryBody.ForeColor = SystemColors.ControlText;
+            bodyPanel.Controls.Add(summaryBody);
 
-            langTr.Click += delegate { SetLanguage(false); };
-            langEn.Click += delegate { SetLanguage(true); };
-            browse.Click += delegate { ChooseFolder(); };
-            next.Click += async delegate
+            // Working view controls
+            workingLabel.AutoSize = false;
+            workingLabel.Bounds = new Rectangle(16, 68, 488, 22);
+            workingLabel.Font = boldFont;
+            bodyPanel.Controls.Add(workingLabel);
+
+            workingProgress.Bounds = new Rectangle(16, 94, 488, 20);
+            workingProgress.Style = ProgressBarStyle.Marquee;
+            workingProgress.MarqueeAnimationSpeed = 28;
+            bodyPanel.Controls.Add(workingProgress);
+
+            workingPathLabel.AutoSize = false;
+            workingPathLabel.Bounds = new Rectangle(16, 124, 488, 20);
+            workingPathLabel.ForeColor = SystemColors.GrayText;
+            workingPathLabel.AutoEllipsis = true;
+            bodyPanel.Controls.Add(workingPathLabel);
+
+            // Finished view controls
+            doneTitleLabel.AutoSize = false;
+            doneTitleLabel.Bounds = new Rectangle(16, 24, 488, 24);
+            doneTitleLabel.Font = doneFont;
+            bodyPanel.Controls.Add(doneTitleLabel);
+
+            doneMessageLabel.AutoSize = false;
+            doneMessageLabel.Bounds = new Rectangle(16, 54, 488, 36);
+            bodyPanel.Controls.Add(doneMessageLabel);
+
+            doneHintLabel.AutoSize = false;
+            doneHintLabel.Bounds = new Rectangle(16, 94, 488, 44);
+            doneHintLabel.ForeColor = SystemColors.GrayText;
+            bodyPanel.Controls.Add(doneHintLabel);
+
+            launchCheck.AutoSize = true;
+            launchCheck.Location = new Point(16, 148);
+            launchCheck.UseVisualStyleBackColor = true;
+            launchCheck.Checked = false;
+            bodyPanel.Controls.Add(launchCheck);
+
+            // Tab order & buttons
+            AcceptButton = primaryBtn;
+            CancelButton = closeBtn;
+            folderBox.TabIndex = 0;
+            browseBtn.TabIndex = 1;
+            primaryBtn.TabIndex = 2;
+            closeBtn.TabIndex = 3;
+
+            // Events
+            browseBtn.Click += delegate { ChooseFolder(); };
+            primaryBtn.Click += async delegate
             {
-                if (page == Page.Welcome)
-                {
-                    page = Page.Folder;
-                    RefreshActions();
-                    folderHost.Inner.Focus();
-                }
-                else if (page == Page.Folder)
-                {
+                if (view == ViewState.Ready)
                     await Apply(false);
-                }
-                else if (page == Page.Finished)
-                {
-                    Close();
-                }
+                else if (view == ViewState.Finished)
+                    FinishAndClose();
             };
-            back.Click += delegate { page = Page.Welcome; RefreshActions(); };
-            cancel.Click += delegate { Close(); };
-            remove.Click += async delegate { await Apply(true); };
-            diagnose.Click += delegate { ShowDiagnostics(); };
-            folderHost.Inner.TextChanged += delegate
+            closeBtn.Click += delegate { Close(); };
+            diagnoseLink.LinkClicked += delegate { ShowDiagnostics(); };
+            uninstallLink.LinkClicked += async delegate { await Apply(true); };
+            licenseLink.LinkClicked += delegate { ShowLicenses(); };
+            folderBox.TextChanged += delegate
             {
-                StartBuildProbe(folderHost.Inner.Text.Trim());
+                StartBuildProbe(folderBox.Text.Trim());
                 RefreshActions();
             };
-            license.LinkClicked += delegate { ShowLicenses(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
-                if (page == Page.Working && e.CloseReason == CloseReason.UserClosing)
+                if (view == ViewState.Working && e.CloseReason == CloseReason.UserClosing)
                     e.Cancel = true;
             };
+
+            processPollTimer.Interval = 1500;
+            processPollTimer.Tick += delegate
+            {
+                if (view != ViewState.Ready)
+                    return;
+                bool nowRunning = IsGameRunning(folderBox.Text.Trim());
+                if (nowRunning != gameRunning)
+                    RefreshActions();
+            };
+            processPollTimer.Start();
+
             Shown += async delegate
             {
+                StartPosition = FormStartPosition.CenterScreen;
                 string found = await Task.Run(() => FindGameFolder(Path.GetDirectoryName(Application.ExecutablePath)));
                 if (IsDisposed)
                     return;
                 searching = false;
                 detectedFolder = found;
-                if (folderHost.Inner.Text.Length == 0 && detectedFolder != null)
-                    folderHost.Inner.Text = detectedFolder;
+                if (folderBox.Text.Length == 0 && detectedFolder != null)
+                    folderBox.Text = detectedFolder;
                 else
-                    StartBuildProbe(folderHost.Inner.Text.Trim());
+                    StartBuildProbe(folderBox.Text.Trim());
                 RefreshActions();
-                if (page == Page.Welcome && next.CanFocus)
-                    next.Focus();
+                if (view == ViewState.Ready && folderBox.CanFocus)
+                    folderBox.Focus();
             };
 
+            StartPosition = FormStartPosition.CenterScreen;
             RefreshActions();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                processPollTimer.Stop();
+                processPollTimer.Dispose();
+                for (int i = 0; i < ownedResources.Count; i++)
+                    ownedResources[i].Dispose();
+                ownedResources.Clear();
+            }
+            base.Dispose(disposing);
+        }
+
+        private static void ConfigureLink(LinkLabel link)
+        {
+            link.AutoSize = true;
+            link.LinkBehavior = LinkBehavior.HoverUnderline;
+            link.LinkColor = SystemColors.HotTrack;
+            link.ActiveLinkColor = SystemColors.HotTrack;
+            link.VisitedLinkColor = SystemColors.HotTrack;
         }
 
         private void SetLanguage(bool english)
@@ -839,6 +509,9 @@ namespace LfsPadSetup
             if (Ui.English == english)
                 return;
             Ui.English = english;
+            syncLangCombo = true;
+            langCombo.SelectedIndex = english ? 1 : 0;
+            syncLangCombo = false;
             RefreshActions();
         }
 
@@ -876,7 +549,34 @@ namespace LfsPadSetup
 
         private static bool HasInstallation(string root)
         {
+            if (!HasGame(root))
+                return false;
             return File.Exists(Path.Combine(root, @"addons\LfsPad\installation.json"));
+        }
+
+        private static bool IsGameRunning(string root)
+        {
+            if (String.IsNullOrWhiteSpace(root))
+                return false;
+            string expectedExe;
+            try { expectedExe = Path.GetFullPath(Path.Combine(root, "LFS.exe")); }
+            catch (ArgumentException) { return false; }
+            Process[] games = Process.GetProcessesByName("LFS");
+            for (int i = 0; i < games.Length; i++)
+            {
+                using (games[i])
+                {
+                    string procPath = null;
+                    try { procPath = games[i].MainModule.FileName; }
+                    catch { }
+                    if (String.IsNullOrEmpty(procPath) ||
+                        String.Equals(procPath, expectedExe, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private static string FindGameFolder(string installerDirectory)
@@ -977,461 +677,205 @@ namespace LfsPadSetup
             string picked = ModernFolderPicker.PickFolder(
                 this,
                 Ui.T("LFS.exe dosyasının bulunduğu klasörü seç", "Choose the folder containing LFS.exe"),
-                folderHost.Inner.Text.Trim());
+                folderBox.Text.Trim());
             if (!String.IsNullOrWhiteSpace(picked))
-                folderHost.Inner.Text = picked;
+                folderBox.Text = picked;
         }
 
         private void RefreshActions()
         {
-            Text = Ui.T("LfsPad Kurulum Sihirbazı", "LfsPad Setup Wizard");
-            langTr.ActiveToggle = !Ui.English;
-            langEn.ActiveToggle = Ui.English;
-            langTr.Enabled = page == Page.Welcome || page == Page.Folder;
-            langEn.Enabled = page == Page.Welcome || page == Page.Folder;
-
-            folderLabel.Text = Ui.T("Live for Speed kurulum klasörü", "Live for Speed installation folder");
-            browse.Text = Ui.T("Göz at…", "Browse…");
-            remove.Text = Ui.T("LfsPad’i Kaldır…", "Uninstall LfsPad…");
-            diagnose.Text = Ui.T("Tanıla / Onar…", "Diagnose / Repair…");
-            license.Text = Ui.T("Üçüncü taraf lisansları", "Third-party licenses");
-            back.Text = Ui.T("← Geri", "← Back");
-            cancel.Text = Ui.T("İptal", "Cancel");
-
-            string root = folderHost.Inner.Text.Trim();
+            string root = folderBox.Text.Trim();
             bool valid = HasGame(root);
             bool installed = valid && HasInstallation(root);
+            gameRunning = view == ViewState.Ready && valid && IsGameRunning(root);
 
-            folderLabel.Visible = page == Page.Folder;
-            folderHost.Visible = page == Page.Folder;
-            browse.Visible = page == Page.Folder;
-            remove.Visible = page == Page.Folder && installed;
-            diagnose.Visible = page == Page.Folder && valid;
-            diagnose.Location = new Point(installed ? 206 : 28, 274);
-            progress.Visible = page == Page.Working;
+            Text = Ui.T("LfsPad Kurulumu", "LfsPad Setup");
+            headerTitleLabel.Text = "LfsPad " + Ui.VersionText;
+            headerSubLabel.Text = Ui.T(
+                "Live for Speed için oyun içi gamepad desteği (" + SupportedBuilds.Summary + ")",
+                "Native gamepad support for Live for Speed (" + SupportedBuilds.Summary + ")");
+            langCombo.Enabled = view == ViewState.Ready;
 
-            back.Visible = page == Page.Folder;
-            next.Visible = page != Page.Working;
-            cancel.Visible = page != Page.Finished;
-            cancel.Enabled = page != Page.Working;
-            next.Enabled = page != Page.Folder || (valid && verifiedHashChecked && verifiedBuildVersion != null);
+            // Visibility by state
+            bool isReady = view == ViewState.Ready;
+            bool isWorking = view == ViewState.Working;
+            bool isFinished = view == ViewState.Finished;
 
-            switch (page)
+            folderLabel.Visible = isReady;
+            folderBox.Visible = isReady;
+            browseBtn.Visible = isReady;
+            statusLabel.Visible = isReady;
+            runningLabel.Visible = isReady && gameRunning;
+            summaryHeading.Visible = isReady;
+            summaryBody.Visible = isReady;
+
+            workingLabel.Visible = isWorking;
+            workingProgress.Visible = isWorking;
+            workingPathLabel.Visible = isWorking;
+
+            doneTitleLabel.Visible = isFinished;
+            doneMessageLabel.Visible = isFinished;
+            doneHintLabel.Visible = isFinished;
+            launchCheck.Visible = isFinished && !lastActionUninstall && valid;
+
+            if (isReady)
             {
-                case Page.Welcome:
-                    headerTitleText = Ui.T("LfsPad Kurulumuna Hoş Geldin", "Welcome to LfsPad Setup");
-                    headerSubtitleText = Ui.T("Live for Speed menüleri, garaj, kısayollar ve titreşim için yerel gamepad desteği.",
-                        "Native controller support for Live for Speed menus, garage, shortcuts, and rumble.");
-                    next.Text = Ui.T("İleri →", "Next →");
-                    break;
-                case Page.Folder:
-                    headerTitleText = Ui.T("Oyun Klasörünü Seç", "Select Game Folder");
-                    headerSubtitleText = Ui.T("LFS.exe dosyasının bulunduğu Live for Speed klasörünü belirle.",
-                        "Choose the Live for Speed directory containing LFS.exe.");
-                    next.Text = installed ? Ui.T("Güncelle", "Update") : Ui.T("Kur", "Install");
-                    break;
-                case Page.Working:
-                    headerTitleText = Ui.T("Kurulum Uygulanıyor", "Applying Changes");
-                    headerSubtitleText = Ui.T("Dosyalar doğrulanıp oyun klasörüne yerleştiriliyor…",
-                        "Verifying and copying files to your Live for Speed directory…");
-                    break;
-                case Page.Finished:
-                    headerTitleText = Ui.T("İşlem Tamamlandı", "Setup Complete");
-                    headerSubtitleText = Ui.T("Kurulum sihirbazından çıkabilirsin.", "You can now close the setup wizard.");
-                    next.Text = Ui.T("Bitir", "Finish");
-                    break;
-            }
-
-            if (page == Page.Folder)
-            {
-                back.Location = new Point(176, 14);
-                next.Location = new Point(274, 14);
-                cancel.Location = new Point(390, 14);
-            }
-            else if (page == Page.Finished)
-            {
-                next.Location = new Point(374, 14);
-            }
-            else
-            {
-                next.Location = new Point(274, 14);
-                cancel.Location = new Point(390, 14);
-            }
-
-            sidebar.Invalidate();
-            headerPanel.Invalidate();
-            bodyPanel.Invalidate();
-            footerPanel.Invalidate();
-        }
-
-        private void PaintSidebar(object sender, PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-            var fullRect = new Rectangle(0, 0, sidebar.Width, sidebar.Height);
-            using (var bg = new LinearGradientBrush(fullRect, Color.FromArgb(11, 18, 28), Color.FromArgb(16, 30, 48), LinearGradientMode.Vertical))
-                g.FillRectangle(bg, fullRect);
-
-            // Subtle diagonal motorsport accents matching README banner
-            using (var b1 = new SolidBrush(Color.FromArgb(16, 218, 255, 87)))
-            using (var b2 = new SolidBrush(Color.FromArgb(18, 65, 255, 196)))
-            using (var b3 = new SolidBrush(Color.FromArgb(16, 210, 98, 32)))
-            {
-                g.FillPolygon(b1, new PointF[] { new PointF(140, 0), new PointF(172, 0), new PointF(90, 476), new PointF(58, 476) });
-                g.FillPolygon(b2, new PointF[] { new PointF(180, 0), new PointF(206, 0), new PointF(124, 476), new PointF(98, 476) });
-                g.FillPolygon(b3, new PointF[] { new PointF(212, 0), new PointF(226, 0), new PointF(150, 476), new PointF(132, 476) });
-            }
-
-            // Right hairline divider
-            using (var div = new Pen(Color.FromArgb(36, 56, 78)))
-                g.DrawLine(div, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height);
-
-            // Brand header
-            DrawUtil.DrawLfsPadEmblem(g, 20f, 22f, 50f);
-            using (var titleFont = new Font("Segoe UI", 16.5f, FontStyle.Bold))
-            using (var pillFont = new Font("Segoe UI", 8.25f, FontStyle.Bold))
-            using (var subFont = new Font("Segoe UI", 8.25f))
-            {
-                TextRenderer.DrawText(g, "LfsPad", titleFont, new Point(78, 20), Color.White, TextFormatFlags.NoPadding);
-
-                string ver = "v" + Ui.VersionText;
-                var verSz = TextRenderer.MeasureText(ver, pillFont, new Size(200, 30), TextFormatFlags.NoPadding);
-                var pillRect = new RectangleF(80f, 51f, Math.Max(46, verSz.Width + 14), 20f);
-                using (var pPath = DrawUtil.RoundedRect(pillRect, 5f))
-                using (var pFill = new SolidBrush(Color.FromArgb(23, 45, 62)))
-                using (var pPen = new Pen(Color.FromArgb(65, 255, 196), 1.1f))
-                {
-                    g.FillPath(pFill, pPath);
-                    g.DrawPath(pPen, pPath);
-                }
-                TextRenderer.DrawText(g, ver, pillFont, Rectangle.Round(pillRect), Color.FromArgb(65, 255, 196),
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-
-                TextRenderer.DrawText(g, "LFS " + SupportedBuilds.Summary, subFont, new Point(20, 86),
-                    Color.FromArgb(148, 174, 200), TextFormatFlags.NoPadding);
-            }
-
-            // Horizontal divider
-            using (var hDiv = new Pen(Color.FromArgb(35, 55, 78)))
-                g.DrawLine(hDiv, 20, 114, sidebar.Width - 20, 114);
-
-            // 4-Step Wizard Tracker
-            string[] steps = new string[]
-            {
-                Ui.T("Hoş Geldin", "Welcome"),
-                Ui.T("Oyun Klasörü", "Game Folder"),
-                Ui.T("Kurulum", "Installing"),
-                Ui.T("Tamamlandı", "Complete")
-            };
-            int activeIdx = (int)page;
-            using (var numFont = new Font("Segoe UI", 8.5f, FontStyle.Bold))
-            using (var stepFont = new Font("Segoe UI", 9.5f, FontStyle.Regular))
-            using (var activeFont = new Font("Segoe UI", 9.5f, FontStyle.Bold))
-            {
-                for (int i = 0; i < steps.Length; i++)
-                {
-                    int y = 136 + i * 52;
-                    bool done = i < activeIdx || (page == Page.Finished && i == 3);
-                    bool active = i == activeIdx && page != Page.Finished;
-
-                    if (active)
-                    {
-                        var rowRect = new RectangleF(14f, y - 8f, sidebar.Width - 28f, 38f);
-                        using (var rPath = DrawUtil.RoundedRect(rowRect, 8f))
-                        using (var rBrush = new SolidBrush(Color.FromArgb(34, 65, 255, 196)))
-                        using (var rPen = new Pen(Color.FromArgb(90, 65, 255, 196), 1f))
-                        {
-                            g.FillPath(rBrush, rPath);
-                            g.DrawPath(rPen, rPath);
-                        }
-                    }
-
-                    // Connector line to next circle
-                    if (i < steps.Length - 1)
-                    {
-                        Color lineCol = done ? Color.FromArgb(65, 255, 196) : Color.FromArgb(46, 68, 92);
-                        using (var lPen = new Pen(lineCol, 1.6f))
-                            g.DrawLine(lPen, 32f, y + 23f, 32f, y + 41f);
-                    }
-
-                    var cRect = new RectangleF(21f, y, 22f, 22f);
-                    if (done)
-                    {
-                        using (var fill = new SolidBrush(Color.FromArgb(65, 255, 196)))
-                            g.FillEllipse(fill, cRect);
-                        using (var chk = new Pen(Color.FromArgb(11, 18, 28), 2.1f))
-                        {
-                            chk.StartCap = LineCap.Round;
-                            chk.EndCap = LineCap.Round;
-                            g.DrawLines(chk, new PointF[] { new PointF(26.5f, y + 11.2f), new PointF(30.2f, y + 14.8f), new PointF(37.5f, y + 7.4f) });
-                        }
-                        TextRenderer.DrawText(g, steps[i], stepFont, new Point(54, y + 2), Color.FromArgb(215, 232, 245), TextFormatFlags.NoPadding);
-                    }
-                    else if (active)
-                    {
-                        using (var ring = new Pen(Color.FromArgb(65, 255, 196), 2.0f))
-                        using (var dot = new SolidBrush(Color.FromArgb(65, 255, 196)))
-                        {
-                            g.DrawEllipse(ring, cRect);
-                            g.FillEllipse(dot, 28f, y + 7f, 8f, 8f);
-                        }
-                        TextRenderer.DrawText(g, steps[i], activeFont, new Point(54, y + 2), Color.White, TextFormatFlags.NoPadding);
-                    }
-                    else
-                    {
-                        using (var ring = new Pen(Color.FromArgb(64, 90, 118), 1.4f))
-                            g.DrawEllipse(ring, cRect);
-                        TextRenderer.DrawText(g, (i + 1).ToString(), numFont, Rectangle.Round(cRect), Color.FromArgb(132, 154, 178),
-                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                        TextRenderer.DrawText(g, steps[i], stepFont, new Point(54, y + 2), Color.FromArgb(136, 158, 182), TextFormatFlags.NoPadding);
-                    }
-                }
-            }
-
-            // Bottom language label & license caption
-            using (var metaFont = new Font("Segoe UI", 8f))
-            {
-                TextRenderer.DrawText(g, Ui.T("Dil / Language", "Language / Dil"), metaFont, new Point(20, 393),
-                    Color.FromArgb(130, 154, 178), TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(g, Ui.T("RFS Uyumlu · MIT Lisansı", "RFS Compatible · MIT License"), metaFont, new Point(20, 449),
-                    Color.FromArgb(108, 132, 156), TextFormatFlags.NoPadding);
-            }
-        }
-
-        private void PaintHeader(object sender, PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            using (var titleFont = new Font("Segoe UI", 14.5f, FontStyle.Bold))
-            using (var subFont = new Font("Segoe UI", 9.25f))
-            {
-                TextRenderer.DrawText(g, headerTitleText, titleFont, new Point(28, 16), Color.FromArgb(15, 23, 42), TextFormatFlags.NoPadding);
-                TextRenderer.DrawText(g, headerSubtitleText, subFont, new Rectangle(28, 46, headerPanel.Width - 48, 28),
-                    Color.FromArgb(82, 96, 113), TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-            }
-            using (var pen = new Pen(Color.FromArgb(230, 236, 242)))
-                g.DrawLine(pen, 0, headerPanel.Height - 1, headerPanel.Width, headerPanel.Height - 1);
-        }
-
-        private void PaintFooter(object sender, PaintEventArgs e)
-        {
-            using (var pen = new Pen(Color.FromArgb(226, 232, 240)))
-                e.Graphics.DrawLine(pen, 0, 0, footerPanel.Width, 0);
-        }
-
-        private void PaintCard(Graphics g, RectangleF rect, Color fill, Color border, Color? leftAccent, string title, string detail, Color titleColor, Color detailColor)
-        {
-            using (var path = DrawUtil.RoundedRect(rect, 8f))
-            using (var bg = new SolidBrush(fill))
-            using (var pen = new Pen(border, 1f))
-            {
-                g.FillPath(bg, path);
-                g.DrawPath(pen, path);
-                if (leftAccent.HasValue)
-                {
-                    g.SetClip(path);
-                    using (var ab = new SolidBrush(leftAccent.Value))
-                        g.FillRectangle(ab, rect.X, rect.Y, 4.5f, rect.Height);
-                    g.ResetClip();
-                }
-            }
-            int tx = (int)rect.X + (leftAccent.HasValue ? 18 : 14);
-            int tw = (int)rect.Width - (leftAccent.HasValue ? 28 : 24);
-            using (var tf = new Font("Segoe UI", 9.5f, FontStyle.Bold))
-            using (var df = new Font("Segoe UI", 8.75f))
-            {
-                TextRenderer.DrawText(g, title, tf, new Rectangle(tx, (int)rect.Y + 10, tw, 20), titleColor,
-                    TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-                TextRenderer.DrawText(g, detail, df, new Rectangle(tx, (int)rect.Y + 32, tw, (int)rect.Height - 38), detailColor,
-                    TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
-            }
-        }
-
-        private void PaintBody(object sender, PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            int w = bodyPanel.Width - 56;
-
-            if (page == Page.Welcome)
-            {
-                PaintCard(g, new RectangleF(28, 22, w, 68),
-                    Color.FromArgb(248, 250, 252), Color.FromArgb(226, 232, 240), Color.FromArgb(15, 118, 110),
-                    Ui.T("Menüler, garaj ve RFS imleci", "Menus, garage & RFS pointer"),
-                    Ui.T("XInput, PlayStation ve SDL3 kollarla menülerde gezin; Türkçe Q ekran klavyesiyle yaz.",
-                         "Navigate every LFS screen with XInput, PlayStation, or SDL3 gamepads and type with the on-screen keyboard."),
-                    Color.FromArgb(15, 23, 42), Color.FromArgb(71, 85, 105));
-
-                PaintCard(g, new RectangleF(28, 102, w, 68),
-                    Color.FromArgb(248, 250, 252), Color.FromArgb(226, 232, 240), Color.FromArgb(210, 98, 32),
-                    Ui.T("38 sürüş kısayolu ve titreşim", "38 driving shortcuts & rumble"),
-                    Ui.T("D-pad sinyalleri, farlar, hızlı işlem merkezi, direksiyon yardımı ve telemetri titreşimi.",
-                         "On-track signals, lights, 4-tab Quick Menu hub, steering assist, and telemetry rumble."),
-                    Color.FromArgb(15, 23, 42), Color.FromArgb(71, 85, 105));
-
-                PaintCard(g, new RectangleF(28, 182, w, 68),
-                    Color.FromArgb(248, 250, 252), Color.FromArgb(226, 232, 240), Color.FromArgb(37, 99, 235),
-                    Ui.T("Güvenli yedekleme ve tek tıkla kaldırma", "Safe backup & one-click uninstall"),
-                    Ui.T("Var olan dosyalar yedeklenir, RFS moduna dokunulmaz ve istediğin zaman temizce kaldırılır.",
-                         "Backs up existing files automatically, keeps RFS intact, and removes cleanly at any time."),
-                    Color.FromArgb(15, 23, 42), Color.FromArgb(71, 85, 105));
-
-                var tipRect = new RectangleF(28, 266, w, 40);
-                using (var path = DrawUtil.RoundedRect(tipRect, 7f))
-                using (var fill = new SolidBrush(Color.FromArgb(240, 253, 250)))
-                using (var pen = new Pen(Color.FromArgb(153, 246, 228)))
-                {
-                    g.FillPath(fill, path);
-                    g.DrawPath(pen, path);
-                }
-                using (var tipFont = new Font("Segoe UI", 8.75f, FontStyle.Bold))
-                {
-                    TextRenderer.DrawText(g,
-                        Ui.T("Devam etmeden önce Live for Speed açıksa kapatın.", "Close Live for Speed before continuing if it is running."),
-                        tipFont, Rectangle.Round(tipRect), Color.FromArgb(17, 94, 89),
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                }
-            }
-            else if (page == Page.Folder)
-            {
-                string root = folderHost.Inner.Text.Trim();
-                bool valid = HasGame(root);
-                bool installed = valid && HasInstallation(root);
-
-                Color cardBg, cardBorder, titleCol, detailCol;
-                string badgeTitle, badgeDetail;
+                folderLabel.Text = Ui.T("Oyun klasörü (LFS.exe):", "Game folder (LFS.exe):");
+                browseBtn.Text = Ui.T("Göz at…", "Browse…");
+                runningLabel.Text = Ui.T(
+                    "Live for Speed şu an açık — devam etmeden önce kapatın.",
+                    "Live for Speed is currently running — close it before continuing.");
 
                 if (valid)
                 {
                     if (!verifiedHashChecked)
                     {
-                        cardBg = Color.FromArgb(248, 250, 252);
-                        cardBorder = Color.FromArgb(203, 213, 225);
-                        titleCol = Color.FromArgb(30, 41, 59);
-                        detailCol = Color.FromArgb(71, 85, 105);
-                        badgeTitle = Ui.T("LFS.exe sürümü doğrulanıyor…", "Verifying LFS.exe build…");
-                        badgeDetail = Ui.T("Seçili klasördeki oyun dosyası kontrol ediliyor.", "Checking executable signature in the selected folder.");
+                        statusLabel.ForeColor = SystemColors.GrayText;
+                        statusLabel.Text = Ui.T("LFS.exe sürümü doğrulanıyor…", "Verifying LFS.exe build…");
                     }
                     else if (verifiedBuildVersion != null)
                     {
-                        cardBg = Color.FromArgb(236, 253, 245);
-                        cardBorder = Color.FromArgb(167, 243, 208);
-                        titleCol = Color.FromArgb(6, 95, 70);
-                        detailCol = Color.FromArgb(4, 120, 87);
-                        badgeTitle = Ui.T("Doğrulandı: Live for Speed " + verifiedBuildVersion, "Verified: Live for Speed " + verifiedBuildVersion);
-                        badgeDetail = installed
-                            ? Ui.T("Bu klasörde mevcut bir LfsPad kurulumu bulundu — güncellemeye hazır.", "Existing LfsPad installation detected — ready to update.")
+                        statusLabel.ForeColor = Color.FromArgb(16, 108, 48);
+                        statusLabel.Text = installed
+                            ? Ui.T("Doğrulandı: LFS " + verifiedBuildVersion + " — mevcut LfsPad kurulumu güncellenebilir.",
+                                   "Verified: LFS " + verifiedBuildVersion + " — existing LfsPad installation can be updated.")
                             : (String.Equals(root, detectedFolder, StringComparison.OrdinalIgnoreCase)
-                                ? Ui.T("Oyun klasörü otomatik bulundu. Kuruluma hazır.", "Game folder detected automatically. Ready to install.")
-                                : Ui.T("Seçilen klasör kuruluma hazır.", "Selected folder is ready to install."));
+                                ? Ui.T("Doğrulandı: LFS " + verifiedBuildVersion + " (otomatik bulundu, kuruluma hazır).",
+                                       "Verified: LFS " + verifiedBuildVersion + " (detected automatically, ready to install).")
+                                : Ui.T("Doğrulandı: LFS " + verifiedBuildVersion + " (kuruluma hazır).",
+                                       "Verified: LFS " + verifiedBuildVersion + " (ready to install)."));
                     }
                     else
                     {
-                        cardBg = Color.FromArgb(255, 251, 235);
-                        cardBorder = Color.FromArgb(253, 230, 138);
-                        titleCol = Color.FromArgb(146, 64, 14);
-                        detailCol = Color.FromArgb(180, 83, 9);
-                        badgeTitle = Ui.T("LFS.exe bulundu (doğrulanmamış sürüm)", "LFS.exe found (unverified build)");
-                        badgeDetail = Ui.T("Kurulum betiği yalnızca doğrulanmış " + SupportedBuilds.Summary + " sürümlerini kurar.",
-                            "Setup only installs onto verified LFS " + SupportedBuilds.Summary + " builds.");
+                        statusLabel.ForeColor = Color.FromArgb(156, 84, 0);
+                        statusLabel.Text = Ui.T(
+                            "Doğrulanmamış LFS.exe sürümü — yalnızca " + SupportedBuilds.Summary + " desteklenir.",
+                            "Unverified LFS.exe build — only " + SupportedBuilds.Summary + " builds are supported.");
                     }
                 }
                 else
                 {
-                    cardBg = Color.FromArgb(248, 250, 252);
-                    cardBorder = Color.FromArgb(226, 232, 240);
-                    titleCol = Color.FromArgb(51, 65, 85);
-                    detailCol = Color.FromArgb(100, 116, 139);
-                    badgeTitle = searching
-                        ? Ui.T("Live for Speed aranıyor…", "Searching for Live for Speed…")
-                        : Ui.T("Klasör seçilmedi", "No folder selected");
-                    badgeDetail = Ui.T("Örnek: C:\\LFS — LFS.exe dosyasının bulunduğu klasörü seç.",
-                        "Example: C:\\LFS — select the folder containing LFS.exe.");
+                    statusLabel.ForeColor = SystemColors.GrayText;
+                    statusLabel.Text = searching
+                        ? Ui.T("Live for Speed klasörü aranıyor…", "Searching for Live for Speed…")
+                        : Ui.T("LFS.exe dosyasının bulunduğu klasörü seçin (ör. C:\\LFS).",
+                               "Select the folder containing LFS.exe (e.g. C:\\LFS).");
                 }
 
-                PaintCard(g, new RectangleF(28, 92, w, 72), cardBg, cardBorder, null,
-                    badgeTitle, badgeDetail, titleCol, detailCol);
-
-                PaintCard(g, new RectangleF(28, 178, w, 78),
-                    Color.FromArgb(248, 250, 252), Color.FromArgb(226, 232, 240), null,
-                    Ui.T("Kurulacak bileşenler", "Components to install"),
-                    Ui.T("• dxgi.dll (oyunla otomatik yüklenen LfsPad modülü)\r\n• LfsPad.ini ve data\\script\\autoexec.lfs (/insim UDP yedeği)",
-                         "• dxgi.dll (loads LfsPad automatically with LFS)\r\n• LfsPad.ini & data\\script\\autoexec.lfs (/insim UDP setup)"),
-                    Color.FromArgb(30, 41, 59), Color.FromArgb(71, 85, 105));
+                summaryHeading.Text = installed
+                    ? Ui.T("Güncellemede yapılacaklar:", "What will be updated:")
+                    : Ui.T("Kurulumda yapılacaklar:", "What will be installed:");
+                summaryBody.Text = installed
+                    ? Ui.T("• dxgi.dll dosyası güncel LfsPad sürümüyle değiştirilir (ayarlarınız korunur)\r\n• Gerekirse autoexec.lfs (/insim) ve cfg.txt (OutSim) ayarları tamamlanır\r\n• Önceki dosyalar addons\\LfsPad\\backups altına yedeklenir",
+                           "• dxgi.dll is updated to the latest LfsPad release (your settings stay intact)\r\n• autoexec.lfs (/insim) and cfg.txt (OutSim) are configured if needed\r\n• Previous files are backed up under addons\\LfsPad\\backups")
+                    : Ui.T("• Oyunla birlikte yüklenen dxgi.dll ve varsayılan LfsPad.ini kopyalanır\r\n• data\\script\\autoexec.lfs (/insim) ve cfg.txt (OutSim Mode 2) hazırlanır\r\n• Tüm mevcut dosyalar yedeklenir; istediğiniz zaman tek tıkla kaldırabilirsiniz",
+                           "• Installs dxgi.dll and default LfsPad.ini into the game folder\r\n• Configures data\\script\\autoexec.lfs (/insim) and cfg.txt (OutSim Mode 2)\r\n• Backs up modified files so you can uninstall cleanly anytime");
             }
-            else if (page == Page.Working)
+            else if (isWorking)
             {
-                using (var titleFont = new Font("Segoe UI", 12f, FontStyle.Bold))
-                using (var bodyFont = new Font("Segoe UI", 9.25f))
-                {
-                    TextRenderer.DrawText(g, workingHeadline, titleFont, new Point(28, 88),
-                        Color.FromArgb(15, 23, 42), TextFormatFlags.NoPadding);
-                    TextRenderer.DrawText(g, Ui.T("Hedef klasör: ", "Target folder: ") + folderHost.Inner.Text.Trim(), bodyFont,
-                        new Rectangle(28, 158, w, 24), Color.FromArgb(82, 96, 113), TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-                    TextRenderer.DrawText(g, Ui.T("Lütfen sihirbaz tamamlanana kadar bekleyin…", "Please wait until Setup finishes applying changes…"),
-                        bodyFont, new Point(28, 190), Color.FromArgb(100, 116, 139), TextFormatFlags.NoPadding);
-                }
+                workingLabel.Text = workingHeadline;
+                workingPathLabel.Text = Ui.T("Klasör: ", "Folder: ") + root;
             }
-            else if (page == Page.Finished)
+            else if (isFinished)
             {
-                float cx = 28f;
-                float cy = 40f;
-                using (var badgeBg = new SolidBrush(Color.FromArgb(220, 252, 231)))
-                using (var badgeRing = new Pen(Color.FromArgb(34, 197, 94), 2f))
-                using (var chkPen = new Pen(Color.FromArgb(21, 128, 61), 3f))
-                {
-                    g.FillEllipse(badgeBg, cx, cy, 52f, 52f);
-                    g.DrawEllipse(badgeRing, cx, cy, 52f, 52f);
-                    chkPen.StartCap = LineCap.Round;
-                    chkPen.EndCap = LineCap.Round;
-                    g.DrawLines(chkPen, new PointF[] { new PointF(cx + 15f, cy + 27f), new PointF(cx + 23f, cy + 35f), new PointF(cx + 38f, cy + 19f) });
-                }
-
-                string doneHeading = lastActionUninstall
-                    ? Ui.T("LfsPad Kaldırıldı", "LfsPad Uninstalled")
-                    : (lastActionUpdate ? Ui.T("LfsPad Güncellendi", "LfsPad Updated") : Ui.T("LfsPad Kuruldu", "LfsPad Installed"));
-                using (var hFont = new Font("Segoe UI", 14f, FontStyle.Bold))
-                using (var sFont = new Font("Segoe UI", 9.5f))
-                {
-                    TextRenderer.DrawText(g, doneHeading, hFont, new Point(94, 42), Color.FromArgb(15, 23, 42), TextFormatFlags.NoPadding);
-                    TextRenderer.DrawText(g, finishedMessage, sFont, new Rectangle(94, 72, w - 66, 26), Color.FromArgb(71, 85, 105),
-                        TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-                }
-
-                PaintCard(g, new RectangleF(28, 124, w, 72),
-                    Color.FromArgb(248, 250, 252), Color.FromArgb(226, 232, 240), Color.FromArgb(15, 118, 110),
-                    Ui.T("Nasıl kullanılır?", "How to open LfsPad settings"),
-                    lastActionUninstall
-                        ? Ui.T("Oyun klasöründeki yedek dosyalar geri yüklendi. İstediğin zaman bu kurulumla yeniden kurabilirsin.",
-                               "Your original files were restored. You can reinstall LfsPad anytime with this setup.")
-                        : Ui.T("Live for Speed açıldığında Seçenekler → LfsPad sayfasına gir veya menüde LT + RT tuşlarını 350 ms basılı tut.",
-                               "Start Live for Speed and open Options → LfsPad, or hold LT + RT for 350 ms in menus."),
-                    Color.FromArgb(15, 23, 42), Color.FromArgb(71, 85, 105));
-
-                PaintCard(g, new RectangleF(28, 210, w, 58),
-                    Color.FromArgb(248, 250, 252), Color.FromArgb(226, 232, 240), null,
-                    Ui.T("Kurulum klasörü", "Installation folder"),
-                    folderHost.Inner.Text.Trim(),
-                    Color.FromArgb(30, 41, 59), Color.FromArgb(82, 96, 113));
+                doneTitleLabel.Text = lastActionUninstall
+                    ? Ui.T("LfsPad kaldırıldı", "LfsPad uninstalled")
+                    : (lastActionUpdate ? Ui.T("LfsPad güncellendi", "LfsPad updated") : Ui.T("LfsPad kuruldu", "LfsPad installed"));
+                doneMessageLabel.Text = finishedMessage;
+                doneHintLabel.Text = lastActionUninstall
+                    ? Ui.T("Oyun klasöründeki yedek dosyalar geri yüklendi. İstediğiniz zaman bu kurulum aracıyla yeniden kurabilirsiniz.",
+                           "Backed-up files in your game folder were restored. You can reinstall anytime with this setup.")
+                    : Ui.T("Live for Speed açıldığında Seçenekler → LfsPad sayfasına girin veya menüde LT + RT tuşlarını 350 ms basılı tutun.",
+                           "Launch Live for Speed and open Options → LfsPad, or hold LT + RT for 350 ms in menus.");
+                launchCheck.Text = Ui.T("Kapatırken Live for Speed'i başlat", "Launch Live for Speed on exit");
             }
+
+            // Footer links and buttons
+            diagnoseLink.Text = Ui.T("Tanılama / Onar", "Diagnose / Repair");
+            uninstallLink.Text = Ui.T("Kaldır", "Uninstall");
+            licenseLink.Text = Ui.T("Lisanslar", "Licenses");
+
+            diagnoseLink.Visible = isReady && valid;
+            uninstallLink.Visible = isReady && installed;
+            uninstallLink.Enabled = !gameRunning;
+            licenseLink.Visible = !isWorking;
+
+            int linkX = 16;
+            LinkLabel[] footerLinks = new LinkLabel[] { diagnoseLink, uninstallLink, licenseLink };
+            for (int i = 0; i < footerLinks.Length; i++)
+            {
+                LinkLabel link = footerLinks[i];
+                if (!link.Visible)
+                    continue;
+                link.Location = new Point(linkX, 16);
+                linkX += link.PreferredWidth + 14;
+            }
+
+            closeBtn.Text = Ui.T("Kapat", "Close");
+            closeBtn.Visible = !isFinished;
+            closeBtn.Enabled = !isWorking;
+
+            primaryBtn.Visible = !isWorking;
+            if (isFinished)
+            {
+                primaryBtn.Text = Ui.T("Bitir", "Finish");
+                primaryBtn.Enabled = true;
+                primaryBtn.Location = new Point(408, 11);
+                CancelButton = primaryBtn;
+            }
+            else
+            {
+                primaryBtn.Text = installed ? Ui.T("Güncelle", "Update") : Ui.T("Kur", "Install");
+                primaryBtn.Enabled = isReady && valid && verifiedHashChecked && verifiedBuildVersion != null && !gameRunning;
+                primaryBtn.Location = new Point(312, 11);
+                CancelButton = closeBtn;
+            }
+        }
+
+        private void FinishAndClose()
+        {
+            if (launchCheck.Visible && launchCheck.Checked)
+            {
+                string root = folderBox.Text.Trim();
+                string exePath = Path.Combine(root, "LFS.exe");
+                if (File.Exists(exePath))
+                {
+                    try
+                    {
+                        var psi = new ProcessStartInfo(exePath);
+                        psi.WorkingDirectory = root;
+                        psi.UseShellExecute = true;
+                        Process.Start(psi);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
+            }
+            Close();
         }
 
         private async Task Apply(bool uninstall)
         {
-            if (page != Page.Folder)
+            if (view != ViewState.Ready)
                 return;
             try
             {
-                string root = Path.GetFullPath(folderHost.Inner.Text.Trim());
+                string root = Path.GetFullPath(folderBox.Text.Trim());
                 if (!HasGame(root))
                     throw new InvalidOperationException(Ui.T("Seçilen klasörde LFS.exe bulunamadı.", "LFS.exe was not found in the selected folder."));
                 if (!uninstall && (!verifiedHashChecked || verifiedBuildVersion == null))
                     throw new InvalidOperationException(Ui.T(
                         "Kurulum yalnızca doğrulanmış " + SupportedBuilds.Summary + " sürümlerini kurar.",
                         "Setup only installs onto verified LFS " + SupportedBuilds.Summary + " builds."));
+                if (IsGameRunning(root))
+                {
+                    RefreshActions();
+                    throw new InvalidOperationException(Ui.T(
+                        "Live for Speed açık. Oyunu kapatıp tekrar deneyin.",
+                        "Close Live for Speed before continuing."));
+                }
                 if (uninstall && MessageBox.Show(this, Ui.T("Bu klasördeki LfsPad kaldırılsın mı?", "Uninstall LfsPad from this folder?"),
                     "LfsPad", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -1440,22 +884,23 @@ namespace LfsPadSetup
                 bool isUpdate = !uninstall && HasInstallation(root);
                 lastActionUninstall = uninstall;
                 lastActionUpdate = isUpdate;
+                launchCheck.Checked = false;
                 workingHeadline = uninstall
                     ? Ui.T("LfsPad kaldırılıyor…", "Uninstalling LfsPad…")
                     : (isUpdate ? Ui.T("LfsPad güncelleniyor…", "Updating LfsPad…") : Ui.T("LfsPad kuruluyor…", "Installing LfsPad…"));
 
-                page = Page.Working;
+                view = ViewState.Working;
                 RefreshActions();
                 UseWaitCursor = true;
                 string result = await Task.Run(() => RunOperation(root, uninstall));
                 finishedMessage = result;
-                page = Page.Finished;
+                view = ViewState.Finished;
                 RefreshActions();
-                next.Focus();
+                primaryBtn.Focus();
             }
             catch (Exception exception)
             {
-                page = Page.Folder;
+                view = ViewState.Ready;
                 RefreshActions();
                 MessageBox.Show(this, exception.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
@@ -1481,16 +926,17 @@ namespace LfsPadSetup
                 using (var reader = new StreamReader(GetResource(file)))
                     text.AppendLine("=== " + file + " ===").AppendLine().AppendLine(reader.ReadToEnd()).AppendLine();
             }
-            using (var dialogFont = new Font("Segoe UI", 9f))
             using (var boxFont = new Font("Consolas", 8.75f))
             using (var dialog = new Form
             {
                 Text = Ui.T("Üçüncü taraf lisansları", "Third-party licenses"),
                 StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(620, 460),
-                BackColor = Color.White,
+                ClientSize = new Size(620, 440),
+                BackColor = SystemColors.Control,
                 MinimizeBox = false,
-                Font = dialogFont,
+                MaximizeBox = false,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                Font = SystemFonts.MessageBoxFont,
                 Icon = this.Icon
             })
             {
@@ -1501,14 +947,20 @@ namespace LfsPadSetup
                     Multiline = true,
                     ScrollBars = ScrollBars.Vertical,
                     Dock = DockStyle.Fill,
-                    BackColor = Color.White,
+                    BackColor = SystemColors.Window,
                     Font = boxFont,
-                    BorderStyle = BorderStyle.FixedSingle
+                    BorderStyle = BorderStyle.None
                 };
-                var bottom = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(248, 250, 252) };
-                var close = new WizardButton { Kind = WizardButtonKind.Primary, Text = Ui.T("Kapat", "Close"), Size = new Size(92, 32), Location = new Point(514, 10) };
+                var bottom = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = SystemColors.Control };
+                bottom.Paint += delegate(object s, PaintEventArgs pe)
+                {
+                    using (var pen = new Pen(Color.FromArgb(217, 217, 217)))
+                        pe.Graphics.DrawLine(pen, 0, 0, bottom.Width, 0);
+                };
+                var close = new Button { Text = Ui.T("Kapat", "Close"), Size = new Size(88, 26), Location = new Point(518, 10), UseVisualStyleBackColor = true };
                 close.Click += delegate { dialog.Close(); };
                 bottom.Controls.Add(close);
+                dialog.AcceptButton = close;
                 dialog.CancelButton = close;
                 dialog.Controls.Add(box);
                 dialog.Controls.Add(bottom);
@@ -1544,22 +996,23 @@ namespace LfsPadSetup
 
         private void ShowDiagnostics()
         {
-            string root = folderHost.Inner.Text.Trim();
+            string root = folderBox.Text.Trim();
             if (!HasGame(root))
                 return;
             byte[] dllBytes = GetResourceBytes("dxgi.dll");
             DiagnosticReport report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
 
-            using (var dialogFont = new Font("Segoe UI", 9f))
             using (var boxFont = new Font("Consolas", 8.75f))
             using (var dialog = new Form
             {
                 Text = Ui.T("LfsPad Tanılama ve Onarım", "LfsPad Diagnostics & Repair"),
                 StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(760, 460),
-                BackColor = Color.White,
+                ClientSize = new Size(740, 440),
+                BackColor = SystemColors.Control,
                 MinimizeBox = false,
-                Font = dialogFont,
+                MaximizeBox = false,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                Font = SystemFonts.MessageBoxFont,
                 Icon = this.Icon
             })
             {
@@ -1570,47 +1023,52 @@ namespace LfsPadSetup
                     Multiline = true,
                     ScrollBars = ScrollBars.Vertical,
                     Dock = DockStyle.Fill,
-                    BackColor = Color.White,
+                    BackColor = SystemColors.Window,
                     Font = boxFont,
-                    BorderStyle = BorderStyle.FixedSingle
+                    BorderStyle = BorderStyle.None
                 };
-                var bottom = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(248, 250, 252) };
-                var repairBtn = new WizardButton
+                var bottom = new Panel { Dock = DockStyle.Bottom, Height = 46, BackColor = SystemColors.Control };
+                bottom.Paint += delegate(object s, PaintEventArgs pe)
                 {
-                    Kind = WizardButtonKind.Primary,
+                    using (var pen = new Pen(Color.FromArgb(217, 217, 217)))
+                        pe.Graphics.DrawLine(pen, 0, 0, bottom.Width, 0);
+                };
+                var repairBtn = new Button
+                {
                     Text = Ui.T("Kurulumu Onar", "Repair Installation"),
-                    Size = new Size(138, 32),
-                    Location = new Point(14, 10),
-                    Enabled = report.CanRepair
+                    Size = new Size(134, 26),
+                    Location = new Point(12, 10),
+                    Enabled = report.CanRepair,
+                    UseVisualStyleBackColor = true
                 };
-                var backupBtn = new WizardButton
+                var backupBtn = new Button
                 {
-                    Kind = WizardButtonKind.Secondary,
                     Text = Ui.T("Ayarları Yedekle", "Backup Config"),
-                    Size = new Size(124, 32),
-                    Location = new Point(160, 10),
-                    Enabled = File.Exists(Path.Combine(root, "LfsPad.ini"))
+                    Size = new Size(122, 26),
+                    Location = new Point(154, 10),
+                    Enabled = File.Exists(Path.Combine(root, "LfsPad.ini")),
+                    UseVisualStyleBackColor = true
                 };
-                var restoreBtn = new WizardButton
+                var restoreBtn = new Button
                 {
-                    Kind = WizardButtonKind.Secondary,
                     Text = Ui.T("Yedekten Yükle", "Restore Config"),
-                    Size = new Size(124, 32),
-                    Location = new Point(292, 10)
+                    Size = new Size(122, 26),
+                    Location = new Point(284, 10),
+                    UseVisualStyleBackColor = true
                 };
-                var logBtn = new WizardButton
+                var logBtn = new Button
                 {
-                    Kind = WizardButtonKind.Secondary,
                     Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder"),
-                    Size = new Size(112, 32),
-                    Location = new Point(424, 10)
+                    Size = new Size(110, 26),
+                    Location = new Point(414, 10),
+                    UseVisualStyleBackColor = true
                 };
-                var close = new WizardButton
+                var close = new Button
                 {
-                    Kind = WizardButtonKind.Secondary,
                     Text = Ui.T("Kapat", "Close"),
-                    Size = new Size(92, 32),
-                    Location = new Point(654, 10)
+                    Size = new Size(88, 26),
+                    Location = new Point(640, 10),
+                    UseVisualStyleBackColor = true
                 };
                 repairBtn.Click += delegate
                 {

@@ -6,6 +6,18 @@
 
 ---
 
+## [v1.0.2] — 2026-12-07
+
+### English
+- **Native single-window Windows setup UI (`tools/setup/LfsPadSetup.cs`):** Replaced the custom multi-step dark sidebar/card wizard with a compact native Windows setup dialog (`520 × 326`, system font and colors, native `TextBox`, `Button`, `ComboBox`, `LinkLabel`, and `ProgressBar`), refactored **Diagnostics & Repair** and **Licenses** dialogs to match, and removed leftover legacy copy.
+- **Running-game guard & post-install launch:** Setup now monitors whether `LFS.exe` is running in the target folder (disabling Install/Update/Uninstall with a clear notice until LFS closes) and adds an optional **Launch Live for Speed on exit** checkbox when finished.
+
+### Türkçe
+- **Saf yerel Windows kurulum arayüzü (`tools/setup/LfsPadSetup.cs`):** Çok adımlı koyu yan panel ve kart tabanlı sihirbaz kaldırılarak doğrudan oyun klasörü seçimi, tek satır doğrulama durumu ve sade özet sunan kompakt yerel Windows kurulum penceresine (`520 × 326`) geçildi; **Tanılama / Onarım** ve **Lisanslar** pencereleri de aynı yerel düzene uyarlanıp eski metin artıkları temizlendi.
+- **Açık oyun uyarısı ve kurulum sonrası başlatma:** Seçili klasördeki `LFS.exe` çalışıyorsa oyun kapanana kadar tek satır kırmızı uyarı gösterilir ve kurulum/güncelleme bitiminde isteğe bağlı *"Kapatırken Live for Speed'i başlat"* seçeneği sunulur.
+
+---
+
 ## [v1.0.1] — 2026-12-07
 
 ### English
