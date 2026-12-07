@@ -6,6 +6,26 @@
 
 ---
 
+## [v0.13.1] — 2026-12-07
+
+### Türkçe
+- **Modlar menüsü kendiliğinden kayma/salınım hatası giderildi (`src/core.hpp`, `src/menu_nav.cpp`, `src/runtime.cpp`):**
+  - Çok satırlı fare tekerleği adımlarında hedefi aşmayı algılayıp sonsuz yukarı/aşağı salınımı durduran `listScrollComplete()`, `listScrollReversed()` ve yön sabitlemesi (`scrollDirection`, maksimum `16` adım sınırı) eklendi.
+  - Fiziksel fare/klavye kullanıldığında `cancelListScroll()` ve `allowAutoScroll` korumasıyla istenmeyen otomatik kaydırma tamamen engellendi; `handleMenuNavigation()` yalnızca `gamepadMenuActive` iken çalışıyor.
+- **Tüm LFS metin giriş alanları için evrensel sanal klavye (`src/core.hpp`, `src/menu_nav.cpp`, `src/keyboard.cpp`, `src/runtime.cpp`):**
+  - `isNativeInlineTextField()` ile standart `nativeTextDialog` pencereleri, `ISS_TEXT_ENTRY` sohbet/InSim kutuları, Modlar **Ara/Yazar** alanları ve Çoklu Oyuncu **Sunucular Ara** kutusu dahil LFS'nin merkezi editöründeki (`type == 14/22`, `extra <= 96`) tüm yazı alanları kapsandı (statik `extra == 0xFFFFFFFF` etiketler hariç tutulur).
+  - `keyboardTopPosition()` ile Sunucular arama kutusu gibi ekranın alt kısmındaki alanların üstünde akıllı yerleşim sağlandı; `recordSyntheticKey()`/`isRecentSyntheticKey()` ve `VK_PACKET` korumasıyla sanal klavyeden yazarken `WM_CHAR` olaylarının gamepad modunu kapatması önlendi.
+
+### English
+- **Fixed Mods menu auto-scrolling & oscillation (`src/core.hpp`, `src/menu_nav.cpp`, `src/runtime.cpp`):**
+  - Added `listScrollComplete()`, `listScrollReversed()`, fixed-direction scrolling (`scrollDirection`), and a 16-step cap so multi-row wheel jumps in the Mods grid stop cleanly on overshoot instead of oscillating indefinitely up and down.
+  - Guarded automatic scroll restoration with `allowAutoScroll`, cancelled active scrolls with `cancelListScroll()` on physical keyboard/mouse input, and gated `handleMenuNavigation()` on `gamepadMenuActive`.
+- **Universal on-screen virtual keyboard across all LFS text fields (`src/core.hpp`, `src/menu_nav.cpp`, `src/keyboard.cpp`, `src/runtime.cpp`):**
+  - Added `isNativeInlineTextField()` to detect every active LFS text editor (`type == 14/22`, `extra <= 96`) across `nativeTextDialog` modals, `ISS_TEXT_ENTRY` chat/InSim prompts, Mods **Search/Author**, and Multiplayer **Servers Search** while excluding static labels (`extra == 0xFFFFFFFF`).
+  - Added `keyboardTopPosition()` so bottom-edge fields (such as Servers Search) dock the virtual keyboard cleanly above the text box, and added `recordSyntheticKey()`/`isRecentSyntheticKey()` + `VK_PACKET` guards so typing with the virtual keyboard never triggers a false switch to `KeyboardMouse` mode.
+
+---
+
 ## [v0.13.0] — 2026-12-07
 
 ### Türkçe

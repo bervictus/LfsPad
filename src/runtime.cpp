@@ -115,10 +115,11 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
   }
 #endif
   if (!syntheticMsg &&
-      (message == WM_CHAR ||
+      ((message == WM_CHAR && !isRecentSyntheticKey(GetTickCount64())) ||
        ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) &&
-        w != VK_SHIFT && w != VK_CONTROL && w != VK_MENU && w != VK_LWIN &&
-        w != VK_RWIN && w != VK_CAPITAL && w != VK_NUMLOCK && w != VK_SCROLL))) {
+        w != VK_PACKET && w != VK_SHIFT && w != VK_CONTROL && w != VK_MENU &&
+        w != VK_LWIN && w != VK_RWIN && w != VK_CAPITAL && w != VK_NUMLOCK &&
+        w != VK_SCROLL))) {
     physicalKeyOrClick.store(true);
   }
   // LFS asks for confirmation on WM_CLOSE/SC_CLOSE. Cancelling that dialog
@@ -176,7 +177,10 @@ bool settingsFocusValid = false, settingsConnected = false,
 const char *settingsProfileVersion = nullptr;
 std::string settingsCarCode;
 KeyboardSelection gameKeys, profileKeys;
-bool modsText = false, gameTextEntry = false, dismissedText = false;
+bool inlineText = false, activeTextRectValid = false, gameTextEntry = false,
+     dismissedText = false;
+Rect activeTextRect{};
+std::uint32_t activeTextSignature = 0;
 static bool rfsCursor = false;
 ControllerId activeSlot = -1;
 bool playStationCaptions = false;
@@ -417,7 +421,8 @@ ControllerPoll pollActiveController(double time) {
 
 ScreenSelectionInfo updateScreenSelection(const LfsBuildProfile *profile, bool menu,
                                           bool raceMenu, bool wasGarageRoot,
-                                          bool wasGarageViewer, bool foreground) {
+                                          bool wasGarageViewer, bool foreground,
+                                          bool allowAutoScroll) {
   ScreenSelectionInfo out;
   std::uint32_t stamp = 2166136261u;
   for (const auto &item : items) {
@@ -463,8 +468,7 @@ ScreenSelectionInfo updateScreenSelection(const LfsBuildProfile *profile, bool m
       r = {};
   }
   if (out.newList || !foreground || !menu) {
-    scrollTarget = -1;
-    restoreAfterScroll = false;
+    cancelListScroll();
   }
   if (menu && out.inList && scrollTarget < 0 && (out.newList || out.layoutChanged)) {
     const int restored = restoreList();
@@ -473,7 +477,7 @@ ScreenSelectionInfo updateScreenSelection(const LfsBuildProfile *profile, bool m
     else if (out.newList) {
       selected = list.entries.front().item;
       const auto &saved = listSelections[size_t(list.kind)];
-      if (foreground && saved.labelHash && list.total &&
+      if (allowAutoScroll && foreground && saved.labelHash && list.total &&
           saved.first != list.first && saved.first <= list.total - list.visible) {
         beginListScroll(saved.first, 0, list.kind);
         restoreAfterScroll = true;
@@ -1188,8 +1192,7 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
       if (targetItem.item >= 0) {
         if (targetItem.favorite == Favorite::None) {
           selected = targetItem.item;
-          scrollTarget = -1;
-          restoreAfterScroll = false;
+          cancelListScroll();
         } else {
           favState.pending = targetItem.favorite;
           favState.source = shortcutScreen;
@@ -1245,8 +1248,7 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
   if (cursorChanged) {
     cursorMode = !cursorMode;
     autoCursorMode = false;
-    scrollTarget = -1;
-    restoreAfterScroll = false;
+    cancelListScroll();
     releaseMouse();
   }
   const bool viewerMotion = viewerReady && viewerArmed &&
@@ -1258,8 +1260,7 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
       ctrl.connected && ctrl.singlePad && (quickX != 0.f || quickY != 0.f)) {
     cursorMode = true;
     autoCursorMode = true;
-    scrollTarget = -1;
-    restoreAfterScroll = false;
+    cancelListScroll();
     releaseMouse();
   }
   if (viewerMotion) {
@@ -2131,8 +2132,8 @@ void frame(IDXGISwapChain *swap) {
   const bool raceMenu = profile ? gather(*profile, modal, sim.known && sim.mode == 3)
                                 : (clearGatheredState(), false);
   const bool nativeText = nativeTextEntry(
-      modsText || (profile && profile->nativeTextDialog &&
-                   modal == uintptr_t(imageBase + profile->nativeTextDialog)),
+      inlineText || (profile && profile->nativeTextDialog &&
+                     modal == uintptr_t(imageBase + profile->nativeTextDialog)),
       sim.known, sim.flags);
   gameTextEntry = nativeText;
   if (garageRoot && !recoveringGarageFocus && !wasGarageViewer)
@@ -2233,8 +2234,12 @@ void frame(IDXGISwapChain *swap) {
   // missed between frames, so hold generated control keys briefly.
   releaseKeys(!foreground);
   const ControllerPoll ctrl = pollActiveController(time);
+  static MenuInputMode menuInputMode;
+  const bool allowAutoScroll =
+      menuInputMode.isGamepad() && !physicalKeyOrClick.load() && !physicalMouseMoved.load();
   const ScreenSelectionInfo scr = updateScreenSelection(
-      profile, menu, raceMenu, wasGarageRoot, wasGarageViewer, foreground);
+      profile, menu, raceMenu, wasGarageRoot, wasGarageViewer, foreground,
+      allowAutoScroll);
   static bool wasReplay = false;
   const bool contextChanged =
       menu != wasMenu || playingReplay != wasReplay ||
@@ -2244,7 +2249,6 @@ void frame(IDXGISwapChain *swap) {
   const bool lostAssignmentFocus = assignmentFocusLost.exchange(false);
   FrameInputs in = readFrameInputs(ctrl, foreground, menu, lostAssignmentFocus, reset, time);
 
-  static MenuInputMode menuInputMode;
   const bool hadKeyOrClick = physicalKeyOrClick.exchange(false);
   const bool hadMouseMove = physicalMouseMoved.exchange(false);
   const bool hasPhysMouse = physicalMouseHasPos.load();
@@ -2279,6 +2283,8 @@ void frame(IDXGISwapChain *swap) {
     }
     if (!menuInputMode.isGamepad()) {
       cursorMode = autoCursorMode = rfsCursor = adjustingSlider = editingGarageColour = false;
+      cancelListScroll();
+      releaseMouse();
       if (keyboard && !manualKeyboard)
         keyboard = false;
     }
@@ -2656,19 +2662,26 @@ void frame(IDXGISwapChain *swap) {
     }
     static bool wasNativeText = false;
     static uintptr_t keyboardOwner = 0;
-    if (!nativeText || !wasNativeText || modal != keyboardOwner) {
+    static std::uint32_t lastTextSignature = 0;
+    static bool wasGamepadMenuActive = true;
+    const bool newTextField = !nativeText || !wasNativeText ||
+        modal != keyboardOwner || activeTextSignature != lastTextSignature;
+    const bool wakeWithGamepadText = nativeText && gamepadMenuActive &&
+        !wasGamepadMenuActive && !manualKeyboard && !dismissedText && !settings;
+    if (newTextField)
       dismissedText = false;
-      if (nativeText && gamepadMenuActive) {
-        gameKeys = {};
-        gameKeys.row = 1;
-        manualKeyboard = false;
-        keyboard = true;
-        confirm = back = false;
-        blockMenuInput();
-      }
+    if ((newTextField || wakeWithGamepadText) && nativeText && gamepadMenuActive && !settings) {
+      gameKeys = {};
+      gameKeys.row = 1;
+      manualKeyboard = false;
+      keyboard = true;
+      confirm = back = false;
+      blockMenuInput();
     }
     wasNativeText = nativeText;
     keyboardOwner = modal;
+    lastTextSignature = activeTextSignature;
+    wasGamepadMenuActive = gamepadMenuActive;
     if (menu && !toggleSettings && !in.menuPressed &&
         ((in.pressed & binding(Keyboard)) || in.diagnosticKeyboard) && !settings) {
       if (keyboard && !in.diagnosticKeyboard)
@@ -2749,7 +2762,7 @@ void frame(IDXGISwapChain *swap) {
       } else if (settings) {
         handleSettingsPageInput(profile, ctrl, activeIn, nativeAction, shortcutScreen, modal,
                                 clutchAvailable, clutchPage, time, now);
-      } else {
+      } else if (gamepadMenuActive) {
         handleMenuNavigation(profile, sim, ctrl, activeIn, scr, menu, raceMenu, onTrack, reset,
                              viewerReady, garageViewInput.armed, cancelShortcut,
                              menuShortcutsOpen, diagnosticMenuShortcuts, shortcutGesture,

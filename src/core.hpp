@@ -480,6 +480,38 @@ inline bool menuCapture(bool stateKnown, std::uint16_t flags, unsigned mode,
 inline bool nativeTextEntry(bool knownDialog, bool stateKnown, std::uint16_t flags) {
   return knownDialog || (stateKnown && (flags & 0x8000));
 }
+inline bool listScrollComplete(int current, int target, int direction, int steps) {
+  return current == target || steps >= 16 ||
+         (direction > 0 && current >= target) ||
+         (direction < 0 && current <= target);
+}
+inline bool listScrollReversed(int previous, int current, int direction) {
+  return previous >= 0 &&
+         ((direction > 0 && current < previous) ||
+          (direction < 0 && current > previous));
+}
+inline constexpr unsigned maxTextEditorCaret = 96u;
+inline bool isNativeInlineTextField(unsigned owner, std::uintptr_t modal, unsigned type,
+                                    unsigned callback, unsigned value, unsigned textPtr,
+                                    unsigned extra, bool allowZeroOwner = false) {
+  if (!textPtr || callback || value || (type != 14u && type != 22u) ||
+      extra > maxTextEditorCaret)
+    return false;
+  return (modal != 0 && owner == static_cast<unsigned>(modal)) ||
+         (allowZeroOwner && owner == 0);
+}
+inline float keyboardTopPosition(float screenHeight, float panelHeight, bool hasTextRect,
+                                 const Rect &textRect) {
+  const float bottomT = std::max(8.f, screenHeight - panelHeight - 21.f);
+  if (!hasTextRect || screenHeight <= 0.f)
+    return bottomT;
+  const float textTopPx = (textRect.t + 1.f) * .5f * screenHeight;
+  const float textBotPx = (textRect.b + 1.f) * .5f * screenHeight;
+  if (textBotPx <= bottomT - 12.f)
+    return bottomT;
+  const float aboveT = textTopPx - panelHeight - 16.f;
+  return aboveT >= 8.f ? aboveT : 14.f;
+}
 inline bool escapeFromBack(bool inMenu, bool raceMenu, bool onTrack) {
   return inMenu && (raceMenu || !onTrack);
 }

@@ -2118,6 +2118,50 @@ int main() {
           "MenuInputMode keyboard/click forces KeyboardMouse mode and nav wakes without consuming confirm");
     check(cursorSpeedScale(false) == 1.0f && cursorSpeedScale(true) < 0.65f,
           "cursorSpeedScale softens pointer speed when hovering over an item");
+
+    // List scroll overshoot, reversal, and max-step termination guards.
+    check(listScrollComplete(1, 1, 1, 0) &&
+              listScrollComplete(3, 1, 1, 1) &&  // Multi-row wheel overshot target downward
+              listScrollComplete(0, 2, -1, 1) && // Multi-row wheel overshot target upward
+              !listScrollComplete(0, 1, 1, 1) &&
+              !listScrollComplete(4, 2, -1, 1) &&
+              listScrollComplete(0, 5, 1, 16), // Max-step cap terminates bounded scroll
+          "listScrollComplete stops cleanly on exact target, overshoot, or max step cap");
+    check(!listScrollReversed(-1, 3, 1) &&
+              listScrollReversed(3, 2, 1) &&
+              listScrollReversed(2, 5, -1) &&
+              !listScrollReversed(0, 3, 1) &&
+              !listScrollReversed(3, 3, 1),
+          "listScrollReversed catches opposite-direction list scroll jumps");
+
+    // Universal inline LFS text editor detection and collision-free keyboard placement.
+    check(isNativeInlineTextField(0x1000u, 0x1000u, 14u, 0u, 0u, 0x8AC770u, 0u) &&
+              isNativeInlineTextField(0x1000u, 0x1000u, 14u, 0u, 0u, 0x8AC770u, 96u) &&
+              isNativeInlineTextField(0x1000u, 0x1000u, 22u, 0u, 0u, 0x8AC770u, 4u) &&
+              isNativeInlineTextField(0u, 0x2000u, 14u, 0u, 0u, 0x8AC770u, 2u, true) &&
+              !isNativeInlineTextField(0u, 0x2000u, 14u, 0u, 0u, 0x8AC770u, 2u, false) &&
+              !isNativeInlineTextField(0x1000u, 0x1000u, 14u, 0u, 0u, 0x8AC770u, 0xFFFFFFFFu) &&
+              !isNativeInlineTextField(0x1000u, 0x1000u, 14u, 0u, 0u, 0x8AC770u, 97u) &&
+              !isNativeInlineTextField(0x1000u, 0x1000u, 14u, 0x1234u, 0u, 0x8AC770u, 0u) &&
+              !isNativeInlineTextField(0x1000u, 0x1000u, 14u, 0u, 1u, 0x8AC770u, 0u) &&
+              !isNativeInlineTextField(0x1000u, 0x1000u, 14u, 0u, 0u, 0u, 0u) &&
+              !isNativeInlineTextField(0x9999u, 0x1000u, 14u, 0u, 0u, 0x8AC770u, 0u),
+          "isNativeInlineTextField detects active inline/password editors and rejects static labels");
+
+    const float kbHeight = 300.f;
+    const float kbScreenH = 1080.f;
+    const float kbBottom = kbScreenH - kbHeight - 21.f;
+    const Rect topField{-0.5f, -0.80f, 0.5f, -0.72f};
+    const Rect centerDialog{-0.4f, -0.10f, 0.4f, 0.00f};
+    const Rect bottomSearch{0.0f, 0.90f, 0.7f, 0.96f};
+    const float placedAbove = keyboardTopPosition(kbScreenH, kbHeight, true, bottomSearch);
+    const float searchTopPx = (bottomSearch.t + 1.f) * .5f * kbScreenH;
+    check(keyboardTopPosition(kbScreenH, kbHeight, false, bottomSearch) == kbBottom &&
+              keyboardTopPosition(kbScreenH, kbHeight, true, topField) == kbBottom &&
+              keyboardTopPosition(kbScreenH, kbHeight, true, centerDialog) == kbBottom &&
+              placedAbove + kbHeight <= searchTopPx - 15.f &&
+              keyboardTopPosition(320.f, 300.f, true, centerDialog) == 14.f,
+          "keyboardTopPosition stays at bottom unless it would cover a bottom text box");
   }
 
   std::cout << checks << " checks passed\n";

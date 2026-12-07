@@ -114,7 +114,8 @@ void drawKeyboard(float width, float height) {
   const float ch = std::clamp(height * .062f, 29.f, 54.f);
   const float w = cw * 12 + 28, l = (width - w) / 2;
   const float h = ch * 5 + (profileNaming ? 100.f : 70.f);
-  const float t = std::max(8.f, height - h - 21.f);
+  const float t = keyboardTopPosition(height, h, !profileNaming && activeTextRectValid,
+                                      activeTextRect);
   panel(l, t, l + w, t + h);
   nextOverlayShield = hitRect({l, t}, {l + w, t + h});
   char hint[160];

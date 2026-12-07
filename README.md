@@ -200,7 +200,7 @@ Windows’ta CMake ve Ninja kuruluysa proje dizininde PowerShell açıp şu iki 
 |---|---|
 | 📘 [KONTROLLER.md](KONTROLLER.md) / [CONTROLS.md](CONTROLS.md) | Ayrıntılı tuş rehberi, menü kısayolları, profiller, direksiyon yardımı ve titreşim ayarları (TR / EN) |
 | 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Yükleme zinciri, InSim / OutSim telemetrisi, yerel LFS Seçenekler entegrasyonu ve modül yapısı |
-| 📋 [CHANGELOG.md](CHANGELOG.md) | `v0.1.0` sürümünden `v0.13.0` sürümüne değişiklik geçmişi |
+| 📋 [CHANGELOG.md](CHANGELOG.md) | `v0.1.0` sürümünden `v0.13.1` sürümüne değişiklik geçmişi |
 | ✅ [VALIDATION.md](VALIDATION.md) | Otomatik çekirdek, sanal kontrolcü ve kurulum test kayıtları |
 | 🔒 [SECURITY.md](SECURITY.md) | Yerel InSim ağı, SHA-256 doğrulamalı güncelleme politikası ve açık bildirim rehberi |
 | ⚖️ [LICENSE](LICENSE) | MIT Lisansı (üçüncü taraf lisanslar paket içinde yer alır) |

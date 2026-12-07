@@ -25,6 +25,7 @@ uintptr_t garageSkinPrefix = 0, garageSkinName = 0;
 std::string lastGarageSkin;
 std::array<ListSelection, 4> listSelections;
 int scrollTarget = -1, scrollSlot = 0, sentOffset = -1;
+static int scrollDirection = 0, scrollSteps = 0;
 double scrollSentAt = 0;
 bool restoreAfterScroll = false;
 int mainMenuInitial = -1, raceFinishItem = -1, raceResumeItem = -1, optionsInitial = -1;
@@ -71,7 +72,10 @@ static void resetGatheredFields() {
   garageSkinPrefix = garageSkinName = 0;
   mainMenuInitial = -1;
   optionsInitial = -1;
-  modsText = false;
+  inlineText = false;
+  activeTextRectValid = false;
+  activeTextRect = {};
+  activeTextSignature = 0;
   pedalCalibration = nativeButtonAssignment = false;
   raceFinishItem = -1;
   raceResumeItem = -1;
@@ -118,20 +122,41 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
   garageModal = modal && inGarageMode && garageContext &&
                 !garageRoot && !garageViewer && !garageSkins;
   unsigned listOwner = 0;
+  const bool inNativeTextDialog = modal && profile.nativeTextDialog &&
+                                  modal == uintptr_t(imageBase + profile.nativeTextDialog);
   for (int i = 0; i < count; ++i) {
     auto &n = native[i];
     auto r = n.rect;
-    // Mods' Search and Author fields become an inline editor without
-    // changing owner or opening the standard text dialog. The native clear
-    // button remains immediately to the right of either focused field.
-    if (modal && n.owner == modal && n.type == 14 && !n.callback && n.value == 0 &&
-        i + 1 < count && validMenuRect(r)) {
-      const auto &clear = native[i + 1];
-      modsText |= clear.owner == modal && clear.type == 0 &&
-          hasCallback(clear, profile.modsSearchClearCallback) &&
-          (clear.value == 1 || clear.value == 2) &&
-          std::abs(r.r - clear.rect.l) < .002f && std::abs(r.t - clear.rect.t) < .002f &&
-          std::abs(r.b - clear.rect.b) < .002f;
+    // Detect inline text editors across LFS (Mods Search/Author, Servers
+    // Search, and standard modal dialog edit fields) while excluding static
+    // type-14 labels whose extra/caret field is 0xFFFFFFFF.
+    if (validMenuRect(r)) {
+      const bool activeEditor = isNativeInlineTextField(
+          n.owner, modal, n.type, n.callback, n.value, n.text, n.extra,
+          inNativeTextDialog);
+      bool legacyModsEditor = false;
+      if (!activeEditor && modal && n.owner == modal && n.type == 14 &&
+          !n.callback && n.value == 0 && i + 1 < count) {
+        const auto &clear = native[i + 1];
+        legacyModsEditor = clear.owner == modal && clear.type == 0 &&
+            hasCallback(clear, profile.modsSearchClearCallback) &&
+            (clear.value == 1 || clear.value == 2) &&
+            std::abs(r.r - clear.rect.l) < .002f &&
+            std::abs(r.t - clear.rect.t) < .002f &&
+            std::abs(r.b - clear.rect.b) < .002f;
+      }
+      if (activeEditor || legacyModsEditor) {
+        inlineText = true;
+        if (!activeTextRectValid) {
+          activeTextRect = r;
+          activeTextRectValid = true;
+          activeTextSignature =
+              n.owner ^ (unsigned(n.type) << 24) ^
+              (unsigned(std::lround(r.l * 1000.f)) * 31u) ^
+              (unsigned(std::lround(r.t * 1000.f)) * 131u) ^
+              (unsigned(std::lround(r.b * 1000.f)) * 257u);
+        }
+      }
     }
     if (!n.owner || !n.callback || !validMenuRect(r))
       continue;
@@ -475,11 +500,25 @@ int restoreList() {
     }
   return match;
 }
+void cancelListScroll() {
+  scrollTarget = -1;
+  restoreAfterScroll = false;
+  sentOffset = -1;
+  scrollDirection = 0;
+  scrollSteps = 0;
+}
 void beginListScroll(int target, int slot, ListKind kind) {
+  const auto &view = kind >= ListKind::Setups ? garageList(kind) : list;
+  if (target == view.first) {
+    cancelListScroll();
+    return;
+  }
   scrollTarget = target;
   scrollSlot = slot;
   scrollKind = kind;
   sentOffset = -1;
+  scrollDirection = target > view.first ? 1 : -1;
+  scrollSteps = 0;
 }
 static void positionListPointer(float width, float height) {
   const auto &first = items[list.entries.front().item].rect;
@@ -506,11 +545,12 @@ void updateListScroll(float width, float height, double time) {
   const bool garage = scrollKind >= ListKind::Setups;
   const auto &view = garage ? garageList(scrollKind) : list;
   if (view.kind != scrollKind || view.entries.empty()) {
-    restoreAfterScroll = false;
-    scrollTarget = -1;
+    cancelListScroll();
     return;
   }
-  if (!view.total || view.first == scrollTarget ||
+  if (!view.total ||
+      listScrollComplete(view.first, scrollTarget, scrollDirection, scrollSteps) ||
+      listScrollReversed(sentOffset, view.first, scrollDirection) ||
       (view.first == sentOffset && time - scrollSentAt >= .26)) {
     const int restored = restoreAfterScroll ? restoreList() : -1;
     int slot = restored;
@@ -519,8 +559,7 @@ void updateListScroll(float width, float height, double time) {
     selected = view.entries[slot].item;
     if (!garage && (!restoreAfterScroll || restored >= 0))
       rememberList(slot);
-    restoreAfterScroll = false;
-    scrollTarget = -1;
+    cancelListScroll();
     return;
   }
   if (view.first == sentOffset || time - scrollSentAt < .016)
@@ -528,10 +567,11 @@ void updateListScroll(float width, float height, double time) {
   if (garage) {
     if (mouseDown)
       return;
-    const auto &arrow = view.first < scrollTarget ? view.scrollDown : view.scrollUp;
+    const auto &arrow = scrollDirection > 0 ? view.scrollDown : view.scrollUp;
     clickAt((arrow.x() + 1) * width * .5f, (arrow.y() + 1) * height * .5f);
     sentOffset = view.first;
     scrollSentAt = time;
+    ++scrollSteps;
     return;
   }
   if (sentOffset == -1) {
@@ -542,9 +582,10 @@ void updateListScroll(float width, float height, double time) {
     scrollSentAt = time;
     return;
   }
-  wheel(list.first < scrollTarget ? -WHEEL_DELTA : WHEEL_DELTA);
+  wheel(scrollDirection > 0 ? -WHEEL_DELTA : WHEEL_DELTA);
   sentOffset = list.first;
   scrollSentAt = time;
+  ++scrollSteps;
 }
 const ListView &focusedList() {
   for (const auto &view : garageLists)
@@ -573,10 +614,13 @@ bool moveList(Direction direction) {
     selected = view.entries[next].item;
     return true;
   }
-  if (!view.total || view.first + step < 0 ||
-      view.first + step > view.total - view.visible)
+  const int rowStep =
+      (view.columns > 1 && int(view.entries.size()) == view.visible) ? view.columns : 1;
+  const int maxFirst = std::max(0, view.total - view.visible);
+  const int target = std::clamp(view.first + step * rowStep, 0, maxFirst);
+  if (!view.total || target == view.first)
     return false;
-  beginListScroll(view.first + step, slot, view.kind);
+  beginListScroll(target, slot, view.kind);
   return true;
 }
 bool isGarageColourSlider(const LfsBuildProfile &profile, const Item &item) {
@@ -835,6 +879,14 @@ void moveGarageViewer(float x, float y, int zoom, float width,
   }
   lastDirection = zoom;
 }
+static std::atomic<ULONGLONG> synthKeyTick{0};
+void recordSyntheticKey() {
+  synthKeyTick.store(GetTickCount64());
+}
+bool isRecentSyntheticKey(ULONGLONG now) {
+  const auto prev = synthKeyTick.load();
+  return prev != 0 && now - prev <= 120;
+}
 void character(wchar_t ch) {
   if (GetForegroundWindow() != window)
     return;
@@ -846,6 +898,7 @@ void character(wchar_t ch) {
     e.ki.dwExtraInfo = syntheticInputTag;
   }
   i[1].ki.dwFlags |= KEYEVENTF_KEYUP;
+  recordSyntheticKey();
   SendInput(2, i, sizeof(INPUT));
 }
 struct PendingKey {
@@ -889,6 +942,7 @@ void localKey(WORD vk) {
   i.type = INPUT_KEYBOARD;
   i.ki.wVk = vk;
   i.ki.dwExtraInfo = syntheticInputTag;
+  recordSyntheticKey();
   if (SendInput(1, &i, sizeof(i))) {
     std::lock_guard<std::mutex> lock(pendingKeysMutex);
     for (const auto &key : pendingKeys)

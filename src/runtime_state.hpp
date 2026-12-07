@@ -225,7 +225,9 @@ struct DrivingHudSnapshot {
   std::array<char, 8> carCode{};
 };
 extern KeyboardSelection gameKeys, profileKeys;
-extern bool modsText, gameTextEntry, dismissedText, profileNaming;
+extern bool inlineText, activeTextRectValid, gameTextEntry, dismissedText, profileNaming;
+extern Rect activeTextRect;
+extern std::uint32_t activeTextSignature;
 extern std::wstring profileNameDraft;
 extern int shortcutEditMenu;
 extern ShortcutDirections directionsBeforeEdit;
@@ -310,6 +312,7 @@ std::string nativeLabel(uintptr_t addressValue);
 void rememberList(int slot);
 int restoreList();
 void beginListScroll(int target, int slot, ListKind kind);
+void cancelListScroll();
 void updateListScroll(float width, float height, double time);
 const ListView &focusedList();
 bool moveList(Direction direction);
@@ -334,6 +337,8 @@ void moveGarageViewer(float x, float y, int zoom, float width, float height,
                       float dt, double time);
 void character(wchar_t ch);
 void releaseKeys(bool all = false);
+void recordSyntheticKey();
+bool isRecentSyntheticKey(ULONGLONG now);
 
 // hud.cpp
 ImVec2 pixel(float x, float y);
