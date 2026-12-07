@@ -54,7 +54,7 @@ int main() {
   const Device devices[]{
       {0x054c, 0x0268, true, true}, {0x054c, 0x05c4, true, true},
       {0x054c, 0x0ce6, true, true}, {0x054c, 0x0df2, true, true},
-      {0x046d, 0xc219, false, true}, // F710 in DirectInput mode
+      {0x046d, 0xc219, false, true}, // DirectInput mode gamepad
       {0x057e, 0x2009, false, true}, // Switch Pro
       {0x2dc8, 0x6001, false, true}, // 8BitDo
       {0x2dc8, 0x6001, false, false}
@@ -64,7 +64,7 @@ int main() {
   RumbleControllerChoice secondPad{0};
   secondPad.observe(0, false);
   secondPad.observe(1, true);
-  check(secondPad.select(0) == 1, "second F710 can take over vibration in automatic mode");
+  check(secondPad.select(0) == 1, "second gamepad can take over vibration in automatic mode");
   RumbleControllerChoice bothIdle{1};
   bothIdle.observe(0, false);
   bothIdle.observe(1, false);

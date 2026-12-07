@@ -2098,7 +2098,7 @@ int main() {
               computeGamepadLed(true, true, 0u, 660.f, false, xfgRedline) == LedColor{255, 165, 0},
           "carRedlineRadPerSec and normalizedRpm scale HUD RPM bar and LED threshold per car");
 
-    // v0.12.2 fix: Xbox Impulse Triggers VID/PID check excludes Logitech F710 and Xbox 360.
+    // v0.12.2 fix: Xbox Impulse Triggers VID/PID check excludes non-Impulse XInput pads and Xbox 360.
     check(supportsXboxImpulseTriggers(0x045E, 0x02D1) &&
               supportsXboxImpulseTriggers(0x045E, 0x02EA) &&
               supportsXboxImpulseTriggers(0x045E, 0x0B00) &&
@@ -2109,7 +2109,7 @@ int main() {
               !supportsXboxImpulseTriggers(0x045E, 0x028E) &&
               !supportsXboxImpulseTriggers(0x045E, 0x0719) &&
               !supportsXboxImpulseTriggers(0, 0),
-          "supportsXboxImpulseTriggers identifies Xbox One/Series and excludes F710 and Xbox 360");
+          "supportsXboxImpulseTriggers identifies Xbox One/Series and excludes non-Impulse XInput and Xbox 360");
 
     // v0.13.0: MenuInputMode auto-handoff, hover cursor slowdown & neighbour grid transition.
     MenuInputMode inputMode;

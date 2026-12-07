@@ -27,7 +27,7 @@ Standart metin pencerelerinde (sürücü adı, plaka, ayar/tekrar kaydetme, kili
 
 **PlayStation’da** A, B, X ve Y sırasıyla **Çarpı, Daire, Kare ve Üçgen**. LB/RB yerine L1/R1, LT/RT yerine L2/R2 kullan. Start, **Options** tuşuna karşılık gelir. Back için **Share** veya **Create** kullan. Sixaxis ve DualShock 3’te bu iki tuşun adı **Start** ve **Select**.
 
-Otomatik seçimde LfsPad önce bağlı XInput kollarına bakar. İstediğin kolu seçmek için ayarlardaki **Kontrolcü** satırını kullan. F710’un arkasındaki anahtar **X** konumunda olmalı. PS3 kolunu Sony’nin `sixaxis.sys` sürücüsüyle kullanıyorsan `LfsPad.ini` dosyasında `[Input]` bölümüne `PlayStation3SonyDriver=1` yazıp oyunu yeniden aç. [SDL’nin PS3 sürücü notu](https://wiki.libsdl.org/SDL3/SDL_HINT_JOYSTICK_HIDAPI_PS3_SIXAXIS_DRIVER)
+Otomatik seçimde LfsPad önce bağlı XInput kollarına bakar. İstediğin kolu seçmek için ayarlardaki **Kontrolcü** satırını kullan. PS3 kolunu Sony’nin `sixaxis.sys` sürücüsüyle kullanıyorsan `LfsPad.ini` dosyasında `[Input]` bölümüne `PlayStation3SonyDriver=1` yazıp oyunu yeniden aç. [SDL’nin PS3 sürücü notu](https://wiki.libsdl.org/SDL3/SDL_HINT_JOYSTICK_HIDAPI_PS3_SIXAXIS_DRIVER)
 
 ## Menü kısayolları
 
@@ -97,7 +97,7 @@ Piste çıkıp durdurma menüsünü aç. **LT + RT** ile ayarları açıp sağ s
 
 **LT + RT** ayarlarında sağ sütundan **Kontrolcümü test et** ekranını açtığında oyun sırayla dört D-pad yönünü, LT ve RT’yi ayrı ayrı denetler. İki tetik değeri ekranda yüzde olarak görünür. Her titreşim adımında A kısa bir titreşim gönderir. Ardından A ile hissettiğini, X ile hissetmediğini işaretle. Komut sürücüye ulaşamazsa sonucu ekranda görürsün. X ile bir adımı atlayabilir, B ile ayarlara dönebilirsin.
 
-LfsPad ayarlarında **SÜRÜŞ → Sürüş titreşimi** satırına geç. Sol/sağ ile veya kaydırıcıyla şiddeti ayarla, X (veya sağdaki **Titreşimi dene**) ile dene, **Kaydet** ile sakla. İlk kurulumda şiddet %50’dir. Kapatmak için %0’ı seç. F710’da kolun üzerindeki titreşim düğmesini de aç. Testten sonra sürücünün titreşim komutunu kabul edip etmediğini sağ üst bilgi sütununda görebilirsin.
+LfsPad ayarlarında **SÜRÜŞ → Sürüş titreşimi** satırına geç. Sol/sağ ile veya kaydırıcıyla şiddeti ayarla, X (veya sağdaki **Titreşimi dene**) ile dene, **Kaydet** ile sakla. İlk kurulumda şiddet %50’dir. Kapatmak için %0’ı seç. Testten sonra sürücünün titreşim komutunu kabul edip etmediğini sağ üst bilgi sütununda görebilirsin.
 
 Birden fazla kol bağlıysa **Otomatik** mod sürüş girdisi veren kolu izler. Tuşları bırakınca titreşim son kullanılan kolda kalır. **Kontrolcü** satırından sabit bir kaynak da seçebilirsin. XInput ve SDL gamepad titreşimi desteklenir. Tuş eşlemesi bulunmayan tek bir DirectInput gamepad’i, sürücüsü izin veriyorsa sürüş titreşimini alabilir. PlayStation kollarında titreşim için USB kullan. Bluetooth bağlantısı LFS’nin okuyabildiği giriş modunda çalışır.
 

@@ -27,7 +27,7 @@ body:
     id: lfspad_version
     attributes:
       label: LfsPad Sürümü · LfsPad Version
-      placeholder: "örn. / e.g. 0.8.2"
+      placeholder: "örn. / e.g. 1.0.0"
     validations:
       required: true
 
@@ -35,18 +35,7 @@ body:
     id: controller
     attributes:
       label: Kontrolcü Modeli ve Bağlantı · Controller & Connection
-      placeholder: "örn. / e.g. Xbox Series X (USB), Logitech F710 (X mode), DualSense (BT)"
-    validations:
-      required: true
-
-  - type: dropdown
-    id: rfs_installed
-    attributes:
-      label: RFS Yüklü mü? · Is RFS installed?
-      options:
-        - "Evet / Yes"
-        - "Hayır / No"
-        - "Emin değilim / Not sure"
+      placeholder: "örn. / e.g. Xbox Series X (USB), DualSense (BT), DirectInput"
     validations:
       required: true
 

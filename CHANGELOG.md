@@ -64,12 +64,12 @@
 
 ### Türkçe
 - **Xbox WGI / XInput titreşim çakışması giderildi (`src/controllers.cpp`):** Xbox One / Series kollarında tetik titreşimi aktifken gövde motoru güncellemeleri (`setControllerVibration`) doğrudan `Windows.Gaming.Input` (`put_Vibration`) üzerinden dört motoru birlikte yazar; `XInputSetState` çağrısının tetik motorlarını kesmesi önlendi.
-- **Doğru WGI tetik tespiti (`src/controller_axes.hpp`, `src/controllers.cpp`):** `Windows.Gaming.Input.RawGameController` donanım VID/PID kontrolü eklendi; tetik motoru olmayan **Logitech F710** ve **Xbox 360** kolları artık **Pedal ve donanım** ekranında tetik titreşimi destekliymiş gibi görünmüyor.
+- **Doğru WGI tetik tespiti (`src/controller_axes.hpp`, `src/controllers.cpp`):** `Windows.Gaming.Input.RawGameController` donanım VID/PID kontrolü eklendi; tetik motoru olmayan XInput ve **Xbox 360** kolları artık **Pedal ve donanım** ekranında tetik titreşimi destekliymiş gibi görünmüyor.
 - **Alt+Tab / odak kaybında anında tetik sıfırlama (`src/controllers.hpp`, `src/controllers.cpp`, `src/runtime.cpp`):** `stopAllTriggerFeedback()` eklendi; ana motorlar sıfır olsa bile `WM_ACTIVATEAPP` ve kapanışta DualSense adaptif tetik direnci ile Xbox tetik titreşimi anında bırakılıyor.
 
 ### English
 - **Unified Xbox WGI / XInput rumble (`src/controllers.cpp`):** While Xbox One / Series trigger vibration is active, main motor updates route through `Windows.Gaming.Input` (`put_Vibration`) so `XInputSetState` never resets trigger motors mid-effect.
-- **Accurate WGI Impulse Trigger detection (`src/controller_axes.hpp`, `src/controllers.cpp`):** Added `RawGameController` VID/PID probing so **Logitech F710** and **Xbox 360** pads no longer falsely advertise trigger haptics in **Pedals & haptics**.
+- **Accurate WGI Impulse Trigger detection (`src/controller_axes.hpp`, `src/controllers.cpp`):** Added `RawGameController` VID/PID probing so non-Impulse XInput and **Xbox 360** pads no longer falsely advertise trigger haptics in **Pedals & haptics**.
 - **Immediate focus-loss trigger release (`src/controllers.hpp`, `src/controllers.cpp`, `src/runtime.cpp`):** Added `stopAllTriggerFeedback()` on `WM_ACTIVATEAPP` and shutdown so DualSense adaptive trigger resistance and Xbox trigger rumble clear immediately on Alt+Tab even when main motors are idle.
 
 ---

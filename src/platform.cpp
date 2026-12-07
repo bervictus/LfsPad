@@ -841,7 +841,7 @@ static HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
                   std::wcsstr(p.wszPath, L"IG_");
     DIPROPDWORD vid{};
     vid.diph = {sizeof(vid), sizeof(DIPROPHEADER), 0, DIPH_DEVICE};
-    // F710 X-mode fallback for drivers that omit the IG_ path marker.
+    // Fallback for XInput drivers that omit the IG_ path marker.
     const bool hasId = SUCCEEDED(dev->GetProperty(DIPROP_VIDPID, &vid.diph));
     xinput |= hasId && vid.dwData == 0xC21F046D;
     auto table = *reinterpret_cast<void ***>(*out);

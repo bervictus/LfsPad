@@ -88,7 +88,7 @@ By default LfsPad binds to `127.0.0.1` on the InSim port in your startup script.
 
 | Controller | Notes |
 |---|---|
-| **Xbox One / Series / 360 & XInput** | Plug & play. On **Logitech F710**, switch the rear toggle to **X**. Impulse Triggers work on Xbox One/Series over WGI. |
+| **Xbox One / Series / 360 & XInput** | Plug & play over USB or wireless. Impulse Triggers work on Xbox One / Series over WGI. |
 | **DualSense / DualShock 4** | Supported over USB and Bluetooth; USB is required for adaptive triggers, RGB LED, rumble, and gyro. |
 | **Other SDL3 / DirectInput pads** | Supported via SDL3 / XInput mapping; PS3 Sony `sixaxis.sys` and USB adapters covered in [CONTROLS.md](CONTROLS.md). |
 
