@@ -154,7 +154,7 @@ $outcome='error'
 try {
     Assert-SafePath $PSScriptRoot -Directory
     Assert-SafePath $status
-    foreach ($name in 'LFS.exe','LfsPad.ini','dxgi.dll','addons\LfsPad\installation.json') {
+    foreach ($name in 'LFS.exe','LfsPad.ini','cfg.txt','dxgi.dll','addons\LfsPad\installation.json') {
         Assert-SafePath (Join-Path $root $name)
     }
     $gameExe=Join-Path $root 'LFS.exe'

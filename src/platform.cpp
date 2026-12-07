@@ -53,20 +53,44 @@ void log(const char *fmt, ...) {
         !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
         (info.nFileSizeHigh || info.nFileSizeLow >= maxLogBytes)) {
       const auto prevPath = path(L"LfsPad.previous.log");
-      if (!prevPath.empty())
-        MoveFileExW(logPath.c_str(), prevPath.c_str(), MOVEFILE_REPLACE_EXISTING);
+      if (!prevPath.empty()) {
+        const DWORD prevAttrs = GetFileAttributesW(prevPath.c_str());
+        if (prevAttrs == INVALID_FILE_ATTRIBUTES ||
+            !(prevAttrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+          MoveFileExW(logPath.c_str(), prevPath.c_str(), MOVEFILE_REPLACE_EXISTING);
+        }
+      }
     }
   }
-  FILE *f = _wfopen(logPath.c_str(), L"ab");
-  if (!f)
+  const HANDLE file = CreateFileW(
+      logPath.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+      nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (file == INVALID_HANDLE_VALUE)
     return;
-  std::fprintf(f, "[%llu] ", GetTickCount64());
+  BY_HANDLE_FILE_INFORMATION fileInfo{};
+  if (!GetFileInformationByHandle(file, &fileInfo) ||
+      (fileInfo.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+    CloseHandle(file);
+    return;
+  }
+  char buffer[1024];
+  const int prefixLen = std::snprintf(buffer, sizeof(buffer), "[%llu] ",
+                                      static_cast<unsigned long long>(GetTickCount64()));
+  if (prefixLen <= 0 || std::size_t(prefixLen) >= sizeof(buffer) - 1) {
+    CloseHandle(file);
+    return;
+  }
+  std::size_t total = std::size_t(prefixLen);
   va_list a;
   va_start(a, fmt);
-  std::vfprintf(f, fmt, a);
+  const int msgLen = std::vsnprintf(buffer + total, sizeof(buffer) - total - 1, fmt, a);
   va_end(a);
-  std::fputc('\n', f);
-  std::fclose(f);
+  if (msgLen > 0)
+    total += std::min<std::size_t>(std::size_t(msgLen), sizeof(buffer) - total - 2);
+  buffer[total++] = '\n';
+  DWORD written = 0;
+  WriteFile(file, buffer, DWORD(total), &written, nullptr);
+  CloseHandle(file);
 }
 static const LfsBuildProfile *detectBuildProfile() {
   wchar_t exe[32768];

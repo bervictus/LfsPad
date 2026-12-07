@@ -1164,6 +1164,55 @@ namespace LfsPadSetup
             }
         }
 
+        private static void ReplaceFileSafely(string staged, string destination, string backupPath)
+        {
+            if (File.Exists(destination))
+                File.Replace(staged, destination, backupPath);
+            else
+                File.Move(staged, destination);
+        }
+
+        private static string ReadLogTail(string logPath, int maxBytes, int maxLines)
+        {
+            byte[] buffer;
+            long startOffset;
+            using (var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                long length = fs.Length;
+                if (length <= 0)
+                    return "";
+                startOffset = Math.Max(0L, length - maxBytes);
+                int toRead = (int)Math.Min(length - startOffset, maxBytes);
+                buffer = new byte[toRead];
+                fs.Position = startOffset;
+                int offset = 0;
+                while (offset < toRead)
+                {
+                    int read = fs.Read(buffer, offset, toRead - offset);
+                    if (read <= 0)
+                        break;
+                    offset += read;
+                }
+                if (offset < toRead)
+                    Array.Resize(ref buffer, offset);
+            }
+            string text = Encoding.UTF8.GetString(buffer).Replace("\r\n", "\n").Replace('\r', '\n');
+            string[] lines = text.Split('\n');
+            int first = startOffset > 0 && lines.Length > 1 ? 1 : 0;
+            int end = lines.Length;
+            while (end > first && String.IsNullOrEmpty(lines[end - 1]))
+                end--;
+            int start = Math.Max(first, end - maxLines);
+            var sb = new StringBuilder();
+            for (int i = start; i < end; i++)
+            {
+                if (i > start)
+                    sb.AppendLine();
+                sb.Append(lines[i]);
+            }
+            return sb.ToString();
+        }
+
         public static DiagnosticReport Diagnose(string gameDirectory, byte[] expectedDllBytes, bool english)
         {
             string root = String.IsNullOrWhiteSpace(gameDirectory) ? "" : Path.GetFullPath(gameDirectory.Trim()).TrimEnd('\\');
@@ -1182,6 +1231,20 @@ namespace LfsPadSetup
                 });
                 return report;
             }
+            try
+            {
+                AssertSafePath(root, true);
+            }
+            catch (Exception ex)
+            {
+                report.Items.Add(new DiagnosticItem
+                {
+                    Status = DiagnosticStatus.Error,
+                    Label = Msg(english, "Oyun klasörü", "Game folder"),
+                    Detail = ex.Message
+                });
+                return report;
+            }
 
             // 1. LFS.exe build
             string exePath = Path.Combine(root, "LFS.exe");
@@ -1197,25 +1260,38 @@ namespace LfsPadSetup
             }
             else
             {
-                report.BuildVersion = DetectGameBuild(root);
-                if (report.BuildVersion != null)
+                try
                 {
-                    report.Items.Add(new DiagnosticItem
+                    AssertSafePath(exePath, false);
+                    report.BuildVersion = DetectGameBuild(root);
+                    if (report.BuildVersion != null)
                     {
-                        Status = DiagnosticStatus.Ok,
-                        Label = "LFS.exe",
-                        Detail = Msg(english, "Doğrulandı: ", "Verified: ") + report.BuildVersion
-                    });
+                        report.Items.Add(new DiagnosticItem
+                        {
+                            Status = DiagnosticStatus.Ok,
+                            Label = "LFS.exe",
+                            Detail = Msg(english, "Doğrulandı: ", "Verified: ") + report.BuildVersion
+                        });
+                    }
+                    else
+                    {
+                        report.Items.Add(new DiagnosticItem
+                        {
+                            Status = DiagnosticStatus.Warning,
+                            Label = "LFS.exe",
+                            Detail = Msg(english,
+                                "Hash tablosunda yok (sürüş/AoB uyumlu mod gerekir).",
+                                "Unverified executable hash (fallback / AoB mode required).")
+                        });
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
                     report.Items.Add(new DiagnosticItem
                     {
-                        Status = DiagnosticStatus.Warning,
+                        Status = DiagnosticStatus.Error,
                         Label = "LFS.exe",
-                        Detail = Msg(english,
-                            "Hash tablosunda yok (sürüş/AoB uyumlu mod gerekir).",
-                            "Unverified executable hash (fallback / AoB mode required).")
+                        Detail = ex.Message
                     });
                 }
             }
@@ -1237,6 +1313,7 @@ namespace LfsPadSetup
             {
                 try
                 {
+                    AssertSafePath(manifestPath, false);
                     ReadInstallation(root, manifestPath, false);
                     manifestValid = true;
                     report.Items.Add(new DiagnosticItem
@@ -1273,6 +1350,7 @@ namespace LfsPadSetup
             {
                 try
                 {
+                    AssertSafePath(dxgiPath, false);
                     AssertWin32Dll(dxgiPath);
                     string diskHash = Sha256Hex(dxgiPath);
                     if (!IsLikelyLfsPadOrEmpty(root, dxgiPath, manifestPath))
@@ -1351,6 +1429,7 @@ namespace LfsPadSetup
             {
                 try
                 {
+                    AssertSafePath(autoexecPath, false);
                     scriptPort = GetStartupInSimPort(ReadGameText(autoexecPath).Text, english);
                     if (!scriptPort.HasValue)
                     {
@@ -1403,19 +1482,32 @@ namespace LfsPadSetup
             string cfgPath = Path.Combine(root, "cfg.txt");
             if (File.Exists(cfgPath))
             {
-                string cfgText = ReadGameText(cfgPath).Text;
-                Match modeMatch = Regex.Match(cfgText, @"(?im)^OutSim Mode[ \t]+(\d+)");
-                int outSimMode = 0;
-                if (modeMatch.Success)
-                    Int32.TryParse(modeMatch.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out outSimMode);
-                report.Items.Add(new DiagnosticItem
+                try
                 {
-                    Status = outSimMode > 0 ? DiagnosticStatus.Ok : DiagnosticStatus.Warning,
-                    Label = "cfg.txt (OutSim)",
-                    Detail = outSimMode > 0
-                        ? String.Format(CultureInfo.InvariantCulture, Msg(english, "Etkin (OutSim Mode {0}).", "Enabled (OutSim Mode {0})."), outSimMode)
-                        : Msg(english, "Kapalı görünüyor (LFS ilk açılışta OutSim Mode kapalıysa lastik/fren titreşimi kısıtlı olur).", "Appears off (wheel slip / ABS lockup rumble requires OutSim enabled in cfg.txt).")
-                });
+                    AssertSafePath(cfgPath, false);
+                    string cfgText = ReadGameText(cfgPath).Text;
+                    Match modeMatch = Regex.Match(cfgText, @"(?im)^OutSim Mode[ \t]+(\d+)");
+                    int outSimMode = 0;
+                    if (modeMatch.Success)
+                        Int32.TryParse(modeMatch.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out outSimMode);
+                    report.Items.Add(new DiagnosticItem
+                    {
+                        Status = outSimMode > 0 ? DiagnosticStatus.Ok : DiagnosticStatus.Warning,
+                        Label = "cfg.txt (OutSim)",
+                        Detail = outSimMode > 0
+                            ? String.Format(CultureInfo.InvariantCulture, Msg(english, "Etkin (OutSim Mode {0}).", "Enabled (OutSim Mode {0})."), outSimMode)
+                            : Msg(english, "Kapalı görünüyor (LFS ilk açılışta OutSim Mode kapalıysa lastik/fren titreşimi kısıtlı olur).", "Appears off (wheel slip / ABS lockup rumble requires OutSim enabled in cfg.txt).")
+                    });
+                }
+                catch (Exception ex)
+                {
+                    report.Items.Add(new DiagnosticItem
+                    {
+                        Status = DiagnosticStatus.Warning,
+                        Label = "cfg.txt (OutSim)",
+                        Detail = ex.Message
+                    });
+                }
             }
 
             // 6. LfsPad.log tail
@@ -1423,13 +1515,9 @@ namespace LfsPadSetup
             {
                 try
                 {
+                    AssertSafePath(report.LogPath, false);
                     var fi = new FileInfo(report.LogPath);
-                    string[] allLines = File.ReadAllLines(report.LogPath, Encoding.UTF8);
-                    int start = Math.Max(0, allLines.Length - 8);
-                    var tailSb = new StringBuilder();
-                    for (int i = start; i < allLines.Length; i++)
-                        tailSb.AppendLine(allLines[i]);
-                    report.LogTail = tailSb.ToString().TrimEnd();
+                    report.LogTail = ReadLogTail(report.LogPath, 65536, 8);
                     report.Items.Add(new DiagnosticItem
                     {
                         Status = DiagnosticStatus.Ok,
@@ -1470,6 +1558,9 @@ namespace LfsPadSetup
             AssertSafePath(iniPath, false);
             if (!File.Exists(iniPath))
                 throw new InvalidOperationException(Msg(english, "Yedeklenecek LfsPad.ini bulunamadı.", "LfsPad.ini was not found to back up."));
+            var iniInfo = new FileInfo(iniPath);
+            if (iniInfo.Length <= 0 || iniInfo.Length > 1048576)
+                throw new InvalidOperationException(Msg(english, "LfsPad.ini boş veya geçersiz boyutta.", "LfsPad.ini is empty or too large."));
             string dest = Path.GetFullPath(destinationFile);
             AssertSafePath(dest, false);
             string parent = Path.GetDirectoryName(dest);
@@ -1480,7 +1571,7 @@ namespace LfsPadSetup
             try
             {
                 File.WriteAllBytes(temp, raw);
-                File.Copy(temp, dest, true);
+                ReplaceFileSafely(temp, dest, null);
             }
             finally
             {
@@ -1499,6 +1590,9 @@ namespace LfsPadSetup
                 AssertSafePath(src, false);
                 if (!File.Exists(src))
                     throw new InvalidOperationException(Msg(english, "Seçilen yedek dosyası bulunamadı.", "The selected backup file was not found."));
+                var srcInfo = new FileInfo(src);
+                if (srcInfo.Length <= 0 || srcInfo.Length > 1048576)
+                    throw new InvalidOperationException(Msg(english, "Seçilen ayar dosyası boş veya geçersiz boyutta.", "The selected configuration file is empty or too large."));
                 byte[] raw = File.ReadAllBytes(src);
                 if (raw.Length == 0 || raw.Length > 1048576)
                     throw new InvalidOperationException(Msg(english, "Seçilen ayar dosyası boş veya geçersiz boyutta.", "The selected configuration file is empty or too large."));
@@ -1507,13 +1601,13 @@ namespace LfsPadSetup
                     throw new InvalidOperationException(Msg(english, "Dosya geçerli bir LfsPad.ini yedeği değil ([General] veya [Input] eksik).", "File is not a valid LfsPad.ini backup (missing [General] or [Input])."));
                 string iniPath = Path.Combine(root, "LfsPad.ini");
                 string backupPath = Path.Combine(root, "LfsPad.ini.bak");
-                if (File.Exists(iniPath))
-                    File.Copy(iniPath, backupPath, true);
+                AssertSafePath(iniPath, false);
+                AssertSafePath(backupPath, false);
                 string temp = iniPath + ".tmp-" + Guid.NewGuid().ToString("N");
                 try
                 {
                     File.WriteAllBytes(temp, raw);
-                    File.Copy(temp, iniPath, true);
+                    ReplaceFileSafely(temp, iniPath, File.Exists(iniPath) ? backupPath : null);
                 }
                 finally
                 {

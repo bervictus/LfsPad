@@ -157,6 +157,19 @@ try {
     [LfsPadSetup.LfsPadInstaller]::ImportConfig($cfgRoot, $backupIni, $true) | Out-Null
     Check ((Get-FileHash -LiteralPath "$cfgRoot\LfsPad.ini").Hash -eq $cfgHash -and
            [IO.File]::Exists("$cfgRoot\LfsPad.ini.bak")) 'C# ImportConfig restores backup cleanly and preserves LfsPad.ini.bak'
+    $oversizedIni=Join-Path $fixtureRoot 'oversized.ini'
+    $oversizedBytes=New-Object byte[] 1048577
+    for ($oi=0; $oi -lt $oversizedBytes.Length; $oi++) { $oversizedBytes[$oi]=[byte][char]'A' }
+    [IO.File]::WriteAllBytes($oversizedIni, $oversizedBytes)
+    Reject { [LfsPadSetup.LfsPadInstaller]::ImportConfig($cfgRoot, $oversizedIni, $true) | Out-Null } 'ImportConfig rejects INI larger than 1 MB'
+    $bigLogLines=[Text.StringBuilder]::new()
+    for ($li=0; $li -lt 4000; $li++) {
+        $null=$bigLogLines.AppendFormat("line-{0:D4} padding-for-bounded-tail-read-verification`r`n", $li)
+    }
+    [IO.File]::WriteAllText("$cfgRoot\LfsPad.log", $bigLogLines.ToString(), [Text.Encoding]::UTF8)
+    $diagLog=[LfsPadSetup.LfsPadInstaller]::Diagnose($cfgRoot, $null, $true)
+    Check ($diagLog.LogTail.Contains('line-3999') -and $diagLog.LogTail.Contains('line-3992') -and
+           !$diagLog.LogTail.Contains('line-0000') -and !$diagLog.LogTail.Contains('line-3991')) 'C# Diagnose reads bounded trailing lines from large LfsPad.log'
 
     $stockCfg = "Screen Info 1`r`nOutSim Mode 0`r`nOutSim Delay 1`r`nOutSim IP 0.0.0.0`r`nOutSim Port 0`r`nOutSim ID 0`r`nOutSim Opts 0`r`n"
     $psEnabledCfg = Enable-DefaultOutSim $stockCfg

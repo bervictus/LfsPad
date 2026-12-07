@@ -850,20 +850,33 @@ namespace LfsPadSetup
             }
         }
 
+        private static bool HasUnsafePathChars(string value)
+        {
+            return String.IsNullOrWhiteSpace(value) ||
+                value.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ||
+                value.Contains("\"");
+        }
+
         private void FinishAndClose()
         {
             if (launchCheck.Visible && launchCheck.Checked)
             {
                 string root = folderBox.Text.Trim();
-                string exePath = Path.Combine(root, "LFS.exe");
-                if (File.Exists(exePath))
+                if (!HasUnsafePathChars(root))
                 {
                     try
                     {
-                        var psi = new ProcessStartInfo(exePath);
-                        psi.WorkingDirectory = root;
-                        psi.UseShellExecute = true;
-                        Process.Start(psi);
+                        root = Path.GetFullPath(root);
+                        string exePath = Path.Combine(root, "LFS.exe");
+                        if (File.Exists(exePath))
+                        {
+                            LfsPadInstaller.AssertSafePath(root, true);
+                            LfsPadInstaller.AssertSafePath(exePath, false);
+                            var psi = new ProcessStartInfo(exePath);
+                            psi.WorkingDirectory = root;
+                            psi.UseShellExecute = false;
+                            Process.Start(psi);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -1174,10 +1187,23 @@ namespace LfsPadSetup
                 {
                     try
                     {
-                        if (File.Exists(report.LogPath))
-                            Process.Start("explorer.exe", "/select,\"" + report.LogPath + "\"");
-                        else if (Directory.Exists(report.GameDirectory))
-                            Process.Start("explorer.exe", "\"" + report.GameDirectory + "\"");
+                        string explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                        if (File.Exists(report.LogPath) && !HasUnsafePathChars(report.LogPath))
+                        {
+                            LfsPadInstaller.AssertSafePath(report.LogPath, false);
+                            Process.Start(new ProcessStartInfo(explorerPath, "/select,\"" + report.LogPath + "\"")
+                            {
+                                UseShellExecute = false
+                            });
+                        }
+                        else if (Directory.Exists(report.GameDirectory) && !HasUnsafePathChars(report.GameDirectory))
+                        {
+                            LfsPadInstaller.AssertSafePath(report.GameDirectory, true);
+                            Process.Start(new ProcessStartInfo(explorerPath, "\"" + report.GameDirectory + "\"")
+                            {
+                                UseShellExecute = false
+                            });
+                        }
                     }
                     catch { }
                 };

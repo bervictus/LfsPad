@@ -43,12 +43,56 @@ static void abortActiveWinHttp() {
   closeHandleSlot(activeSession);
 }
 
+static bool isSafeExistingFilePath(const std::wstring &filePath) {
+  if (filePath.empty())
+    return false;
+  for (wchar_t ch : filePath) {
+    if (ch == L'"' || ch < 0x20)
+      return false;
+  }
+  const DWORD attrs = GetFileAttributesW(filePath.c_str());
+  if (attrs == INVALID_FILE_ATTRIBUTES ||
+      (attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+    return false;
+  std::wstring current = filePath;
+  for (;;) {
+    const auto slash = current.find_last_of(L"\\/");
+    if (slash == std::wstring::npos)
+      break;
+    current.resize(slash);
+    if (current.empty())
+      break;
+    if (current.size() == 2 && current[1] == L':') {
+      const std::wstring driveRoot = current + L"\\";
+      const DWORD rootAttrs = GetFileAttributesW(driveRoot.c_str());
+      return rootAttrs != INVALID_FILE_ATTRIBUTES &&
+             (rootAttrs & FILE_ATTRIBUTE_DIRECTORY) &&
+             !(rootAttrs & FILE_ATTRIBUTE_REPARSE_POINT);
+    }
+    if (current.size() <= 2 && current[0] == L'\\')
+      break;
+    const DWORD dirAttrs = GetFileAttributesW(current.c_str());
+    if (dirAttrs == INVALID_FILE_ATTRIBUTES ||
+        !(dirAttrs & FILE_ATTRIBUTE_DIRECTORY) ||
+        (dirAttrs & FILE_ATTRIBUTE_REPARSE_POINT))
+      return false;
+  }
+  return true;
+}
+
+static bool validSha256HexLower(std::string_view value) {
+  if (value.size() != 64)
+    return false;
+  for (char ch : value) {
+    if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f')))
+      return false;
+  }
+  return true;
+}
+
 static bool hasUpdateWorker() {
   const auto worker = path(L"addons\\LfsPad\\update\\update.ps1");
-  if (worker.empty())
-    return false;
-  const DWORD attrs = GetFileAttributesW(worker.c_str());
-  return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+  return isSafeExistingFilePath(worker);
 }
 
 static bool crackHttpsUrl(std::wstring_view url, std::wstring &hostOut, std::wstring &pathOut) {
@@ -316,6 +360,12 @@ bool startUpdate(bool install, bool automatic) {
   const auto worker = path(L"addons\\LfsPad\\update\\update.ps1");
   if (!hasUpdateWorker())
     return false;
+  const std::string runningVer = LFSPAD_VERSION;
+  if (!validUpdateVersion(runningVer) || !validUpdateVersion(updateVersion) ||
+      !validSha256HexLower(updateHash)) {
+    log("Update worker blocked: invalid update parameters");
+    return false;
+  }
   wchar_t system[MAX_PATH]{};
   const auto length = GetSystemDirectoryW(system, _countof(system));
   if (!length || length >= _countof(system))
@@ -328,7 +378,6 @@ bool startUpdate(bool install, bool automatic) {
   updateRequest = path((L"addons\\LfsPad\\update\\request-" + request).c_str());
   if (updateRequest.empty())
     return false;
-  const std::string runningVer = LFSPAD_VERSION;
   std::wstring command = L"\"" + powershell +
       L"\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File \"" +
       worker + L"\" -GamePid " + std::to_wstring(GetCurrentProcessId()) +
