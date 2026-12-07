@@ -1386,5 +1386,67 @@ namespace LfsPadSetup
                 (!dllHealthy || !manifestValid || !inSimOk || !File.Exists(Path.Combine(root, "LfsPad.ini")));
             return report;
         }
+
+        public static string ExportConfig(string gameDirectory, string destinationFile, bool english)
+        {
+            string root = Path.GetFullPath(gameDirectory).TrimEnd('\\');
+            AssertSafePath(root, true);
+            string iniPath = Path.Combine(root, "LfsPad.ini");
+            AssertSafePath(iniPath, false);
+            if (!File.Exists(iniPath))
+                throw new InvalidOperationException(Msg(english, "Yedeklenecek LfsPad.ini bulunamadı.", "LfsPad.ini was not found to back up."));
+            string dest = Path.GetFullPath(destinationFile);
+            AssertSafePath(dest, false);
+            string parent = Path.GetDirectoryName(dest);
+            if (!String.IsNullOrEmpty(parent) && !Directory.Exists(parent))
+                Directory.CreateDirectory(parent);
+            byte[] raw = File.ReadAllBytes(iniPath);
+            string temp = dest + ".tmp-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllBytes(temp, raw);
+                File.Copy(temp, dest, true);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); }
+                catch { }
+            }
+            return Msg(english, "Ayarlar yedeklendi: " + dest, "Configuration backed up to: " + dest);
+        }
+
+        public static string ImportConfig(string gameDirectory, string sourceFile, bool english)
+        {
+            string root = Path.GetFullPath(gameDirectory).TrimEnd('\\');
+            using (OpenInstallationLock(root, english))
+            {
+                string src = Path.GetFullPath(sourceFile);
+                AssertSafePath(src, false);
+                if (!File.Exists(src))
+                    throw new InvalidOperationException(Msg(english, "Seçilen yedek dosyası bulunamadı.", "The selected backup file was not found."));
+                byte[] raw = File.ReadAllBytes(src);
+                if (raw.Length == 0 || raw.Length > 1048576)
+                    throw new InvalidOperationException(Msg(english, "Seçilen ayar dosyası boş veya geçersiz boyutta.", "The selected configuration file is empty or too large."));
+                GameText parsed = ReadGameText(src);
+                if (!Regex.IsMatch(parsed.Text, @"(?im)^[ \t]*\[(General|Input)\]"))
+                    throw new InvalidOperationException(Msg(english, "Dosya geçerli bir LfsPad.ini yedeği değil ([General] veya [Input] eksik).", "File is not a valid LfsPad.ini backup (missing [General] or [Input])."));
+                string iniPath = Path.Combine(root, "LfsPad.ini");
+                string backupPath = Path.Combine(root, "LfsPad.ini.bak");
+                if (File.Exists(iniPath))
+                    File.Copy(iniPath, backupPath, true);
+                string temp = iniPath + ".tmp-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    File.WriteAllBytes(temp, raw);
+                    File.Copy(temp, iniPath, true);
+                }
+                finally
+                {
+                    try { if (File.Exists(temp)) File.Delete(temp); }
+                    catch { }
+                }
+                return Msg(english, "Ayarlar geri yüklendi (önceki dosya LfsPad.ini.bak olarak saklandı).", "Configuration restored (previous file saved as LfsPad.ini.bak).");
+            }
+        }
     }
 }

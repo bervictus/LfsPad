@@ -1,6 +1,7 @@
 #include "core.hpp"
 #include "car_specs.hpp"
 #include "controller_check.hpp"
+#include "driving_presets.hpp"
 #include "driving_shortcuts.hpp"
 #include "lfs_profile.hpp"
 #include "player_profiles.hpp"
@@ -1206,7 +1207,7 @@ int main() {
   }
   SettingsNavigation nav;
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 18 && nav.rightCount() == 9,
+            nav.leftRow == 0 && nav.leftCount() == 18 && nav.rightCount() == 10,
         "settings navigation initializes cleanly on main left column");
   nav.moveVertical(-1);
   check(nav.leftRow == 17, "moving up from top main left row wraps to bottom");
@@ -1218,12 +1219,12 @@ int main() {
   check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 0,
         "pressing right on version row moves focus to right action column");
   nav.moveVertical(-1);
-  check(nav.rightRow == 8, "right column wraps upward onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 7,
+  check(nav.rightRow == 9, "right column wraps upward onto cancel");
+  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 8,
         "pressing left on cancel moves onto save");
-  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 8,
+  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 9,
         "pressing right on save moves onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 7,
+  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 8,
         "moving back left from cancel reaches save");
   check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
         "pressing left on save returns focus to left column");
@@ -1266,6 +1267,17 @@ int main() {
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
             nav.rightRow == 1 && nav.leftRow == 15,
         "backToMain from menu shortcuts restores main focus cleanly");
+  nav.leftRow = 7;
+  nav.openDrivingFeel();
+  check(nav.view == SettingsView::DrivingFeel && nav.column == SettingsColumn::Left &&
+            nav.leftRow == 0 && nav.leftCount() == 7 && nav.rightCount() == 7,
+        "openDrivingFeel enters pedals & haptics view cleanly");
+  nav.moveVertical(-1);
+  check(nav.leftRow == 6, "driving feel left column wraps across all 7 rows");
+  nav.backToMain();
+  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
+            nav.rightRow == 3 && nav.leftRow == 7,
+        "backToMain from driving feel restores focus onto pedals & haptics button");
 
   int totalCatCount = 0;
   for (std::size_t c = 0; c < drivingShortcutCategories.size(); ++c) {
@@ -1967,6 +1979,79 @@ int main() {
               drivingShortcutLiveActive(8, dlFogRear, IndicatorState::Off) &&
               drivingShortcutLiveActive(shortcutIndexPitLimiter, dlPitSpeed, IndicatorState::Off),
           "drivingShortcutLiveActive reports live ShowLights and indicator status accurately");
+
+    // Package A: Pedal curves, trigger deadzone, atomic packing, and Soft-ABS.
+    check(shapedPedal(0, PedalCurve::Linear, 0) == 0 &&
+              shapedPedal(255, PedalCurve::Linear, 0) == 255 &&
+              shapedPedal(128, PedalCurve::Soft, 0) < 128 &&
+              shapedPedal(128, PedalCurve::Progressive, 0) < shapedPedal(128, PedalCurve::Soft, 0) &&
+              shapedPedal(20, PedalCurve::Linear, 100) == 0 &&
+              shapedPedal(255, PedalCurve::Linear, 100, 750) == 191,
+          "shapedPedal applies Soft/Progressive curves, trigger deadzone and cap accurately");
+    const PedalResponse pedalCfg{PedalCurve::Soft, PedalCurve::Progressive, 80, 780};
+    const auto xinputPedReq = pedalConfigRequest(pedalCfg, true, 0);
+    const auto dsPedReq = pedalConfigRequest(pedalCfg, false, 0x0ce6054c);
+    check(requestedPedalConfig(xinputPedReq, true, 0).throttleCurve == PedalCurve::Soft &&
+              requestedPedalConfig(xinputPedReq, true, 0).brakeCurve == PedalCurve::Progressive &&
+              requestedPedalConfig(xinputPedReq, true, 0).triggerDeadzone == 80 &&
+              requestedPedalConfig(xinputPedReq, true, 0).brakeCap == 780 &&
+              !requestedPedalConfig(xinputPedReq, false, 0x0ce6054c).active() &&
+              !requestedPedalConfig(dsPedReq, false, 0x05c4054c).active() &&
+              requestedPedalConfig(dsPedReq, false, 0x0ce6054c).brakeCap == 780,
+          "pedalConfigRequest isolates devices and preserves all pedal response fields");
+    SoftAbsState softAbs;
+    check(softAbs.update(false, true, 0.9f, 0.9f, 30.f, .02) == 1000u && !softAbs.active,
+          "Soft-ABS leaves brake cap at 100% when disabled");
+    const unsigned absCap = softAbs.update(true, true, 0.85f, 0.80f, 30.f, .02);
+    check(softAbs.active && absCap >= 550u && absCap < 900u,
+          "Soft-ABS reduces brake pressure cap smoothly under front wheel lockup");
+    for (int i = 0; i < 20; ++i)
+      softAbs.update(true, true, 0.85f, 0.05f, 30.f, .02);
+    check(!softAbs.active && softAbs.cap > 0.98f,
+          "Soft-ABS recovers cleanly once front tyres regain grip");
+
+    // Package B: Gyro steering, Trigger haptics, DualSense effects, RGB Shift LED.
+    GyroSteeringState gyro;
+    const float g1 = gyro.update(1.5f, .05f, false);
+    const float g2 = gyro.update(1.5f, .05f, false);
+    check(g2 < g1 && g2 < 0.f && gyro.update(0.f, .05f, true) == 0.f,
+          "GyroSteeringState integrates angular rate smoothly and recenters cleanly");
+    const auto trigHap = computeTriggerHaptics(0.75f, 0.50f, 80);
+    check(trigHap.left > 0 && trigHap.right > 0 && trigHap.leftPulse &&
+              computeTriggerHaptics(0.75f, 0.50f, 0).left == 0,
+          "computeTriggerHaptics scales lockup/slip forces and disables at zero strength");
+    const auto dsPacket = buildDualSenseTriggerEffect(0.7f, true, 0.4f);
+    const auto dsOff = buildDualSenseTriggerEffect(0.f, false, 0.f);
+    check(dsPacket[0] == 0x0c && dsPacket[10] == 0x01 && dsPacket[21] == 0x06 &&
+              dsOff[10] == 0x00 && dsOff[21] == 0x00,
+          "buildDualSenseTriggerEffect encodes DualSense resistance and ABS pulse modes");
+    check(computeGamepadLed(false, true, 0, 500.f, false) == LedColor{0, 0, 0} &&
+              computeGamepadLed(true, false, 0, 0.f, false) == LedColor{0, 48, 42} &&
+              computeGamepadLed(true, true, dlPitSpeed, 300.f, false) == LedColor{24, 110, 255} &&
+              computeGamepadLed(true, true, 1u, 650.f, false) == LedColor{255, 0, 48} &&
+              computeGamepadLed(true, true, 1u, 650.f, true) == LedColor{255, 24, 24},
+          "computeGamepadLed maps off/menu/pit/shift/ABS states to distinct RGB colors");
+
+    // Package C: Driving presets & PlayerInputSettings dirty checks for new fields.
+    PlayerInputSettings presetCfg;
+    applyDrivingPreset(DrivingPreset::Formula, presetCfg);
+    check(presetCfg.steeringHelp == SteeringHelp::Strong &&
+              presetCfg.steeringCurve == SteeringCurve::ExtraSoft &&
+              presetCfg.brakeCurve == PedalCurve::Progressive && presetCfg.brakeAssist,
+          "Formula driving preset configures strong assist, progressive brake and Soft-ABS");
+    applyDrivingPreset(DrivingPreset::Raw, presetCfg);
+    check(presetCfg.steeringHelp == SteeringHelp::Off &&
+              presetCfg.steeringCurve == SteeringCurve::Linear &&
+              presetCfg.throttleCurve == PedalCurve::Linear &&
+              presetCfg.brakeCurve == PedalCurve::Linear && !presetCfg.brakeAssist,
+          "Raw driving preset resets curves and assists to linear/off");
+    PlayerProfiles dirtyCheckA, dirtyCheckB;
+    dirtyCheckA.slots[0].used = dirtyCheckB.slots[0].used = true;
+    dirtyCheckA.slots[0].input.triggerDeadzone = 0.08f;
+    check(dirtyCheckA != dirtyCheckB, "editing triggerDeadzone marks PlayerProfiles dirty");
+    dirtyCheckA.slots[0].input.triggerDeadzone = 0.f;
+    dirtyCheckA.slots[0].input.gyroSteering = true;
+    check(dirtyCheckA != dirtyCheckB, "editing gyroSteering marks PlayerProfiles dirty");
   }
 
   std::cout << checks << " checks passed\n";

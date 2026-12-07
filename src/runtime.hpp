@@ -23,6 +23,8 @@ extern std::atomic<int> pedalSlot;
 extern std::atomic<std::uint64_t> nativePedals;
 extern std::atomic<std::uint64_t> steeringAssist;
 extern std::atomic<std::uint64_t> steeringDeadzone;
+extern std::atomic<std::uint64_t> pedalConfig;
+extern std::atomic<int> gyroSteeringAxis;
 extern std::atomic<bool> stopping;
 std::wstring path(const wchar_t *name);
 inline HMODULE loadSystemLibrary(const wchar_t *name) {

@@ -60,9 +60,13 @@ While driving **on track**, you have three fast ways to trigger LFS keyboard sho
 
 - **Direct D-pad (signals & headlights):** By default on track, `←` toggles the Left indicator (`7`), `→` Right indicator (`8`), `↓` Hazard lights (`9`), and `↑` Headlights low/off (`3`).
 - **Quick-button + D-pad chord:** Hold `Back` (or your configured Quick actions button) + `↑` to cycle headlights, `↓` low/high beam, `←` front fog lights, and `→` rear fog light.
-- **4-tab Quick Menu hub (`Back` + `LB/RB`):** Hold `Back` (0.28 s) and tilt the right stick for **Camera (`↑`)**, **Mirrors (`←`)**, or **Pit info (`→`)** on release — or press **LB/RB** to switch to **Lights**, **View / HUD**, and **Race** tabs listing all **38 LFS keyboard shortcuts** (`F9` tyres, `F10` damage, `F11` live settings, `F12` pit, `N` names, `4` racing line, `Shift+F` HUD, `Shift+L` suspension, `Shift+H/G/N/P`, etc.) and press **A** to trigger (**B** closes).
+- **4-category sticky Quick Hub (`Back` + `LB/RB`):** Hold `Back` (0.28 s) and tilt the right stick for **Camera (`↑`)**, **Mirrors (`←`)**, or **Pit info (`→`)** on release — or press **LB/RB** to switch to **Lights**, **View**, **Race**, or **Messages (`F1`–`F8`)**. Switching to any list tab locks the panel open so you can release `Back` and select with **D-pad + A** (**B** or **Back** closes).
+- **50 commands, live dots & `2x` guard:** Includes Headlight flash (`head_flash`), Pit speed limiter (`/press l`), Ignition (`/press i`), Reset car (`/press space`), and `F1`–`F8` quick messages. Indicators/hazards toggle OFF automatically on repeat presses, live green dots reflect active `IS_AII ShowLights` status, and race-ending commands (`enter_pits`, `spectate`, `reset_car`, `vote_restart`, `watch_replay`) require a `2x` repeat press within 2 seconds.
 
-In settings, **DRIVING → Driving shortcuts** switches between **D-pad + chord**, **Chord only** (recommended if you bound D-pad natively in LFS), and **Off**, while **Driving shortcuts** in the right column lets you remap all 8 direct and chord slots. Hold the confirm button for about 0.7 seconds to end a race. A single press resumes from the pause menu.
+In settings, **DRIVING → Driving shortcuts** switches between **D-pad + chord**, **Chord only** (recommended if you bound D-pad natively in LFS), and **Off**, while **Driving shortcuts** on the right remaps all 8 slots (**X** jumps categories cleanly).
+
+### Pedals, Soft-ABS & hardware haptics
+Open **Pedals & haptics** from the main right column (or apply **Road / GT**, **Formula**, **Drift**, or **Raw** presets in one click) to configure independent **Throttle/Brake curves** (`Linear / Soft / Progressive`), **Trigger deadzone** (`0–15%`), optional **Soft-ABS lockup assist**, **Trigger haptics** (DualSense adaptive triggers / Xbox impulse triggers), **RGB shift/pit/ABS LED**, and optional **Gyro steering** (`L3` recenters).
 
 If the active controller disconnects during a solo race, reconnect and confirm to resume. An online race continues. During a replay, A pauses or plays, LT/RT seek five seconds backward/forward, and B or Start opens the replay menu.
 

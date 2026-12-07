@@ -4,6 +4,19 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 0.12.0
+
+- **Paket A–D Tam Entegrasyon & Doğrulama:** `LFSPAD_DEV_DIAGNOSTICS=ON` ve `OFF` derlemeleri (`tools/build.ps1`), `ctest` **2/2** (`core`, `controllers`), `core_tests.exe` (gaz/fren eğrileri, `SoftAbsState`, `GyroSteeringState`, `computeTriggerHaptics`, `buildDualSenseTriggerEffect`, `computeGamepadLed`, `applyDrivingPreset` ve tüm önceki çekirdek/AoB/kısayol kontrolleri dahil), `tools/build-setup.ps1` ve genişletilmiş `tests/install_tests.ps1` (`ExportConfig`/`ImportConfig` INI yedekleme ve geri yükleme dahil) geçer.
+- `.github/workflows/ci.yml` eklendi ve `KONTROLLER.md`, `CONTROLS.md`, `ARCHITECTURE.md`, `README.md`, `README.en.md`, `CHANGELOG.md` belgeleri `v0.12.0` seviyesine güncellendi.
+
+## LfsPad 0.11.0
+
+- Kilitlenebilir (`sticky`) 5 sekmeli Hızlı Menü, **50 LFS sürüş komutu** (`head_flash` selektör, pit hız sınırlayıcı, kontak, araç sıfırlama, `F1–F8` hızlı mesajlar), `DangerousShortcutGuard` (`2x` onay), `IS_AII ShowLights` canlı yeşil durum noktaları, Sürüş Kısayolları sayfasında `X` ile kategori atlama ve yerel Seçenekler içine entegre Menü Kısayolları görünümü (`SettingsView::MenuShortcuts`) doğrulandı (`1874` çekirdek kontrolü + `85` kurulum kontrolü).
+
+## LfsPad 0.10.0
+
+- **Sürüş ve Hissiyat + Kurulum & Dayanıklılık + DirectInput/Sinyal Düzeltmeleri:** Drift direksiyon yardımı, 20 LFS aracı dingil mesafesi tablosu (`car_specs.hpp`), ön fren kilitleme (**ABS**) titreşimi ve `RumbleMode`, araca göre otomatik profil geçişi, canlı sürüş telemetri HUD'u, sıfır PowerShell saf C# kurulum motoru (`LfsPadInstaller.cs`), PE32 `.text` AoB tarayıcı (`lfs_scanner.hpp`, gerçek `0.8C43` üzerinde 22 RVA doğrulandı), kaydedilmemiş ayarlar çıkış uyarısı, `DIDFT_ANYINSTANCE` (`c_dfDIJoystick2`) buton maskesi düzeltmesi ve tekrar basışta kapanan sinyal/dörtlü akışı doğrulandı (`1327` çekirdek kontrolü + `85` kurulum kontrolü).
+
 ## LfsPad 0.9.0
 
 - Sıfırdan temiz `build/` derlemesi (`tools/build.ps1` + `zig-ar.cmd` / `zig-ranlib.cmd` ile `LfsPad-0.9.0-rfs-win32.zip` + `LfsPad-0.9.0-rfs-source.zip` + `LfsPad-0.9.0-rfs-setup.exe`) ve hem `LFSPAD_DEV_DIAGNOSTICS=OFF` hem `-DLFSPAD_DEV_DIAGNOSTICS` derleme kipleri hatasız doğrulandı.

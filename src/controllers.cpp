@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 #include "controller_axes.hpp"
+#include "rumble.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstring>
@@ -15,6 +16,12 @@ struct NativeController {
   std::uint32_t vidpid;
   SDL_GamepadType type;
   SDL_Haptic *haptic = nullptr;
+  bool gyroEnabled = false;
+  LedColor lastLed{};
+  bool hasLed = false;
+  std::uint64_t lastEffectTick = 0;
+  float lastLeftForce = -1.f, lastRightForce = -1.f;
+  bool lastLeftPulse = false;
 };
 static std::mutex controllerMutex, nativeDevicesMutex;
 static std::map<SDL_JoystickID, NativeController> controllers;
@@ -296,6 +303,88 @@ DWORD setControllerVibration(ControllerId controller, std::uint16_t left,
       GetProcAddress(xinputModule(), "XInputSetState"));
   XINPUT_VIBRATION vibration{left, right};
   return set && controller >= 0 ? set(DWORD(controller), &vibration) : ERROR_NOT_SUPPORTED;
+}
+
+void setControllerTriggerFeedback(ControllerId controller,
+                                  std::uint16_t leftRumble,
+                                  std::uint16_t rightRumble,
+                                  float leftForce, bool leftPulse,
+                                  float rightForce) {
+  if (!isNativeController(controller))
+    return;
+  std::unique_lock<std::mutex> lock(controllerMutex, std::try_to_lock);
+  if (!lock.owns_lock())
+    return;
+  const auto found = controllers.find(joystickId(controller));
+  if (found == controllers.end() || !found->second.gamepad ||
+      !SDL_GamepadConnected(found->second.gamepad))
+    return;
+  auto &device = found->second;
+  SDL_RumbleGamepadTriggers(device.gamepad, leftRumble, rightRumble, rumbleTimeout);
+  if (device.type == SDL_GAMEPAD_TYPE_PS5) {
+    const auto now = GetTickCount64();
+    const bool turningOff = leftForce <= 0.05f && rightForce <= 0.05f;
+    const bool wasOff = device.lastLeftForce <= 0.05f && device.lastRightForce <= 0.05f;
+    const bool changed = std::abs(leftForce - device.lastLeftForce) > 0.08f ||
+                         std::abs(rightForce - device.lastRightForce) > 0.08f ||
+                         leftPulse != device.lastLeftPulse;
+    if ((turningOff && !wasOff) ||
+        (!turningOff && (changed || now - device.lastEffectTick >= 50))) {
+      const auto effect = buildDualSenseTriggerEffect(leftForce, leftPulse, rightForce);
+      SDL_SendGamepadEffect(device.gamepad, effect.data(), int(effect.size()));
+      device.lastEffectTick = now;
+      device.lastLeftForce = leftForce;
+      device.lastRightForce = rightForce;
+      device.lastLeftPulse = leftPulse;
+    }
+  }
+}
+
+void setControllerLed(ControllerId controller, std::uint8_t r,
+                      std::uint8_t g, std::uint8_t b) {
+  if (!isNativeController(controller))
+    return;
+  std::unique_lock<std::mutex> lock(controllerMutex, std::try_to_lock);
+  if (!lock.owns_lock())
+    return;
+  const auto found = controllers.find(joystickId(controller));
+  if (found == controllers.end() || !found->second.gamepad ||
+      !SDL_GamepadConnected(found->second.gamepad))
+    return;
+  auto &device = found->second;
+  const LedColor next{r, g, b};
+  if (device.hasLed && device.lastLed == next)
+    return;
+  if (SDL_SetGamepadLED(device.gamepad, r, g, b)) {
+    device.lastLed = next;
+    device.hasLed = true;
+  }
+}
+
+bool readControllerGyro(ControllerId controller, bool enable,
+                        float &yawRateRadPerSec) {
+  yawRateRadPerSec = 0.f;
+  if (!isNativeController(controller))
+    return false;
+  std::unique_lock<std::mutex> lock(controllerMutex, std::try_to_lock);
+  if (!lock.owns_lock())
+    return false;
+  const auto found = controllers.find(joystickId(controller));
+  if (found == controllers.end() || !found->second.gamepad ||
+      !SDL_GamepadConnected(found->second.gamepad))
+    return false;
+  auto &device = found->second;
+  if (device.gyroEnabled != enable) {
+    SDL_SetGamepadSensorEnabled(device.gamepad, SDL_SENSOR_GYRO, enable);
+    device.gyroEnabled = enable;
+  }
+  if (!enable)
+    return false;
+  float data[3]{};
+  if (!SDL_GetGamepadSensorData(device.gamepad, SDL_SENSOR_GYRO, data, 3))
+    return false;
+  yawRateRadPerSec = data[1];
+  return true;
 }
 
 std::uint32_t controllerVidPid(ControllerId controller) {

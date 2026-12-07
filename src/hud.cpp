@@ -474,7 +474,7 @@ void drawDrivingToast(float width, float height) {
 }
 
 void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot &hud) {
-  constexpr float w = 264.f, h = 98.f;
+  constexpr float w = 276.f, h = 116.f;
   if (width < w + 24.f || height < h + 80.f)
     return;
   const float l = (width - w) * .5f;
@@ -488,10 +488,40 @@ void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot
   char header[48];
   std::snprintf(header, sizeof(header), "%s · %s",
                 hud.carCode[0] ? hud.carCode.data() : "LFS", modeNames[modeIdx]);
-  hudLabel(l + 12.f, t + 8.f, header, hud.assistActive ? meterActive : meterMuted);
+  hudLabel(l + 12.f, t + 7.f, header, hud.assistActive ? meterActive : meterMuted);
+
+  // Gear pill + Shift-light RPM bar (top strip)
+  char gearTxt[4] = "-";
+  if (hud.freshTelemetry) {
+    if (hud.gear == 0)
+      std::snprintf(gearTxt, sizeof(gearTxt), "R");
+    else if (hud.gear == 1)
+      std::snprintf(gearTxt, sizeof(gearTxt), "N");
+    else
+      std::snprintf(gearTxt, sizeof(gearTxt), "%u", unsigned(hud.gear - 1));
+  }
+  const float gearX = l + 12.f, gearY = t + 27.f;
+  draw->AddRectFilled({gearX, gearY}, {gearX + 20.f, gearY + 18.f},
+                      hud.shiftLight ? IM_COL32(215, 42, 62, 240) : IM_COL32(34, 44, 56, 235), 4);
+  const auto gearW = ImGui::CalcTextSize(gearTxt).x;
+  hudLabel(gearX + (20.f - gearW) * .5f, gearY + 1.f, gearTxt, IM_COL32_WHITE);
+
+  const float rpmL = gearX + 26.f, rpmW = 148.f, rpmY = gearY + 5.f;
+  draw->AddRectFilled({rpmL, rpmY}, {rpmL + rpmW, rpmY + 8.f}, IM_COL32(34, 44, 56, 230), 3);
+  if (hud.freshTelemetry && hud.rpmNormalized > 0.01f) {
+    const float fill = std::clamp(hud.rpmNormalized, 0.f, 1.f);
+    const ImU32 rpmCol = hud.shiftLight ? IM_COL32(255, 58, 72, 255)
+        : fill > 0.80f ? meterWarning : meterActive;
+    draw->AddRectFilled({rpmL, rpmY}, {rpmL + rpmW * fill, rpmY + 8.f}, rpmCol, 3);
+  }
+  if (hud.pitLimiter) {
+    const float pitX = l + w - 42.f, pitY = t + 7.f;
+    draw->AddRectFilled({pitX, pitY}, {pitX + 30.f, pitY + 15.f}, IM_COL32(32, 115, 225, 235), 3);
+    hudLabel(pitX + 4.f, pitY - 1.f, "PIT", IM_COL32_WHITE);
+  }
 
   // Steering assist & countersteer bar (left column)
-  const float barL = l + 12.f, barW = 166.f, barY = t + 36.f, barCenter = barL + barW * .5f;
+  const float barL = l + 12.f, barW = 174.f, barY = t + 55.f, barCenter = barL + barW * .5f;
   const float halfW = barW * .5f;
   draw->AddRectFilled({barL, barY}, {barL + barW, barY + 8.f}, IM_COL32(34, 44, 56, 230), 3);
   const float lim = std::clamp(hud.lockLimit, 0.f, 1.f) * halfW;
@@ -518,10 +548,10 @@ void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot
                   lockPct, corrPct);
   else
     std::snprintf(stats, sizeof(stats), text("Kilit %ld%%", "Lock %ld%%"), lockPct);
-  hudLabel(barL, t + 50.f, stats, IM_COL32(226, 235, 244, 255));
+  hudLabel(barL, t + 69.f, stats, IM_COL32(226, 235, 244, 255));
 
   // Motor levels micro-bars
-  const float motorY = t + 77.f, motorW = 72.f;
+  const float motorY = t + 95.f, motorW = 76.f;
   auto drawMotorBar = [&](float x, const char *tag, float level) {
     hudLabel(x, motorY - 5.f, tag, meterMuted);
     const float bx = x + 13.f, bw = motorW - 13.f;
@@ -531,10 +561,10 @@ void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot
                           hud.frontBrakeLockup ? IM_COL32(255, 110, 90, 255) : meterActive, 2);
   };
   drawMotorBar(barL, "L", hud.rumbleLeft);
-  drawMotorBar(barL + 90.f, "R", hud.rumbleRight);
+  drawMotorBar(barL + 94.f, "R", hud.rumbleRight);
 
   // 4-wheel grip / lockup box (right column)
-  const float wx0 = l + 198.f, wy0 = t + 14.f;
+  const float wx0 = l + 208.f, wy0 = t + 26.f;
   if (!hud.freshTelemetry) {
     hudLabel(wx0 + 18.f, wy0 + 26.f, "-", meterMuted);
     return;
@@ -567,13 +597,13 @@ void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot
     draw->AddRectFilled({px, py}, {px + 18.f, py + 28.f}, fill, 4);
     draw->AddRect({px, py}, {px + 18.f, py + 28.f}, IM_COL32(12, 19, 28, 220), 4, 0, 1.5f);
   }
-  if (hud.frontBrakeLockup) {
+  if (hud.frontBrakeLockup || hud.softAbsActive) {
     const char *absTag = "ABS";
     const float tw = ImGui::CalcTextSize(absTag).x;
     const float badgeX = wx0 + 25.f - tw * .5f;
     const float badgeY = wy0 + 28.f;
     draw->AddRectFilled({badgeX - 4.f, badgeY}, {badgeX + tw + 4.f, badgeY + 15.f},
-                        IM_COL32(220, 48, 48, 240), 3);
+                        hud.softAbsActive ? IM_COL32(225, 130, 32, 240) : IM_COL32(220, 48, 48, 240), 3);
     hudLabel(badgeX, badgeY - 1.f, absTag, IM_COL32_WHITE);
   }
 }

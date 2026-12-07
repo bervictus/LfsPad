@@ -1556,7 +1556,7 @@ namespace LfsPadSetup
             {
                 Text = Ui.T("LfsPad Tanılama ve Onarım", "LfsPad Diagnostics & Repair"),
                 StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(620, 440),
+                ClientSize = new Size(760, 460),
                 BackColor = Color.White,
                 MinimizeBox = false,
                 Font = dialogFont,
@@ -1579,23 +1579,38 @@ namespace LfsPadSetup
                 {
                     Kind = WizardButtonKind.Primary,
                     Text = Ui.T("Kurulumu Onar", "Repair Installation"),
-                    Size = new Size(150, 32),
-                    Location = new Point(16, 10),
+                    Size = new Size(138, 32),
+                    Location = new Point(14, 10),
                     Enabled = report.CanRepair
+                };
+                var backupBtn = new WizardButton
+                {
+                    Kind = WizardButtonKind.Secondary,
+                    Text = Ui.T("Ayarları Yedekle", "Backup Config"),
+                    Size = new Size(124, 32),
+                    Location = new Point(160, 10),
+                    Enabled = File.Exists(Path.Combine(root, "LfsPad.ini"))
+                };
+                var restoreBtn = new WizardButton
+                {
+                    Kind = WizardButtonKind.Secondary,
+                    Text = Ui.T("Yedekten Yükle", "Restore Config"),
+                    Size = new Size(124, 32),
+                    Location = new Point(292, 10)
                 };
                 var logBtn = new WizardButton
                 {
                     Kind = WizardButtonKind.Secondary,
                     Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder"),
-                    Size = new Size(124, 32),
-                    Location = new Point(176, 10)
+                    Size = new Size(112, 32),
+                    Location = new Point(424, 10)
                 };
                 var close = new WizardButton
                 {
                     Kind = WizardButtonKind.Secondary,
                     Text = Ui.T("Kapat", "Close"),
                     Size = new Size(92, 32),
-                    Location = new Point(512, 10)
+                    Location = new Point(654, 10)
                 };
                 repairBtn.Click += delegate
                 {
@@ -1605,6 +1620,7 @@ namespace LfsPadSetup
                         report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
                         box.Text = report.FormatSummary(Ui.English);
                         repairBtn.Enabled = report.CanRepair;
+                        backupBtn.Enabled = File.Exists(Path.Combine(root, "LfsPad.ini"));
                         logBtn.Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder");
                         RefreshActions();
                         MessageBox.Show(dialog, res.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1612,6 +1628,56 @@ namespace LfsPadSetup
                     catch (Exception ex)
                     {
                         MessageBox.Show(dialog, ex.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                };
+                backupBtn.Click += delegate
+                {
+                    using (var sfd = new SaveFileDialog
+                    {
+                        Title = Ui.T("LfsPad Ayarlarını Yedekle", "Back Up LfsPad Configuration"),
+                        Filter = "LfsPad INI (*.ini)|*.ini",
+                        FileName = "LfsPad-backup.ini",
+                        InitialDirectory = root
+                    })
+                    {
+                        if (sfd.ShowDialog(dialog) == DialogResult.OK)
+                        {
+                            try
+                            {
+                                string msg = LfsPadInstaller.ExportConfig(root, sfd.FileName, Ui.English);
+                                MessageBox.Show(dialog, msg, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            }
+                            catch (Exception ex)
+                            {
+                                MessageBox.Show(dialog, ex.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            }
+                        }
+                    }
+                };
+                restoreBtn.Click += delegate
+                {
+                    using (var ofd = new OpenFileDialog
+                    {
+                        Title = Ui.T("LfsPad Ayar Yedeğini Seç", "Select LfsPad Configuration Backup"),
+                        Filter = "LfsPad INI (*.ini)|*.ini|All files (*.*)|*.*",
+                        InitialDirectory = root
+                    })
+                    {
+                        if (ofd.ShowDialog(dialog) == DialogResult.OK)
+                        {
+                            try
+                            {
+                                string msg = LfsPadInstaller.ImportConfig(root, ofd.FileName, Ui.English);
+                                report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
+                                box.Text = report.FormatSummary(Ui.English);
+                                backupBtn.Enabled = File.Exists(Path.Combine(root, "LfsPad.ini"));
+                                MessageBox.Show(dialog, msg, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            }
+                            catch (Exception ex)
+                            {
+                                MessageBox.Show(dialog, ex.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            }
+                        }
                     }
                 };
                 logBtn.Click += delegate
@@ -1627,6 +1693,8 @@ namespace LfsPadSetup
                 };
                 close.Click += delegate { dialog.Close(); };
                 bottom.Controls.Add(repairBtn);
+                bottom.Controls.Add(backupBtn);
+                bottom.Controls.Add(restoreBtn);
                 bottom.Controls.Add(logBtn);
                 bottom.Controls.Add(close);
                 dialog.CancelButton = close;

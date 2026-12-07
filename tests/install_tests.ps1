@@ -335,6 +335,20 @@ try {
     Check ($resUpd.Outcome -eq [LfsPadSetup.InstallOutcome]::Updated -and
            (Get-FileHash -LiteralPath "$csRoot\dxgi.dll").Hash -eq $updateHash) 'pure C# updater updates DLL cleanly'
 
+    # Config backup & restore checks
+    $backupIni = Join-Path $fixtureRoot 'LfsPad-export.ini'
+    $expMsg = [LfsPadSetup.LfsPadInstaller]::ExportConfig($csRoot, $backupIni, $true)
+    Check ([IO.File]::Exists($backupIni) -and
+           (Get-FileHash -LiteralPath $backupIni).Hash -eq $customIniHash -and
+           !$expMsg.Contains('not found')) 'C# ExportConfig backs up LfsPad.ini byte-for-byte'
+    $badIni = Join-Path $fixtureRoot 'invalid.ini'
+    [IO.File]::WriteAllText($badIni, 'not a valid ini')
+    Reject { [LfsPadSetup.LfsPadInstaller]::ImportConfig($csRoot, $badIni, $true) | Out-Null } 'ImportConfig rejects invalid INI without [General]/[Input]'
+    [IO.File]::WriteAllText("$csRoot\LfsPad.ini", "[General]`r`nLanguage=en`r`n")
+    [LfsPadSetup.LfsPadInstaller]::ImportConfig($csRoot, $backupIni, $true) | Out-Null
+    Check ((Get-FileHash -LiteralPath "$csRoot\LfsPad.ini").Hash -eq $customIniHash -and
+           [IO.File]::Exists("$csRoot\LfsPad.ini.bak")) 'C# ImportConfig restores backup cleanly and preserves LfsPad.ini.bak'
+
     Write-Output "$script:checks installation checks passed"
 } finally {
     # Resolve and validate the entire recursive deletion target before use.

@@ -20,6 +20,15 @@ DWORD readController(ControllerId controller, XINPUT_STATE &state);
 DWORD readXInputController(int slot, XINPUT_STATE &state);
 DWORD setControllerVibration(ControllerId controller, std::uint16_t left,
                              std::uint16_t right);
+void setControllerTriggerFeedback(ControllerId controller,
+                                  std::uint16_t leftRumble,
+                                  std::uint16_t rightRumble,
+                                  float leftForce, bool leftPulse,
+                                  float rightForce);
+void setControllerLed(ControllerId controller, std::uint8_t r,
+                      std::uint8_t g, std::uint8_t b);
+bool readControllerGyro(ControllerId controller, bool enable,
+                        float &yawRateRadPerSec);
 std::uint32_t controllerVidPid(ControllerId controller);
 bool isMappedNativeDevice(std::uint32_t vidpid);
 } // namespace pad

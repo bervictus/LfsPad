@@ -27,6 +27,8 @@ std::atomic<int> pedalSlot{-1};
 std::atomic<std::uint64_t> nativePedals{0};
 std::atomic<std::uint64_t> steeringAssist{0};
 std::atomic<std::uint64_t> steeringDeadzone{0};
+std::atomic<std::uint64_t> pedalConfig{0};
+std::atomic<int> gyroSteeringAxis{0};
 std::atomic<bool> stopping{false};
 std::wstring path(const wchar_t *name) {
   wchar_t p[32768];
@@ -559,13 +561,22 @@ static void readAxisRanges(void *obj, GetProperty getProperty, GamepadFormat &fo
 }
 
 static void applySteeringResponse(unsigned char *value, const Control &control,
-                                  SteeringResponse response) {
-  if (!response.active() || control.meterAxis != MeterAxis::Steering ||
+                                  SteeringResponse response, int gyroPermille = 0) {
+  if ((!response.active() && !gyroPermille) || control.meterAxis != MeterAxis::Steering ||
       !control.rangeAvailable)
     return;
   LONG axis;
   std::memcpy(&axis, value, sizeof(axis));
-  axis = curvedSteering(axis, control.minimum, control.maximum, response);
+  if (gyroPermille) {
+    const auto centre = axisCenter(control.minimum, control.maximum);
+    const double halfSpan = double(
+        std::max<std::int64_t>(1, (std::int64_t(control.maximum) - control.minimum) / 2));
+    const double blended = double(axis - centre) + (double(gyroPermille) / 1000.0) * halfSpan;
+    axis = LONG(std::clamp(std::llround(double(centre) + blended),
+                           std::int64_t(control.minimum), std::int64_t(control.maximum)));
+  }
+  if (response.active())
+    axis = curvedSteering(axis, control.minimum, control.maximum, response);
   std::memcpy(value, &axis, sizeof(axis));
 }
 
@@ -593,8 +604,11 @@ static void writePedals(const GamepadFormat &format, void *data, bool suppressed
       }
     }
   }
-  const auto throttle = pedalAxis(right, pedalMinimum, pedalMaximum, false);
-  const auto brake = pedalAxis(left, pedalMinimum, pedalMaximum, false);
+  const auto pcfg = requestedPedalConfig(pedalConfig.load(), format.xinput, format.vidpid);
+  const auto shapedRight = shapedPedal(right, pcfg.throttleCurve, pcfg.triggerDeadzone, 1000);
+  const auto shapedLeft = shapedPedal(left, pcfg.brakeCurve, pcfg.triggerDeadzone, pcfg.brakeCap);
+  const auto throttle = pedalAxis(shapedRight, pedalMinimum, pedalMaximum, false);
+  const auto brake = pedalAxis(shapedLeft, pedalMinimum, pedalMaximum, false);
   auto *base = static_cast<unsigned char *>(data);
   std::memcpy(base + pedalOffsets[0], &throttle, sizeof(throttle));
   std::memcpy(base + pedalOffsets[1], &brake, sizeof(brake));
@@ -628,6 +642,7 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
 #endif
   const auto steer = steeringAssist.load();
   const auto dzReq = steeringDeadzone.load();
+  const int gyroPermille = gyroSteeringAxis.load();
   if (SUCCEEDED(hr) && data) {
     std::lock_guard<std::mutex> lock(hooksMutex);
     auto gamepad = gamepads.find(obj);
@@ -639,10 +654,10 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
     auto response = requestedSteering(steer, format.xinput, format.vidpid);
     response.deadzone = requestedSteeringDeadzone(dzReq, format.xinput, format.vidpid);
     if (!(axes || buttons || quick || observe || format.splitPedals || testPov < 36000 ||
-          response.active()))
+          response.active() || gyroPermille))
       return hr;
     if (format.size == size && !format.controls.empty()) {
-      if ((observe || axes || response.active() ||
+      if ((observe || axes || response.active() || gyroPermille ||
            (quick & (rightStickMask | triggerAxisMask | leftStickMask))) &&
           !format.rangesKnown)
         readAxisRanges(obj, rangeGetter, format);
@@ -678,7 +693,7 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
                    control.offset == offsetof(DIJOYSTATE2, rgdwPOV))
             std::memcpy(dest, &testPov, sizeof(testPov));
           else
-            applySteeringResponse(dest, control, response);
+            applySteeringResponse(dest, control, response, gyroPermille);
           if (!observe)
             continue;
           if (control.kind == ControlKind::Pov && !sample.povAvailable) {
@@ -734,7 +749,8 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
   const auto quick = captureQuickInput.load();
   const auto steer = steeringAssist.load();
   const auto dzReq = steeringDeadzone.load();
-  if (SUCCEEDED(hr) && (axes || buttons || quick || steer || dzReq) && count && data &&
+  const int gyroPermille = gyroSteeringAxis.load();
+  if (SUCCEEDED(hr) && (axes || buttons || quick || steer || dzReq || gyroPermille) && count && data &&
       (size == sizeof(DIDEVICEOBJECTDATA) ||
        size == sizeof(DIDEVICEOBJECTDATA_DX3))) {
     std::lock_guard<std::mutex> lock(hooksMutex);
@@ -748,9 +764,9 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
     auto &format = gamepad->second;
     auto response = requestedSteering(steer, format.xinput, format.vidpid);
     response.deadzone = requestedSteeringDeadzone(dzReq, format.xinput, format.vidpid);
-    if (!buttons && !quick && !response.active())
+    if (!buttons && !quick && !response.active() && !gyroPermille)
       return hr;
-    if (response.active() && !format.rangesKnown)
+    if ((response.active() || gyroPermille) && !format.rangesKnown)
       readAxisRanges(obj, rangeGetter, format);
     auto events = static_cast<unsigned char *>(data);
     const auto &controls = format.controls;
@@ -766,14 +782,14 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
         continue;
       if (out != i)
         std::memcpy(events + out * size, events + i * size, size);
-      if (response.active()) {
+      if (response.active() || gyroPermille) {
         const auto steering = std::find_if(controls.begin(), controls.end(),
             [=](const Control &control) {
               return control.offset == offset && control.meterAxis == MeterAxis::Steering;
             });
         if (steering != controls.end())
           applySteeringResponse(events + out * size + offsetof(DIDEVICEOBJECTDATA, dwData),
-                                *steering, response);
+                                *steering, response, gyroPermille);
       }
       ++out;
     }

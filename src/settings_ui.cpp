@@ -9,6 +9,7 @@ void syncAllSliders() {
   nativeOptions::syncSlider(1, cfg.cursorSpeed);
   nativeOptions::syncSlider(2, float(cfg.rumbleStrength));
   nativeOptions::syncSlider(3, std::round(cfg.steeringDeadzone * 100.f));
+  nativeOptions::syncSlider(4, std::round(cfg.triggerDeadzone * 100.f));
 }
 void adjustSetting(int row, int direction) {
   switch (row) {
@@ -78,7 +79,24 @@ void adjustSetting(int row, int direction) {
     cfg.steeringHelp = SteeringHelp((int(cfg.steeringHelp) + 4 + direction) % 4);
     break;
   default:
-    if (row >= firstMenuShortcutSetting && row < settingCount) {
+    if (row >= firstDrivingFeelSetting && row < settingCount) {
+      const int feelRow = row - firstDrivingFeelSetting;
+      if (feelRow == 0)
+        cfg.throttleCurve = PedalCurve((int(cfg.throttleCurve) + 3 + direction) % 3);
+      else if (feelRow == 1)
+        cfg.brakeCurve = PedalCurve((int(cfg.brakeCurve) + 3 + direction) % 3);
+      else if (feelRow == 2) {
+        cfg.triggerDeadzone = std::clamp(cfg.triggerDeadzone + direction * .01f, 0.f, .15f);
+        nativeOptions::syncSlider(4, std::round(cfg.triggerDeadzone * 100.f));
+      } else if (feelRow == 3)
+        cfg.brakeAssist = !cfg.brakeAssist;
+      else if (feelRow == 4)
+        cfg.triggerFeedback = !cfg.triggerFeedback;
+      else if (feelRow == 5)
+        cfg.gamepadLed = !cfg.gamepadLed;
+      else
+        cfg.gyroSteering = !cfg.gyroSteering;
+    } else if (row >= firstMenuShortcutSetting && row < firstDrivingFeelSetting) {
       const int slot = row - firstMenuShortcutSetting;
       if (slot == 0) {
         const int count = int(shortcutMenus.size());
@@ -311,6 +329,7 @@ static void paintMainSettings() {
       {text("Tuş atamaları", "Button bindings"), OpenBindings, Tone::FrostedLight},
       {text("Menü kısayolları", "Menu shortcuts"), OpenShortcuts, Tone::FrostedLight},
       {text("Sürüş kısayolları", "Driving shortcuts"), OpenDrivingShortcuts, Tone::FrostedLight},
+      {text("Pedal ve donanım", "Pedals & haptics"), OpenDrivingFeel, Tone::FrostedLight},
       {text("Kontrolcümü test et", "Test controller"), OpenControllerCheck, Tone::FrostedLight},
       {text("Profili adlandır", "Rename profile"), OpenProfileRename, Tone::FrostedLight},
       {text("Titreşimi dene", "Test vibration"), TestVibration, Tone::FrostedLight},
@@ -329,8 +348,8 @@ static void paintMainSettings() {
   button(saveRect, settingsDirty ? text("Kaydet *", "Save *") : text("Kaydet", "Save"),
          Save, Tone::FrostedLight);
   button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
-  recordFocus(isRightFocus(7), saveRect);
-  recordFocus(isRightFocus(8), cancelRect);
+  recordFocus(isRightFocus(8), saveRect);
+  recordFocus(isRightFocus(9), cancelRect);
 }
 
 static void paintBindingsSettings() {
@@ -633,6 +652,117 @@ static void paintMenuShortcutsSettings() {
   recordFocus(isRightFocus(3), cancelRect);
 }
 
+static void paintDrivingFeelSettings() {
+  using namespace nativeOptions;
+  constexpr float labelL = -0.64f, labelR = -0.26f, ctrlL = -0.25f, ctrlR = 0.15f,
+                  rightL = 0.20f, rightR = 0.52f, infoR = 0.92f, rowPitch = 0.054f,
+                  pillH = 0.046f, rPitch = 0.047f, rPillH = 0.042f, sectionGap = 0.028f,
+                  arrowW = 0.030f, sliderInset = 0.004f;
+  auto recordFocus = [&](bool focused, Rect r) {
+    if (focused) {
+      settingsFocusRect = r;
+      settingsFocusValid = true;
+    }
+  };
+  auto isLeftFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Left && settingsNav.leftRow == row;
+  };
+  auto isRightFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Right && settingsNav.rightRow == row;
+  };
+
+  const char *pedalOptions[]{text("Doğrusal", "Linear"),
+                             text("Yumuşak", "Soft"),
+                             text("Kademeli", "Progressive")};
+  const int trigDzPct = int(std::round(cfg.triggerDeadzone * 100.f));
+  char trigDzLbl[64];
+  std::snprintf(trigDzLbl, sizeof(trigDzLbl), text("Tetik ölü bölge: %d%%", "Trigger deadzone: %d%%"),
+                trigDzPct);
+
+  float y = -0.750f;
+  auto pillRow = [&](int feelIdx, const char *name, const char *val) {
+    const int row = firstDrivingFeelSetting + feelIdx;
+    label({labelL, y, labelR, y + pillH}, name, Tone::Label);
+    button({ctrlL, y, ctrlL + arrowW, y + pillH}, "\xE2\x80\xB9", Decrease + row, Tone::FrostedDark);
+    button({ctrlL + arrowW + 0.003f, y, ctrlR - arrowW - 0.003f, y + pillH},
+           val, ToggleRow + row, Tone::FrostedDark);
+    button({ctrlR - arrowW, y, ctrlR, y + pillH}, "\xE2\x80\xBA", Increase + row, Tone::FrostedDark);
+    recordFocus(isLeftFocus(feelIdx), {ctrlL, y, ctrlR, y + pillH});
+    y += rowPitch;
+  };
+
+  label({labelL, y, ctrlR, y + rPillH}, text("PEDAL VE FREN", "PEDALS & BRAKING"), Tone::Header);
+  y += rPitch;
+  pillRow(0, text("Gaz eğrisi:", "Throttle curve:"), pedalOptions[unsigned(cfg.throttleCurve)]);
+  pillRow(1, text("Fren eğrisi:", "Brake curve:"), pedalOptions[unsigned(cfg.brakeCurve)]);
+  {
+    const int row = firstDrivingFeelSetting + 2;
+    label({labelL, y, labelR, y + pillH}, trigDzLbl, Tone::Label);
+    const float sy0 = y + sliderInset, sy1 = y + pillH - sliderInset;
+    button({ctrlL, sy0, ctrlL + arrowW, sy1}, "\xE2\x80\xB9", Decrease + row, Tone::FrostedDark);
+    slider({ctrlL + arrowW, sy0, ctrlR - arrowW, sy1}, 4, float(trigDzPct), 0.f, 15.f);
+    button({ctrlR - arrowW, sy0, ctrlR, sy1}, "\xE2\x80\xBA", Increase + row, Tone::FrostedDark);
+    recordFocus(isLeftFocus(2), {ctrlL, sy0, ctrlR, sy1});
+    y += rowPitch;
+  }
+  pillRow(3, text("Fren kilidi desteği:", "Soft-ABS assist:"),
+          cfg.brakeAssist ? text("Açık", "On") : text("Kapalı", "Off"));
+
+  y += sectionGap;
+  label({labelL, y, ctrlR, y + rPillH}, text("DONANIM GERİBİLDİRİMİ", "HARDWARE FEATURES"), Tone::Header);
+  y += rPitch;
+  pillRow(4, text("Tetik titreşimi:", "Trigger haptics:"),
+          cfg.triggerFeedback ? text("Açık", "On") : text("Kapalı", "Off"));
+  pillRow(5, text("Kontrolcü LED:", "Controller LED:"),
+          cfg.gamepadLed ? text("Açık", "On") : text("Kapalı", "Off"));
+  pillRow(6, text("Jiroskop direksiyon:", "Gyro steering:"),
+          cfg.gyroSteering ? text("Açık", "On") : text("Kapalı", "Off"));
+
+  const char *infoLines[] = {
+      text("Pedal eğrileri ve donanım", "Pedal curves & hardware"),
+      text("Yumuşak/Kademeli viraj ve fren hassasiyeti sağlar.", "Soft/Progressive improves throttle & brake control."),
+      text("Tetik titreşimi ve LED DualSense/DS4/Xbox destekler.", "Trigger haptics & LED work on DualSense/DS4/Xbox."),
+      text("Jiroskop destekli kollarda L3 ile sıfırlanır.", "Click L3 to recenter gyro on supported pads."),
+  };
+  float iy = -0.750f;
+  for (const char *line : infoLines) {
+    label({rightL, iy, infoR, iy + 0.040f}, line, Tone::Info);
+    iy += 0.044f;
+  }
+
+  float ry = -0.422f;
+  label({rightL, ry, rightR, ry + rPillH}, text("HAZIR ŞABLONLAR", "PRESETS"), Tone::Header);
+  ry += rPitch;
+
+  const struct {
+    const char *caption;
+    unsigned act;
+  } presets[] = {
+      {text("Şablon: Yol / GT", "Preset: Road / GT"), ApplyPresetRoad},
+      {text("Şablon: Formula", "Preset: Formula"), ApplyPresetFormula},
+      {text("Şablon: Drift", "Preset: Drift"), ApplyPresetDrift},
+      {text("Şablon: Ham (Saf)", "Preset: Raw (Off)"), ApplyPresetRaw},
+  };
+  for (int i = 0; i < 4; ++i) {
+    const Rect r{rightL, ry, rightR, ry + rPillH};
+    button(r, presets[i].caption, presets[i].act, Tone::FrostedLight);
+    recordFocus(isRightFocus(i), r);
+    ry += rPitch;
+  }
+  const Rect backRect{rightL, ry, rightR, ry + rPillH};
+  button(backRect, text("Geri", "Back"), BackToMain, Tone::FrostedLight);
+  recordFocus(isRightFocus(4), backRect);
+  ry += rPitch + sectionGap * 0.6f;
+
+  const Rect saveRect{rightL, ry, 0.355f, ry + rPillH};
+  const Rect cancelRect{0.365f, ry, rightR, ry + rPillH};
+  button(saveRect, settingsDirty ? text("Kaydet *", "Save *") : text("Kaydet", "Save"),
+         Save, Tone::FrostedLight);
+  button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
+  recordFocus(isRightFocus(5), saveRect);
+  recordFocus(isRightFocus(6), cancelRect);
+}
+
 void paintNativeSettings() {
   settingsFocusValid = false;
   if (settingsNav.view == SettingsView::Main)
@@ -641,7 +771,9 @@ void paintNativeSettings() {
     paintBindingsSettings();
   else if (settingsNav.view == SettingsView::DrivingShortcuts)
     paintDrivingShortcutsSettings();
-  else
+  else if (settingsNav.view == SettingsView::MenuShortcuts)
     paintMenuShortcutsSettings();
+  else
+    paintDrivingFeelSettings();
 }
 } // namespace pad

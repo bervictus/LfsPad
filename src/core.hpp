@@ -419,14 +419,15 @@ inline bool escapeFromBack(bool inMenu, bool raceMenu, bool onTrack) {
   return inMenu && (raceMenu || !onTrack);
 }
 
-enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts, MenuShortcuts };
+enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts, MenuShortcuts, DrivingFeel };
 enum class SettingsColumn : unsigned char { Left, Right };
 
 struct SettingsNavigation {
-  static constexpr int mainLeftCount = 18, mainRightCount = 9,
+  static constexpr int mainLeftCount = 18, mainRightCount = 10,
                        bindingsLeftCount = 9, bindingsRightCount = 4,
                        drivingLeftCount = 8, drivingRightCount = 4,
-                       menuShortcutsLeftCount = 5, menuShortcutsRightCount = 4;
+                       menuShortcutsLeftCount = 5, menuShortcutsRightCount = 4,
+                       drivingFeelLeftCount = 7, drivingFeelRightCount = 7;
   SettingsView view = SettingsView::Main;
   SettingsColumn column = SettingsColumn::Left;
   int leftRow = 0, rightRow = 0, savedMainLeftRow = 0, returnRightRow = 0;
@@ -435,13 +436,15 @@ struct SettingsNavigation {
     return view == SettingsView::Main ? mainLeftCount
         : view == SettingsView::Bindings ? bindingsLeftCount
         : view == SettingsView::DrivingShortcuts ? drivingLeftCount
-                                                 : menuShortcutsLeftCount;
+        : view == SettingsView::MenuShortcuts ? menuShortcutsLeftCount
+                                              : drivingFeelLeftCount;
   }
   int rightCount() const {
     return view == SettingsView::Main ? mainRightCount
         : view == SettingsView::Bindings ? bindingsRightCount
         : view == SettingsView::DrivingShortcuts ? drivingRightCount
-                                                 : menuShortcutsRightCount;
+        : view == SettingsView::MenuShortcuts ? menuShortcutsRightCount
+                                              : drivingFeelRightCount;
   }
   void reset() {
     view = SettingsView::Main;
@@ -468,6 +471,14 @@ struct SettingsNavigation {
     savedMainLeftRow = leftRow;
     returnRightRow = 1;
     view = SettingsView::MenuShortcuts;
+    column = SettingsColumn::Left;
+    leftRow = 0;
+    rightRow = 0;
+  }
+  void openDrivingFeel() {
+    savedMainLeftRow = leftRow;
+    returnRightRow = 3;
+    view = SettingsView::DrivingFeel;
     column = SettingsColumn::Left;
     leftRow = 0;
     rightRow = 0;

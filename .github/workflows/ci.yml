@@ -1,0 +1,54 @@
+name: CI & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Add CMake and Ninja to PATH
+        shell: pwsh
+        run: |
+          $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vsWhere -latest -products * -property installationPath
+          $cmakeBin = "$vsPath\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin"
+          $ninjaBin = "$vsPath\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja"
+          Add-Content -Path $env:GITHUB_PATH -Value $cmakeBin
+          Add-Content -Path $env:GITHUB_PATH -Value $ninjaBin
+
+      - name: Build LfsPad DLL, run C++ tests and package archives
+        shell: pwsh
+        run: |
+          powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1
+          ./build/core_tests.exe
+
+      - name: Build LfsPadSetup.exe
+        shell: pwsh
+        run: |
+          powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/build-setup.ps1
+
+      - name: Run installation & repair verification suite
+        shell: pwsh
+        run: |
+          powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/install_tests.ps1
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/LfsPad-*-rfs-setup.exe
+            artifacts/LfsPad-*-rfs-win32.zip
+            artifacts/LfsPad-*-rfs-source.zip
+          generate_release_notes: true

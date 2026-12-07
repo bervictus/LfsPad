@@ -28,6 +28,13 @@ static PlayerInputSettings readPlayerInput(const wchar_t *section, const wchar_t
   result.rumbleMode = RumbleMode(std::clamp(get(L"RumbleMode", 0), 0, 2));
   result.steeringCurve = SteeringCurve(std::clamp(get(L"SteeringCurve", 0), 0, 2));
   result.steeringHelp = SteeringHelp(std::clamp(get(L"SpeedSteering", int(result.steeringHelp)), 0, 3));
+  result.throttleCurve = PedalCurve(std::clamp(get(L"ThrottleCurve", 0), 0, 2));
+  result.brakeCurve = PedalCurve(std::clamp(get(L"BrakeCurve", 0), 0, 2));
+  result.triggerDeadzone = std::clamp(get(L"TriggerDeadzonePercent", 0), 0, 15) / 100.f;
+  result.brakeAssist = get(L"BrakeAssist", 0) != 0;
+  result.triggerFeedback = get(L"TriggerFeedback", 1) != 0;
+  result.gamepadLed = get(L"GamepadLed", 1) != 0;
+  result.gyroSteering = get(L"GyroSteering", 0) != 0;
   result.drivingShortcutsMode =
       DrivingShortcutMode(std::clamp(get(L"DrivingShortcutsMode", 0), 0, 2));
   {
@@ -62,6 +69,13 @@ static void writePlayerInput(const PlayerInputSettings &input, Put put) {
   put(L"RumbleMode", int(input.rumbleMode));
   put(L"SteeringCurve", int(input.steeringCurve));
   put(L"SpeedSteering", int(input.steeringHelp));
+  put(L"ThrottleCurve", int(input.throttleCurve));
+  put(L"BrakeCurve", int(input.brakeCurve));
+  put(L"TriggerDeadzonePercent", int(input.triggerDeadzone * 100 + .5f));
+  put(L"BrakeAssist", input.brakeAssist);
+  put(L"TriggerFeedback", input.triggerFeedback);
+  put(L"GamepadLed", input.gamepadLed);
+  put(L"GyroSteering", input.gyroSteering);
   put(L"DrivingShortcutsMode", int(input.drivingShortcutsMode));
   put(L"ShortcutSequential", input.shortcutSequential);
   for (std::size_t i = 0; i < input.bindings.size(); ++i)

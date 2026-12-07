@@ -110,6 +110,123 @@ inline unsigned requestedSteeringDeadzone(std::uint64_t request, bool xinput,
   return std::min(unsigned(request >> 33), 250u);
 }
 
+enum class PedalCurve : unsigned { Linear = 0, Soft = 1, Progressive = 2 };
+
+struct PedalResponse {
+  PedalCurve throttleCurve = PedalCurve::Linear;
+  PedalCurve brakeCurve = PedalCurve::Linear;
+  unsigned triggerDeadzone = 0; // 0..150 permille
+  unsigned brakeCap = 1000;       // 250..1000 permille
+
+  bool active() const {
+    return throttleCurve != PedalCurve::Linear ||
+           brakeCurve != PedalCurve::Linear ||
+           triggerDeadzone != 0 ||
+           brakeCap < 1000;
+  }
+};
+
+inline std::uint8_t shapedPedal(std::uint8_t raw, PedalCurve curve,
+                                unsigned deadzonePermille,
+                                unsigned capPermille = 1000) {
+  double x = double(raw) / 255.0;
+  const double dz = std::clamp(double(deadzonePermille) / 1000.0, 0.0, 0.15);
+  if (dz > 0.0) {
+    if (x <= dz)
+      return 0;
+    x = (x - dz) / (1.0 - dz);
+  }
+  double y = x;
+  if (curve == PedalCurve::Soft)
+    y = 0.55 * x + 0.45 * x * x;
+  else if (curve == PedalCurve::Progressive)
+    y = 0.25 * x + 0.75 * x * x * x;
+  const double cap = std::clamp(double(capPermille) / 1000.0, 0.25, 1.0);
+  y = std::clamp(y * cap, 0.0, 1.0);
+  return std::uint8_t(std::clamp(std::lround(y * 255.0), 0l, 255l));
+}
+
+inline std::uint64_t pedalConfigRequest(PedalResponse response, bool xinput,
+                                        std::uint32_t vidpid) {
+  if (!response.active() || (!xinput && !vidpid))
+    return 0;
+  const unsigned thr = std::min(unsigned(response.throttleCurve), 2u);
+  const unsigned brk = std::min(unsigned(response.brakeCurve), 2u);
+  const unsigned dz = std::min(response.triggerDeadzone, 150u);
+  const unsigned cap = std::clamp(response.brakeCap, 250u, 1000u);
+  return std::uint64_t(vidpid) |
+         (xinput ? (1ull << 32) : 0ull) |
+         (std::uint64_t(thr) << 33) |
+         (std::uint64_t(brk) << 35) |
+         (std::uint64_t(dz) << 37) |
+         (std::uint64_t(cap) << 45) |
+         (1ull << 55);
+}
+
+inline PedalResponse requestedPedalConfig(std::uint64_t request, bool xinput,
+                                          std::uint32_t vidpid) {
+  if (!request || !(request & (1ull << 55)) ||
+      bool((request >> 32) & 1) != xinput ||
+      (!xinput && std::uint32_t(request) != vidpid))
+    return {};
+  return {
+      PedalCurve(std::min(unsigned((request >> 33) & 3u), 2u)),
+      PedalCurve(std::min(unsigned((request >> 35) & 3u), 2u)),
+      std::min(unsigned((request >> 37) & 0xffu), 150u),
+      std::clamp(unsigned((request >> 45) & 0x3ffu), 250u, 1000u),
+  };
+}
+
+struct SoftAbsState {
+  float cap = 1.f;
+  double pulsePhase = 0.0;
+  bool active = false;
+
+  void reset() {
+    cap = 1.f;
+    pulsePhase = 0.0;
+    active = false;
+  }
+
+  unsigned update(bool enabled, bool hasWheels, float brake, float frontSlipMax,
+                  float speedMps, double dt) {
+    if (!enabled || !hasWheels || brake <= 0.20f || speedMps <= 3.5f) {
+      reset();
+      return 1000u;
+    }
+    const double step = std::clamp(dt, 0.0, 0.1);
+    pulsePhase = std::fmod(pulsePhase + step * 14.0, 1.0);
+    if (frontSlipMax > 0.35f) {
+      active = true;
+      const float excess = std::clamp((frontSlipMax - 0.35f) * 0.50f, 0.f, 0.22f);
+      const float base = 0.80f - excess;
+      const float wave = 0.06f * std::sin(float(pulsePhase * 6.283185307));
+      cap = std::clamp(base + wave, 0.55f, 0.90f);
+    } else if (frontSlipMax < 0.22f) {
+      cap = std::min(1.f, cap + float(step) * 4.0f);
+      active = cap < 0.98f;
+    }
+    return unsigned(std::clamp(std::lround(cap * 1000.f), 550l, 1000l));
+  }
+};
+
+struct GyroSteeringState {
+  float angle = 0.f;
+
+  void reset() { angle = 0.f; }
+
+  float update(float yawRateRadPerSec, float dt, bool recenter) {
+    if (recenter) {
+      angle = 0.f;
+      return 0.f;
+    }
+    const float clampedDt = std::clamp(dt, 0.f, 0.1f);
+    angle *= std::exp(-clampedDt * 1.4f);
+    angle = std::clamp(angle - yawRateRadPerSec * clampedDt * 0.45f, -1.f, 1.f);
+    return angle;
+  }
+};
+
 struct RumbleControllerChoice {
   std::int64_t previous;
   std::int64_t active = -1;

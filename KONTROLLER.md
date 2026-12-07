@@ -108,6 +108,25 @@ OutSim’i kendin ayarlıyorsan `cfg.txt` içinde `OutSim Mode` için 1 veya 2, 
 
 **LT + RT** ile ayarları aç. **Canlı giriş göstergesi**’ni açıp A ile kaydet. Sol alt köşede kolun direksiyonu, tetikleri ve tuşları, sağ alt köşede LFS’nin okuduğu değerler görünür. Simgelerin arkasında kutu bulunmaz. Ayrı gaz ve fren eksenleri yoksa **Ortak Z** görünür. Turuncu çerçeveli bir tuşa bastığında LfsPad o basışı oyuna iletmez. Birden çok cihaz bağlıysa veya oyun henüz veri okumadıysa sağ sütunda bunu belirten bir mesaj görürsün. Göstergeyi aynı ayardan kapatabilirsin. [XInput ve DirectInput eşlemesi](https://learn.microsoft.com/en-us/windows/win32/xinput/directinput-and-xusb-devices)
 
+## Sürüş kısayolları ve Hızlı Menü (pistte)
+
+Pistte klavyeye uzanmadan **50 LFS sürüş komutunu** üç yolla tetikleyebilirsin:
+
+- **Doğrudan D-pad:** Varsayılan olarak `←/→` sol/sağ sinyal (`/press 7`/`/press 8`), `↓` dörtlü (`/press 9`) ve `↑` kısa far (`/light head low_off`) olarak çalışır. Sinyal veya dörtlü aktifken aynı tuşa tekrar bastığında `/press 0` ile kapanır.
+- **Hızlı tuş + D-pad kombinasyonu:** `Back` (veya seçili Hızlı işlem tuşu) + `D-pad` ile far modu, selektör, ön/arka sis gibi ek atamaları anında çalıştırırsın.
+- **Kilitlenebilir 5 sekmeli Hızlı Menü (`Back` basılı tut + `LB/RB`):** `Back` tuşunu ~0.28 sn tutunca sağ analogla **Kamera (`↑`)**, **Ayna (`←`)** veya **Pit bilgisi (`→`)** seçilir. `LB` / `RB` ile **Işıklar, Görüş, Yarış veya Mesajlar (F1–F8)** sekmelerinden birine geçtiğinde panel kilitli açık kalır; `Back` tuşunu bırakıp tek elle `D-pad` + `A` ile komut çalıştırabilir, `B` veya `Back` ile kapatabilirsin.
+- **`2x` onay koruması ve canlı ışık durumu:** `Pite dön`, `İzleyiciye geç`, `Aracı sıfırla`, `Yeniden başlat oyu` ve `Tekrarı izle` gibi kritik komutlar yanlışlıkla basmaya karşı **2 saniye içinde 2 kez onay** gerektirir. Işıklar ve Yarış sekmelerinde o an açık olan sinyal/far/pit hız sınırlayıcı için yeşil durum noktası görünür.
+- **Ayar düzenleme:** Sağ sütundaki **Sürüş kısayolları** sayfasında 8 yuvayı özelleştirebilir, `X` tuşuyla kategoriler arasında hızla atlayabilirsin.
+
+## Pedal eğrileri, Soft-ABS ve donanım özellikleri
+
+Ayarların sağ sütunundaki **Pedal ve donanım** sayfasından şu özellikleri profil bazlı ayarlayabilir veya **Hazır Şablonlar** (*Yol / GT, Formula, Drift, Ham*) ile tek tıkla uygulayabilirsin:
+
+- **Gaz ve fren eğrileri + Tetik ölü bölgesi (`0–15%`):** **Yumuşak** ve **Kademeli** eğriler, kısa gamepad tetiklerinde gaz modülasyonu ve frenaj hassasiyetini artırır.
+- **Fren kilidi desteği (`Soft-ABS`):** `OutSim` ön tekerlek kilitleme verisi okunduğunda fren çıkışını yumuşakça modüle ederek teker kilidini azaltır.
+- **Tetik titreşimi ve RGB LED:** Destekleyen DualSense / DualShock 4 / Xbox kontrolcülerde sol tetik fren kilidi/sağ tetik patinaj hissi ve devir/pit/ABS renkli ışık çubuğu çalışır.
+- **Jiroskop direksiyon:** Destekleyen kontrolcülerde açısal hız ile hassas direksiyon katkısı ekler (`L3` ile sıfırlanır).
+
 ## Geliştirme kısayolları
 
 `LfsPad.log` yükleme zincirini, sürüm denetimini, XInput bağlantısını ve etkinleştirilen öğeleri içerir. Parola ve yazılan metin kaydedilmez.

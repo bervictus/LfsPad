@@ -241,4 +241,77 @@ struct DrivingRumble {
         strength);
   }
 };
+
+struct TriggerHaptics {
+  std::uint16_t left = 0, right = 0;
+  float leftForce = 0.f, rightForce = 0.f;
+  bool leftPulse = false;
+};
+
+inline TriggerHaptics computeTriggerHaptics(float lockup, float rearSlip, int strength) {
+  const float gain = std::clamp(strength, 0, 100) / 100.f;
+  if (gain <= 0.f)
+    return {};
+  const float lf = std::clamp(lockup * gain, 0.f, 1.f);
+  const float rf = std::clamp(rearSlip * 0.85f * gain, 0.f, 1.f);
+  return {
+      lf < rumbleMotorFloor ? std::uint16_t(0) : std::uint16_t(std::lround(lf * 65535.f)),
+      rf < rumbleMotorFloor ? std::uint16_t(0) : std::uint16_t(std::lround(rf * 65535.f)),
+      lf,
+      rf,
+      lockup > 0.12f,
+  };
+}
+
+struct LedColor {
+  std::uint8_t r = 0, g = 0, b = 0;
+  bool operator==(const LedColor &other) const {
+    return r == other.r && g == other.g && b == other.b;
+  }
+  bool operator!=(const LedColor &other) const { return !(*this == other); }
+};
+
+inline LedColor computeGamepadLed(bool enabled, bool onTrack, std::uint32_t showLights,
+                                  float engineSpeed, bool frontBrakeLockup) {
+  if (!enabled)
+    return {0, 0, 0};
+  if (!onTrack)
+    return {0, 48, 42};
+  if (frontBrakeLockup)
+    return {255, 24, 24};
+  if (showLights & (1u << 3)) // DL_PITSPEED
+    return {24, 110, 255};
+  if (showLights & 1u) // DL_SHIFT
+    return {255, 0, 48};
+  if (engineSpeed > 520.f)
+    return {255, 165, 0};
+  return {16, 140, 110};
+}
+
+inline std::array<std::uint8_t, 47> buildDualSenseTriggerEffect(float leftForce, bool leftPulse,
+                                                                float rightForce) {
+  std::array<std::uint8_t, 47> effect{};
+  effect[0] = 0x04 | 0x08; // Enable right + left adaptive trigger updates.
+  const auto fillContinuous = [](std::uint8_t *dst, float force) {
+    if (force <= 0.05f) {
+      dst[0] = 0x00;
+      return;
+    }
+    dst[0] = 0x01; // Continuous resistance
+    dst[1] = 0x18; // Start zone
+    dst[2] = std::uint8_t(std::clamp(std::lround(force * 255.f), 16l, 255l));
+  };
+  fillContinuous(&effect[10], rightForce);
+  if (leftForce <= 0.05f) {
+    effect[21] = 0x00;
+  } else if (leftPulse) {
+    effect[21] = 0x06; // Vibration pulse for front brake lockup (ABS)
+    effect[22] = 0x10;
+    effect[23] = std::uint8_t(std::clamp(std::lround(leftForce * 220.f), 24l, 220l));
+    effect[24] = 24;
+  } else {
+    fillContinuous(&effect[21], leftForce);
+  }
+  return effect;
+}
 } // namespace pad

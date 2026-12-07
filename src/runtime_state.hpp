@@ -2,6 +2,7 @@
 #include "controller_axes.hpp"
 #include "controller_check.hpp"
 #include "core.hpp"
+#include "driving_presets.hpp"
 #include "driving_shortcuts.hpp"
 #include "native_options.hpp"
 #include "player_profiles.hpp"
@@ -118,9 +119,10 @@ enum SettingRow {
   firstBindingSetting,
   firstDrivingShortcutSetting = firstBindingSetting + 9,
   firstMenuShortcutSetting = firstDrivingShortcutSetting + 8,
-  settingCount = firstMenuShortcutSetting + 5
+  firstDrivingFeelSetting = firstMenuShortcutSetting + 5,
+  settingCount = firstDrivingFeelSetting + 7
 };
-static_assert(settingCount <= 40, "SettingRow indices must stay within nativeOptions action stride");
+static_assert(settingCount <= 100, "SettingRow indices must stay within nativeOptions action stride");
 
 enum class UpdateView { Idle, Checking, Offer, Downloading, Current, Failed };
 
@@ -158,9 +160,10 @@ inline constexpr ImU32 meterActive = IM_COL32(78, 223, 186, 255),
 
 inline constexpr std::array<unsigned, SettingsNavigation::mainRightCount> mainRightActions{
     nativeOptions::OpenBindings, nativeOptions::OpenShortcuts,
-    nativeOptions::OpenDrivingShortcuts, nativeOptions::OpenControllerCheck,
-    nativeOptions::OpenProfileRename, nativeOptions::TestVibration,
-    nativeOptions::OpenAutoClutch, nativeOptions::Save, nativeOptions::Cancel};
+    nativeOptions::OpenDrivingShortcuts, nativeOptions::OpenDrivingFeel,
+    nativeOptions::OpenControllerCheck, nativeOptions::OpenProfileRename,
+    nativeOptions::TestVibration, nativeOptions::OpenAutoClutch,
+    nativeOptions::Save, nativeOptions::Cancel};
 inline constexpr std::array<unsigned, SettingsNavigation::bindingsRightCount> bindingsRightActions{
     nativeOptions::ResetBindings, nativeOptions::BackToMain,
     nativeOptions::Save, nativeOptions::Cancel};
@@ -170,6 +173,10 @@ inline constexpr std::array<unsigned, SettingsNavigation::drivingRightCount> dri
 inline constexpr std::array<unsigned, SettingsNavigation::menuShortcutsRightCount> menuShortcutsRightActions{
     nativeOptions::ResetMenuShortcuts, nativeOptions::BackToMain,
     nativeOptions::Save, nativeOptions::Cancel};
+inline constexpr std::array<unsigned, SettingsNavigation::drivingFeelRightCount> drivingFeelRightActions{
+    nativeOptions::ApplyPresetRoad, nativeOptions::ApplyPresetFormula,
+    nativeOptions::ApplyPresetDrift, nativeOptions::ApplyPresetRaw,
+    nativeOptions::BackToMain, nativeOptions::Save, nativeOptions::Cancel};
 
 // Shared state owned by runtime.cpp
 extern unsigned char *imageBase;
@@ -210,6 +217,11 @@ struct DrivingHudSnapshot {
   std::array<bool, 4> wheelTouching{};
   bool frontBrakeLockup = false;
   float rumbleLeft = 0.f, rumbleRight = 0.f;
+  unsigned char gear = 1;
+  float rpmNormalized = 0.f;
+  bool shiftLight = false;
+  bool pitLimiter = false;
+  bool softAbsActive = false;
   std::array<char, 8> carCode{};
 };
 extern KeyboardSelection gameKeys, profileKeys;

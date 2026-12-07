@@ -42,6 +42,7 @@ static DWORD clearMotors() {
   const DWORD result = setControllerVibration(motorSlot, 0, 0);
   if (result == ERROR_BUSY)
     return result; // Retry on the next frame or watchdog callback.
+  setControllerTriggerFeedback(motorSlot, 0, 0, 0.f, false, 0.f);
   if (diagnosticLease)
     log("Rumble stop: device=%lld status=%lu", static_cast<long long>(motorSlot), result);
   motorSlot = -1;

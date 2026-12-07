@@ -82,22 +82,23 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 
 ## Dosyalar
 
-`lfs_profile.hpp`: desteklenen LFS sürümlerinin SHA-256 ve RVA profilleri (tanınmayan sürümlerde yerel menü yamaları kapatılır, sürüş özellikleri, R3/RFS imleci ve klavye etkin kalır).
-`core.hpp`: gezinme, iki sütunlu ayar gezinmesi (`SettingsNavigation`), sekme/kaydırıcı seçimi, tekrar, ölü bölge, geçiş engeli, eşleme.
-`driving_shortcuts.hpp`: 38 LFS klavye sürüş/ışık/HUD/yarış kısayolu kataloğu, 8 özelleştirilebilir yuva ve 4 sekmeli hızlı merkez durumu (`QuickHubState`).
+`lfs_profile.hpp`, `lfs_scanner.hpp`: desteklenen LFS sürümlerinin SHA-256 ve RVA profilleri ile bilinmeyen sürümlerde PE32 `.text` AoB tarayıcısı (`discoverLfsProfileFromImage`, `"auto (AoB)"`).
+`car_specs.hpp`: 20 resmî LFS aracı için dingil mesafesi tablosu (`carWheelbase`) ve `IS_NPL` kod çözücü.
+`controller_axes.hpp`: direksiyon eğrileri (`curvedSteering`), ayrık gaz/fren eğrileri (`shapedPedal`), `SoftAbsState`, `GyroSteeringState`, `DIDFT_ANYINSTANCE` directInput buton indeksi çözümü.
+`driving_shortcuts.hpp`, `driving_presets.hpp`: 50 LFS sürüş komutu kataloğu (4 kategori), `IndicatorToggleTracker`, `HeadlightFlashState`, `DangerousShortcutGuard`, kilitlenebilir `QuickHubState` ve tek tıkla sürüş şablonları.
 `runtime_state.hpp`, `runtime.cpp`: çekirdek kare döngüsü (`frame()`), DX11 başlatma/kapanış, `windowProc` ve modüller arası durum.
-`config.cpp`: `LfsPad.ini` okuma/yazma ve profil kalıcılığı.
-`updater.cpp`: oyun içi GitHub güncelleme akışı ve bildirim penceresi.
-`menu_nav.cpp`: LFS menü öğe tarayıcısı, liste kaydırma, garaj/renk/görüntüleyici denetimi ve favori yönlendirmeleri.
-`hud.cpp`: kontrolcü simgeleri, köşe ipuçları, canlı giriş göstergesi, 4 sekmeli hızlı merkez ve bildirim çizimleri.
+`config.cpp`: `LfsPad.ini` okuma/yazma, `[CarProfiles]` ve profil kalıcılığı.
+`updater.cpp`: oyun içi WinHTTP + JSON GitHub güncelleme akışı ve bildirim penceresi.
+`menu_nav.cpp`: LFS menü öğe tarayıcısı, anlık görünüm/etiket önbelleği, liste kaydırma, garaj/renk/görüntüleyici denetimi ve favori yönlendirmeleri.
+`hud.cpp`: kontrolcü simgeleri, köşe ipuçları, canlı giriş + devir/vites/ABS/pit telemetri HUD'u ve 5 sekmeli hızlı merkez çizimleri.
 `keyboard.cpp`: Türkçe Q / English QWERTY ekran klavyesi ve profil adlandırma klavyesi.
-`settings_ui.cpp`: üç sütunlu yerel ayarlar içeriği (`paintNativeSettings()`), tuş atamaları ve sürüş kısayolları alt görünümleri.
-`native_options.cpp`: desteklenen LFS sürümlerinin Seçenekler penceresine yerel LfsPad sayfasını ve kaydırıcılarını (`DrawPage`/`drawOptions`) yerleştirir ve `WM_CLOSE`/çıkış sarmasını yönetir.
+`settings_ui.cpp`: üç sütunlu yerel ayarlar içeriği (`paintNativeSettings()`), tuş atamaları, menü kısayolları, sürüş kısayolları ve pedal/donanım alt görünümleri.
+`native_options.cpp`: desteklenen LFS sürümlerinin Seçenekler penceresine yerel LfsPad sayfasını ve kaydırıcılarını yerleştirir ve `WM_CLOSE`/çıkış sarmasını yönetir.
 
-`controllers.cpp` XInput ve SDL gamepad’lerini okur ve titreşim komutlarını gönderir.
-`platform.cpp`: yükleme zinciri, hash doğrulama, DirectInput/DXGI kancaları.
-`insim.cpp`: süreç içi yerel durum bağlantısı.
-`tools/install.ps1`, `uninstall.ps1`: doğrulanmış yedek ve geri yükleme.
+`controllers.cpp` XInput ve SDL3 gamepad’lerini okur; titreşim, tetik haptics/DualSense efektleri, RGB LED ve jiroskop sensörlerini yönetir.
+`platform.cpp`: yükleme zinciri, hash doğrulama, DirectInput/DXGI kancaları, pedal ve direksiyon şekillendirme.
+`insim.cpp`: süreç içi yerel durum bağlantısı (`IS_NPL` + `SMALL_AII` `ShowLights`).
+`tools/setup/LfsPadInstaller.cs`, `LfsPadSetup.cs`: sıfır PowerShell bağımlılıklı saf C# kurulum, güncelleme, kaldırma, tanılama/onarım ve `LfsPad.ini` yedekleme/geri yükleme motoru.
 
 ## Kurulum betikleri
 

@@ -250,6 +250,8 @@ struct DrivingRuntime {
   unsigned telemetryOwner = 0;
   ULONGLONG ownDrivingStarted = 0;
   SteeringHelpState steeringHelp;
+  SoftAbsState softAbs;
+  GyroSteeringState gyroState;
   unsigned steeringPlayer = 0;
   unsigned steeringGeneration = 0;
   std::string steeringCarCode;
@@ -746,6 +748,13 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     settingsNav.leftRow = steeringDeadzoneSetting;
     missingSlot = clutchUnavailableNotice = false;
   }
+  if (takeSliderValue(4, sliderVal)) {
+    cfg.triggerDeadzone = std::clamp(std::round(sliderVal) / 100.f, 0.f, .15f);
+    settingsNav.view = SettingsView::DrivingFeel;
+    settingsNav.column = SettingsColumn::Left;
+    settingsNav.leftRow = 2;
+    missingSlot = clutchUnavailableNotice = false;
+  }
 
   const bool switchCol =
       ((in.pressed & (XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER)) ||
@@ -754,11 +763,13 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   const int rangeFirst = settingsNav.view == SettingsView::Main ? controllerSetting
       : settingsNav.view == SettingsView::Bindings ? firstBindingSetting
       : settingsNav.view == SettingsView::DrivingShortcuts ? firstDrivingShortcutSetting
-                                                           : firstMenuShortcutSetting;
+      : settingsNav.view == SettingsView::MenuShortcuts ? firstMenuShortcutSetting
+                                                        : firstDrivingFeelSetting;
   const int rangeEnd = settingsNav.view == SettingsView::Main ? firstBindingSetting
       : settingsNav.view == SettingsView::Bindings ? firstDrivingShortcutSetting
       : settingsNav.view == SettingsView::DrivingShortcuts ? firstMenuShortcutSetting
-                                                           : settingCount;
+      : settingsNav.view == SettingsView::MenuShortcuts ? firstDrivingFeelSetting
+                                                        : settingCount;
   const auto inRange = [&](unsigned base) {
     return nativeAction >= base + rangeFirst && nativeAction < base + rangeEnd;
   };
@@ -778,8 +789,10 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
       assign(bindingsRightActions);
     else if (settingsNav.view == SettingsView::DrivingShortcuts)
       assign(drivingRightActions);
-    else
+    else if (settingsNav.view == SettingsView::MenuShortcuts)
       assign(menuShortcutsRightActions);
+    else
+      assign(drivingFeelRightActions);
   };
 
   unsigned pendingAct = None;
@@ -840,7 +853,9 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
           ? firstBindingSetting + settingsNav.leftRow
           : settingsNav.view == SettingsView::DrivingShortcuts
           ? firstDrivingShortcutSetting + settingsNav.leftRow
-          : firstMenuShortcutSetting + settingsNav.leftRow;
+          : settingsNav.view == SettingsView::MenuShortcuts
+          ? firstMenuShortcutSetting + settingsNav.leftRow
+          : firstDrivingFeelSetting + settingsNav.leftRow;
       adjustSetting(row, step);
     }
     clutchUnavailableNotice = rumbleZeroNotice = false;
@@ -867,8 +882,10 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
         pendingAct = bindingsRightActions[settingsNav.rightRow];
       else if (settingsNav.view == SettingsView::DrivingShortcuts)
         pendingAct = drivingRightActions[settingsNav.rightRow];
-      else
+      else if (settingsNav.view == SettingsView::MenuShortcuts)
         pendingAct = menuShortcutsRightActions[settingsNav.rightRow];
+      else
+        pendingAct = drivingFeelRightActions[settingsNav.rightRow];
     } else if (settingsNav.view == SettingsView::Main) {
       if (settingsNav.leftRow == manualUpdateSetting)
         pendingAct = CheckUpdates;
@@ -885,6 +902,11 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     } else if (settingsNav.view == SettingsView::MenuShortcuts) {
       adjustSetting(firstMenuShortcutSetting + settingsNav.leftRow, 1);
       blockMenuInput();
+    } else if (settingsNav.view == SettingsView::DrivingFeel) {
+      if (settingsNav.leftRow != 2) {
+        adjustSetting(firstDrivingFeelSetting + settingsNav.leftRow, 1);
+        blockMenuInput();
+      }
     } else if (isBindingSetting()) {
       bindingCapture.begin();
     }
@@ -901,6 +923,25 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     clutchUnavailableNotice = rumbleZeroNotice = false;
     blockMenuInput();
     break;
+  case OpenDrivingFeel:
+    settingsNav.openDrivingFeel();
+    clutchUnavailableNotice = rumbleZeroNotice = false;
+    blockMenuInput();
+    break;
+  case ApplyPresetRoad:
+  case ApplyPresetFormula:
+  case ApplyPresetDrift:
+  case ApplyPresetRaw: {
+    const DrivingPreset preset = pendingAct == ApplyPresetRoad ? DrivingPreset::RoadGt
+        : pendingAct == ApplyPresetFormula ? DrivingPreset::Formula
+        : pendingAct == ApplyPresetDrift ? DrivingPreset::Drift
+                                         : DrivingPreset::Raw;
+    applyDrivingPreset(preset, cfg);
+    syncAllSliders();
+    clutchUnavailableNotice = rumbleZeroNotice = false;
+    blockMenuInput();
+    break;
+  }
   case BackToMain:
     settingsNav.backToMain();
     clutchUnavailableNotice = rumbleZeroNotice = false;
@@ -1295,7 +1336,7 @@ void updateDrivingAssistAndRumble(
     ShortcutScreen shortcutScreen, bool foreground, bool onTrack, bool menu,
     bool playingReplay, bool recoveryConsumesConfirm, bool menuPressed,
     bool lostAssignmentFocus, bool contextChanged, unsigned draining,
-    bool wantTelemetryHud, float dt, double time, ULONGLONG tick,
+    bool wantTelemetryHud, bool recenterGyro, float dt, double time, ULONGLONG tick,
     bool &assistDrivingOut, bool &rumbleDrivingOut) {
   const auto &pad = ctrl.state.Gamepad;
   const bool localDriving = foreground && onTrack && !menu && !settings && !keyboard &&
@@ -1327,8 +1368,10 @@ void updateDrivingAssistAndRumble(
   const bool rumbleDriving = rumbleController >= 0;
   const bool trackIndicators =
       localDriving && cfg.drivingShortcutsMode != DrivingShortcutMode::Off;
-  const auto inSimTelemetry =
-      pollInSimCarTelemetry(rumbleDriving || assistDriving || wantTelemetryHud || trackIndicators);
+  const bool needTelemetry = rumbleDriving || assistDriving || wantTelemetryHud ||
+                             trackIndicators ||
+                             (localDriving && (cfg.brakeAssist || cfg.triggerFeedback || cfg.gamepadLed));
+  const auto inSimTelemetry = pollInSimCarTelemetry(needTelemetry);
   static unsigned indicatorPlayer = 0, indicatorGeneration = 0;
   if (!sim.known || !onTrack || !sim.localPlayer ||
       indicatorPlayer != sim.localPlayer ||
@@ -1339,8 +1382,7 @@ void updateDrivingAssistAndRumble(
   } else if (localDriving && inSimTelemetry.fresh(tick)) {
     observeDrivingLights(inSimTelemetry.sample.showLights, time);
   }
-  auto outSimTelemetry = rumbleDriving || assistDriving || wantTelemetryHud
-      ? drivingTelemetry() : DrivingTelemetry{};
+  auto outSimTelemetry = needTelemetry ? drivingTelemetry() : DrivingTelemetry{};
   const unsigned currentOwner = localDriving ? sim.localPlayer : 0;
   if (currentOwner != drivingState.telemetryOwner) {
     drivingState.telemetryOwner = currentOwner;
@@ -1385,6 +1427,39 @@ void updateDrivingAssistAndRumble(
       ? steeringDeadzoneRequest(steerDzPermille, !ctrl.native, ctrl.nativeVidPid) : 0;
   const auto previousSteering = steeringAssist.exchange(steering);
   steeringDeadzone.store(dzRequest);
+  const bool pedalAllowed = localDriving && ctrl.singlePad && GetForegroundWindow() == window;
+  float frontSlipMax = 0.f;
+  if (fresh && telemetry.sample.hasWheels) {
+    for (int w = 2; w < 4; ++w)
+      if (telemetry.sample.wheels[w].touching)
+        frontSlipMax = std::max(frontSlipMax,
+                                std::clamp((telemetry.sample.wheels[w].slip - 38.f) / 217.f, 0.f, 1.f));
+  }
+  const float speedMps = fresh
+      ? std::hypot(telemetry.sample.velocity[0], telemetry.sample.velocity[1]) : 0.f;
+  const unsigned brakeCap = drivingState.softAbs.update(
+      pedalAllowed && cfg.brakeAssist, fresh && telemetry.sample.hasWheels,
+      fresh ? telemetry.sample.brake : 0.f, frontSlipMax, speedMps, dt);
+  const PedalResponse pedalResp{
+      cfg.throttleCurve, cfg.brakeCurve,
+      unsigned(std::clamp(std::lround(cfg.triggerDeadzone * 1000.f), 0l, 150l)),
+      brakeCap};
+  pedalConfig.store(pedalAllowed ? pedalConfigRequest(pedalResp, !ctrl.native, ctrl.nativeVidPid) : 0ull);
+
+  if (localDriving && cfg.gyroSteering && ctrl.connected &&
+      isNativeController(activeSlot) && GetForegroundWindow() == window) {
+    float gyroRate = 0.f;
+    readControllerGyro(activeSlot, true, gyroRate);
+    const float gyroAngle = drivingState.gyroState.update(gyroRate, dt, recenterGyro);
+    gyroSteeringAxis.store(int(std::clamp(std::lround(gyroAngle * 1000.f), -1000l, 1000l)));
+  } else {
+    if (ctrl.connected && isNativeController(activeSlot)) {
+      float unused = 0.f;
+      readControllerGyro(activeSlot, false, unused);
+    }
+    drivingState.gyroState.reset();
+    gyroSteeringAxis.store(0);
+  }
   if (cfg.diagnostics && (previousSteering & 3) != (steering & 3))
     log("Driving steering curve: %u", unsigned(steering & 3));
   if (cfg.diagnostics) {
@@ -1417,9 +1492,19 @@ void updateDrivingAssistAndRumble(
     activeMotors = drivingState.rumble.update(telemetry.sample, telemetry.received, tick,
                                               cfg.rumbleStrength, cfg.rumbleMode);
     driveMotors(rumbleController, activeMotors, window, cfg.diagnostics);
+    if (cfg.triggerFeedback && foreground && GetForegroundWindow() == window) {
+      const auto trig = computeTriggerHaptics(
+          drivingState.rumble.lockup, drivingState.rumble.slipLevel, cfg.rumbleStrength);
+      setControllerTriggerFeedback(rumbleController, trig.left, trig.right,
+                                   trig.leftForce, trig.leftPulse, trig.rightForce);
+    } else if (isNativeController(rumbleController)) {
+      setControllerTriggerFeedback(rumbleController, 0, 0, 0.f, false, 0.f);
+    }
   } else {
     drivingState.rumble = {};
     drivingState.hadTelemetry = false;
+    if (ctrl.connected && isNativeController(activeSlot))
+      setControllerTriggerFeedback(activeSlot, 0, 0, 0.f, false, 0.f);
     const bool preview = foreground && !lostAssignmentFocus && settings &&
         cfg.rumbleStrength && drivingState.rumblePreviewSlot >= 0 &&
         time < drivingState.rumblePreviewUntil;
@@ -1467,7 +1552,20 @@ void updateDrivingAssistAndRumble(
           (telemetry.sample.wheels[3].touching && telemetry.sample.wheels[3].slip > 70)));
   hud.rumbleLeft = activeMotors.left / 65535.f;
   hud.rumbleRight = activeMotors.right / 65535.f;
+  hud.gear = fresh ? telemetry.sample.gear : 1;
+  hud.rpmNormalized = fresh ? std::clamp((telemetry.sample.engineSpeed - 80.f) / 670.f, 0.f, 1.f) : 0.f;
+  const std::uint32_t liveLights = inSimTelemetry.fresh(tick) ? inSimTelemetry.sample.showLights : 0u;
+  hud.shiftLight = fresh && ((liveLights & 1u) != 0);
+  hud.pitLimiter = fresh && ((liveLights & dlPitSpeed) != 0);
+  hud.softAbsActive = drivingState.softAbs.active;
   hud.carCode = sim.carCode;
+  if (ctrl.connected && isNativeController(activeSlot)) {
+    const auto led = computeGamepadLed(
+        cfg.gamepadLed && foreground, localDriving && fresh, liveLights,
+        fresh ? telemetry.sample.engineSpeed : 0.f,
+        hud.frontBrakeLockup || drivingState.softAbs.active);
+    setControllerLed(activeSlot, led.r, led.g, led.b);
+  }
   drivingState.hudSnapshot = hud;
   assistDrivingOut = assistDriving;
   rumbleDrivingOut = rumbleDriving;
@@ -1552,10 +1650,16 @@ void drawFrameOverlay(
                 {PadA, text("Seç", "Select")},
                 {PadB, text("Ayarlara dön", "Back to settings")},
                 {PadLB, text("Sütun", "Column"), PadRB}});
-        } else {
+        } else if (settingsNav.view == SettingsView::MenuShortcuts) {
           drawCornerHints(width, height, false, {
               {PadA, settingsNav.column == SettingsColumn::Left ? text("Değiştir", "Cycle")
                                                                 : text("Seç", "Select")},
+              {PadB, text("Ayarlara dön", "Back to settings")},
+              {PadLB, text("Sütun", "Column"), PadRB}});
+        } else {
+          drawCornerHints(width, height, false, {
+              {PadA, settingsNav.column == SettingsColumn::Left
+                         ? text("Değiştir", "Cycle") : text("Uygula", "Apply")},
               {PadB, text("Ayarlara dön", "Back to settings")},
               {PadLB, text("Sütun", "Column"), PadRB}});
         }
@@ -2533,6 +2637,7 @@ void frame(IDXGISwapChain *swap) {
   updateDrivingAssistAndRumble(sim, ctrl, session, shortcutScreen, foreground, onTrack, menu,
                                playingReplay, recoveryConsumesConfirm, in.menuPressed,
                                lostAssignmentFocus, contextChanged, draining, wantTelemetryHud,
+                               (in.pressed & XINPUT_GAMEPAD_LEFT_THUMB) != 0,
                                dt, time, tick, assistDriving, rumbleDriving);
 
   drawFrameOverlay(profile, sim, replay, ctrl, session, foreground, onTrack, menu, raceMenu,

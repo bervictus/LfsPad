@@ -30,10 +30,15 @@ enum Action : unsigned {
   OpenDrivingShortcuts = 12,
   ResetDrivingShortcuts = 13,
   ResetMenuShortcuts = 14,
+  OpenDrivingFeel = 15,
+  ApplyPresetRoad = 16,
+  ApplyPresetFormula = 17,
+  ApplyPresetDrift = 18,
+  ApplyPresetRaw = 19,
   ToggleRow = 100,
-  Decrease = 140,
-  Increase = 180,
-  Assign = 220,
+  Decrease = 200,
+  Increase = 300,
+  Assign = 400,
 };
 enum class Tone : unsigned char { Dark, FrostedDark, FrostedLight, Header, Label, Info };
 bool install(unsigned char *image, const LfsBuildProfile &profile);

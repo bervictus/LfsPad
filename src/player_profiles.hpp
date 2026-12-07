@@ -23,6 +23,13 @@ struct PlayerInputSettings {
   RumbleMode rumbleMode = RumbleMode::Balanced;
   SteeringCurve steeringCurve = SteeringCurve::Linear;
   SteeringHelp steeringHelp = SteeringHelp::Balanced;
+  PedalCurve throttleCurve = PedalCurve::Linear;
+  PedalCurve brakeCurve = PedalCurve::Linear;
+  float triggerDeadzone = 0.f;
+  bool brakeAssist = false;
+  bool triggerFeedback = true;
+  bool gamepadLed = true;
+  bool gyroSteering = false;
   DrivingShortcutMode drivingShortcutsMode = DrivingShortcutMode::DirectDpad;
   DrivingShortcutSlots drivingShortcuts = defaultDrivingShortcutSlots;
   bool shortcutSequential = false;
@@ -36,6 +43,7 @@ struct PlayerInputSettings {
     return std::abs(deadzone - other.deadzone) < 1e-4f &&
            std::abs(steeringDeadzone - other.steeringDeadzone) < 1e-4f &&
            std::abs(cursorSpeed - other.cursorSpeed) < 1e-2f &&
+           std::abs(triggerDeadzone - other.triggerDeadzone) < 1e-4f &&
            bindings == other.bindings &&
            quickButton == other.quickButton &&
            inputMonitor == other.inputMonitor &&
@@ -44,6 +52,12 @@ struct PlayerInputSettings {
            rumbleMode == other.rumbleMode &&
            steeringCurve == other.steeringCurve &&
            steeringHelp == other.steeringHelp &&
+           throttleCurve == other.throttleCurve &&
+           brakeCurve == other.brakeCurve &&
+           brakeAssist == other.brakeAssist &&
+           triggerFeedback == other.triggerFeedback &&
+           gamepadLed == other.gamepadLed &&
+           gyroSteering == other.gyroSteering &&
            drivingShortcutsMode == other.drivingShortcutsMode &&
            drivingShortcuts == other.drivingShortcuts &&
            shortcutSequential == other.shortcutSequential &&

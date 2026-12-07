@@ -6,6 +6,36 @@
 
 ---
 
+## [v0.12.0] — 2026-12-07
+
+### Türkçe
+- **Paket A — Gaz ve fren eğrileri + Soft-ABS fren kilitleme desteği (`src/controller_axes.hpp`, `src/platform.cpp`, `src/player_profiles.hpp`, `src/config.cpp`, `src/runtime.cpp`):**
+  - Ayrık gaz ve fren tetikleri (`RT`/`LT`) için bağımsız **Gaz eğrisi** (`Doğrusal / Yumuşak / Kademeli`), **Fren eğrisi** (`Doğrusal / Yumuşak / Kademeli`) ve **Tetik ölü bölgesi** (`0–15%`) eklendi.
+  - `OutSim` ön tekerlek kilitleme verisiyle fren basıncını kademeli modüle eden isteğe bağlı **Fren kilidi desteği (Soft-ABS)** (`BrakeAssist`) eklendi; tüm ayarlar profil ve araç bazında saklanır.
+- **Paket B — DualSense / DualShock 4 / Xbox tetik titreşimi, RGB LED ve jiroskop direksiyon (`src/controllers.hpp`, `src/controllers.cpp`, `src/rumble.hpp`, `src/runtime.cpp`):**
+  - SDL3 üzerinden destekleyen kontrolcülerde sol tetik fren kilidi/sağ tetik patinaj geribildirimi (`SDL_RumbleGamepadTriggers` + DualSense `SDL_SendGamepadEffect`), vites/devir/pit/ABS renkli LED çubuğu (`SDL_SetGamepadLED`) ve `L3` ile sıfırlanabilen isteğe bağlı **Jiroskop direksiyon** (`SDL_SENSOR_GYRO`) eklendi.
+- **Paket C — Pedal ve donanım alt sayfası, hazır şablonlar, vites/devir göstergesi ve INI yedekleme (`src/driving_presets.hpp`, `src/settings_ui.cpp`, `src/hud.cpp`, `tools/setup/LfsPadInstaller.cs`, `tools/setup/LfsPadSetup.cs`):**
+  - Yeni **Pedal ve donanım** alt sayfası ve 4 tek tıkla uygulanabilir sürüş şablonu (**Yol / GT**, **Formula**, **Drift**, **Ham (Saf)**) eklendi.
+  - Canlı telemetri HUD'una kompakt **Devir (Shift-Light) + Vites (`R/N/1..7`) + `PIT` + Soft-ABS** göstergeleri eklendi.
+  - `LfsPadSetup` **Tanılama ve Onarım** penceresine **Ayarları Yedekle / Yedekten Yükle** (`ExportConfig` / `ImportConfig`) işlevi eklendi.
+- **Paket D — GitHub Actions CI/CD ve belge güncellemesi (`.github/workflows/ci.yml`, `README.md`, `README.en.md`, `KONTROLLER.md`, `CONTROLS.md`, `ARCHITECTURE.md`, `VALIDATION.md`):**
+  - Windows CI iş akışı (otomatik DLL/test/Setup EXE derlemesi ve sürüm etiketi yayınlama) eklendi; tüm Türkçe ve İngilizce kullanıcı/mimari/doğrulama belgeleri `v0.10.0`–`v0.12.0` özellikleriyle güncellendi.
+
+### English
+- **Package A — Throttle & brake curves + optional Soft-ABS lockup assist (`src/controller_axes.hpp`, `src/platform.cpp`, `src/player_profiles.hpp`, `src/config.cpp`, `src/runtime.cpp`):**
+  - Added independent **Throttle curve** (`Linear / Soft / Progressive`), **Brake curve** (`Linear / Soft / Progressive`), and **Trigger deadzone** (`0–15%`) shaping on split DirectInput pedals.
+  - Added optional **Soft-ABS assist** (`BrakeAssist`) modulating peak brake output on `OutSim` front wheel lockup, stored per player profile and car mapping.
+- **Package B — DualSense / DualShock 4 / Xbox trigger haptics, RGB LED & gyro steering (`src/controllers.hpp`, `src/controllers.cpp`, `src/rumble.hpp`, `src/runtime.cpp`):**
+  - Added trigger haptics (`SDL_RumbleGamepadTriggers` + DualSense adaptive resistance/ABS pulse via `SDL_SendGamepadEffect`), shift/RPM/pit/ABS RGB LED bar feedback (`SDL_SetGamepadLED`), and optional **Gyro steering** (`SDL_SENSOR_GYRO`, recenter with `L3`).
+- **Package C — Pedals & haptics UI, driving presets, shift-light HUD & setup INI backup (`src/driving_presets.hpp`, `src/settings_ui.cpp`, `src/hud.cpp`, `tools/setup/LfsPadInstaller.cs`, `tools/setup/LfsPadSetup.cs`):**
+  - Added a **Pedals & haptics** settings sub-page with 4 one-click presets (**Road / GT**, **Formula**, **Drift**, **Raw**).
+  - Enhanced the live driving telemetry HUD with an RPM shift-light strip, gear indicator (`R/N/1..7`), `PIT` badge, and Soft-ABS badge.
+  - Added **Backup Config / Restore Config** (`ExportConfig` / `ImportConfig`) to the `LfsPadSetup` Diagnostics & Repair dialog.
+- **Package D — GitHub Actions CI/CD & documentation sync (`.github/workflows/ci.yml`, `README.md`, `README.en.md`, `KONTROLLER.md`, `CONTROLS.md`, `ARCHITECTURE.md`, `VALIDATION.md`):**
+  - Added automated Windows build/test/setup/release workflow and updated all TR/EN guides, architecture notes, and validation records through `v0.12.0`.
+
+---
+
 ## [v0.11.0] — 2026-12-07
 
 ### Türkçe
