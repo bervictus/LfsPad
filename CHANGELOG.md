@@ -6,6 +6,18 @@
 
 ---
 
+## [v1.0.3] — 2026-12-07
+
+### English
+- **Security hardening (`src/updater.cpp`, `src/platform.cpp`, `src/menu_nav.cpp`, `tools/setup/LfsPadInstaller.cs`, `tools/setup/LfsPadSetup.cs`, `tools/update.ps1`):** Added reparse-point/symlink validation for `update.ps1` and `LfsPad.log`, strict parameter re-validation before launching the update worker, bounded 64 KB log tail reading + full `AssertSafePath` checks in Diagnostics, hardlink-safe atomic `File.Replace` in INI Backup/Restore with a 1 MB limit, explicit `Windows\explorer.exe` / `LFS.exe` path validation, and foreground-window guards on synthetic wheel and list-pointer input.
+- **Stable update channel & maintenance fixes (`src/update_check.hpp`, `tools/update.ps1`, `src/runtime.cpp`, `tools/setup/LfsPadSetup.cs`, docs, CI):** Prevented stable `1.x` installations from being offered future pre-releases, cleaned up remaining in-game cursor label text, polished setup UI and documentation links, and pinned `actions/checkout` by commit SHA in CI.
+
+### Türkçe
+- **Güvenlik sertleştirmeleri (`src/updater.cpp`, `src/platform.cpp`, `src/menu_nav.cpp`, `tools/setup/LfsPadInstaller.cs`, `tools/setup/LfsPadSetup.cs`, `tools/update.ps1`):** `update.ps1` ve `LfsPad.log` için symlink/reparse-point doğrulaması, güncelleyici başlatılmadan önce sıkı parametre kontrolü, Tanılama ekranında tam `AssertSafePath` denetimi ile 64 KB sınırlı günlük kuyruk okuma, INI yedekleme/geri yüklemede 1 MB sınırı ve hardlink-güvenli `File.Replace`, açık `Windows\explorer.exe` / `LFS.exe` yol doğrulaması ile sentetik tekerlek ve liste imleci girdilerine ön-plan pencere koruması eklendi.
+- **Kararlı güncelleme kanalı ve bakım düzeltmeleri (`src/update_check.hpp`, `tools/update.ps1`, `src/runtime.cpp`, `tools/setup/LfsPadSetup.cs`, belgeler, CI):** Kararlı `1.x` sürümlerinin ilerideki `prerelease` sürümleri otomatik önermemesi sağlandı, oyun içi kalan eski imleç metni güncellendi, kurulum arayüzü ve belge bağlantıları temizlendi, CI `actions/checkout` adımı sabit commit SHA'sına bağlandı.
+
+---
+
 ## [v1.0.2] — 2026-12-07
 
 ### English
