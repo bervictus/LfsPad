@@ -6,6 +6,32 @@
 
 ---
 
+## [v0.11.0] — 2026-12-07
+
+### Türkçe
+- **Kilitlenebilir Hızlı Menü ve canlı ışık durumu (`src/runtime.cpp`, `src/hud.cpp`, `src/driving_shortcuts.hpp`):**
+  - `Back` basılı tutulup açılan Hızlı Menüde `LB` / `RB` ile liste sekmelerinden birine geçildiğinde menü artık kilitleniyor (`sticky`); `Back` tuşunu bırakıp tek elle `D-pad` + `A` ile seçim yapılabiliyor (`B` veya `Back` ile kapatılır).
+  - Işıklar ve Yarış sekmelerinde `IS_AII ShowLights` verisiyle anlık açık olan sinyaller, farlar, sis farları ve pit hız sınırlayıcı için yeşil durum noktası gösteriliyor.
+- **50 sürüş kısayolu, selektör ve güvenli çift basma koruması (`src/driving_shortcuts.hpp`, `src/hud.cpp`, `src/runtime.cpp`):**
+  - **Selektör (`head_flash`)**, **Pit hız sınırlayıcı (`/press l`)**, **Kontak / Motor (`/press i`)**, **Aracı sıfırla (`/press space`)** ve **F1–F8 Hızlı mesajlar** eklendi (toplam 50 komut, 4 kategori).
+  - Pite dön (`Shift+P`), İzleyici (`Shift+S`), Aracı sıfırla (`Space`), Yeniden başlat oyu (`Shift+R`) ve Tekrarı izle (`1`) gibi kritik komutlar için 2 saniye penceresinde **çift basma (`2x`) onayı** (`DangerousShortcutGuard`) eklendi.
+- **Yerel ayar ekranı iyileştirmeleri (`src/settings_ui.cpp`, `src/core.hpp`, `src/native_options.hpp`, `src/runtime_state.hpp`):**
+  - **Sürüş kısayolları** sayfasında `X` tuşu ile kategoriler arasında hızlı atlama (`jumpDrivingShortcutCategory`), etkin olmayan mod bölümlerinin soluklaştırılması ve sağ bilgi sütununda odaklanan komutun kategori/tuş/onay detayı eklendi.
+  - Eski ImGui tabanlı **Menü kısayolları** düzenleyicisi (`drawShortcutEditor`) kaldırılıp doğrudan LFS'nin yerel **Seçenekler** görünümüne (`paintMenuShortcutsSettings`) entegre edildi.
+
+### English
+- **Sticky Quick Hub & live light indicators (`src/runtime.cpp`, `src/hud.cpp`, `src/driving_shortcuts.hpp`):**
+  - Switching tabs with `LB` / `RB` inside the Quick Hub now locks the panel open (`sticky`) so players can release `Back` and navigate comfortably with `D-pad` + `A` (dismissed with `B` or `Back`).
+  - Added live green status dots in the Lights and Race tabs using real-time `IS_AII ShowLights` telemetry (indicators, beams, fog lights, pit limiter).
+- **50 driving shortcuts, headlight flash & 2x safety guard (`src/driving_shortcuts.hpp`, `src/hud.cpp`, `src/runtime.cpp`):**
+  - Added **Headlight flash (`head_flash`)**, **Pit speed limiter (`/press l`)**, **Ignition (`/press i`)**, **Reset car (`/press space`)**, and **F1–F8 Quick messages** (50 commands across 4 categories).
+  - Added a 2-second **double-press (`2x`) confirmation guard** (`DangerousShortcutGuard`) for race-interrupting shortcuts (`enter_pits`, `spectate`, `reset_car`, `vote_restart`, `watch_replay`).
+- **Native Options UI upgrades (`src/settings_ui.cpp`, `src/core.hpp`, `src/native_options.hpp`, `src/runtime_state.hpp`):**
+  - Added `X` category jumping (`jumpDrivingShortcutCategory`), dimmed inactive D-pad/chord sections, and live slot details in **Driving shortcuts** settings.
+  - Replaced the standalone ImGui **Menu shortcuts** popup (`drawShortcutEditor`) with a native LFS Options sub-page (`paintMenuShortcutsSettings`).
+
+---
+
 ## [v0.10.0] — 2026-12-07
 
 ### Türkçe

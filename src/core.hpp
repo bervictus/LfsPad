@@ -419,13 +419,14 @@ inline bool escapeFromBack(bool inMenu, bool raceMenu, bool onTrack) {
   return inMenu && (raceMenu || !onTrack);
 }
 
-enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts };
+enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts, MenuShortcuts };
 enum class SettingsColumn : unsigned char { Left, Right };
 
 struct SettingsNavigation {
   static constexpr int mainLeftCount = 18, mainRightCount = 9,
                        bindingsLeftCount = 9, bindingsRightCount = 4,
-                       drivingLeftCount = 8, drivingRightCount = 4;
+                       drivingLeftCount = 8, drivingRightCount = 4,
+                       menuShortcutsLeftCount = 5, menuShortcutsRightCount = 4;
   SettingsView view = SettingsView::Main;
   SettingsColumn column = SettingsColumn::Left;
   int leftRow = 0, rightRow = 0, savedMainLeftRow = 0, returnRightRow = 0;
@@ -433,12 +434,14 @@ struct SettingsNavigation {
   int leftCount() const {
     return view == SettingsView::Main ? mainLeftCount
         : view == SettingsView::Bindings ? bindingsLeftCount
-                                         : drivingLeftCount;
+        : view == SettingsView::DrivingShortcuts ? drivingLeftCount
+                                                 : menuShortcutsLeftCount;
   }
   int rightCount() const {
     return view == SettingsView::Main ? mainRightCount
         : view == SettingsView::Bindings ? bindingsRightCount
-                                         : drivingRightCount;
+        : view == SettingsView::DrivingShortcuts ? drivingRightCount
+                                                 : menuShortcutsRightCount;
   }
   void reset() {
     view = SettingsView::Main;
@@ -457,6 +460,14 @@ struct SettingsNavigation {
     savedMainLeftRow = leftRow;
     returnRightRow = 2;
     view = SettingsView::DrivingShortcuts;
+    column = SettingsColumn::Left;
+    leftRow = 0;
+    rightRow = 0;
+  }
+  void openMenuShortcuts() {
+    savedMainLeftRow = leftRow;
+    returnRightRow = 1;
+    view = SettingsView::MenuShortcuts;
     column = SettingsColumn::Left;
     leftRow = 0;
     rightRow = 0;

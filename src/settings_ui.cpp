@@ -78,7 +78,22 @@ void adjustSetting(int row, int direction) {
     cfg.steeringHelp = SteeringHelp((int(cfg.steeringHelp) + 4 + direction) % 4);
     break;
   default:
-    if (row >= firstDrivingShortcutSetting && row < settingCount) {
+    if (row >= firstMenuShortcutSetting && row < settingCount) {
+      const int slot = row - firstMenuShortcutSetting;
+      if (slot == 0) {
+        const int count = int(shortcutMenus.size());
+        shortcutEditMenu = (shortcutEditMenu + count + direction) % count;
+        directionsBeforeEdit = cfg.shortcuts[shortcutEditMenu];
+      } else {
+        const auto &menu = shortcutMenus[shortcutEditMenu];
+        auto &directions = cfg.shortcuts[shortcutEditMenu];
+        const int dir = slot - 1;
+        const int target = (directions[dir] + menu.count + direction) % menu.count;
+        // Cycling past a target only previews that swap. Keep the final swap.
+        directions = directionsBeforeEdit;
+        assignShortcut(directions, dir, target);
+      }
+    } else if (row >= firstDrivingShortcutSetting && row < firstMenuShortcutSetting) {
       const int slot = row - firstDrivingShortcutSetting;
       cfg.drivingShortcuts[slot] = cycleDrivingShortcut(cfg.drivingShortcuts[slot], direction);
     } else if (row >= firstBindingSetting && row < firstDrivingShortcutSetting) {
@@ -88,45 +103,6 @@ void adjustSetting(int row, int direction) {
     }
     break;
   }
-}
-
-void adjustShortcut(int step) {
-  if (shortcutEditRow == 0) {
-    const int count = int(shortcutMenus.size());
-    shortcutEditMenu = (shortcutEditMenu + count + step) % count;
-  } else {
-    const auto &menu = shortcutMenus[shortcutEditMenu];
-    auto &directions = shortcutEditDraft[shortcutEditMenu];
-    const int direction = shortcutEditRow - 1;
-    const int target = (directions[direction] + menu.count + step) % menu.count;
-    // Cycling past a target only previews that swap. Keep the final swap.
-    directions = directionsBeforeEdit;
-    assignShortcut(directions, direction, target);
-  }
-}
-void drawShortcutEditor(float l, float t, float w) {
-  panel(l, t, l + w, t + settingsHeight);
-  label(l + 22, t + 16, text("KİŞİSEL MENÜ KISAYOLLARI", "CUSTOM MENU SHORTCUTS"));
-  const auto &menu = shortcutMenus[shortcutEditMenu];
-  const auto &directions = shortcutEditDraft[shortcutEditMenu];
-  const char *rows[] = {text("Menü", "Menu"), text("Yukarı", "Up"), text("Aşağı", "Down"), text("Sol", "Left"), text("Sağ", "Right")};
-  auto *draw = ImGui::GetForegroundDrawList();
-  for (int row = 0; row < 5; ++row) {
-    const float y = t + 58 + row * 49.f;
-    if (row == shortcutEditRow)
-      draw->AddRectFilled({l + 14, y}, {l + w - 14, y + 43},
-                          IM_COL32(35, 110, 94, 255), 4);
-    label(l + 25, y + 11, rows[row]);
-    label(l + w * .36f, y + 11,
-          (row == 0 ? menu.label : menu.targets[directions[row - 1]].label).get(cfg.language));
-  }
-  char hint[128];
-  std::snprintf(hint, sizeof(hint), text("D-pad: seç / değiştir   %s: varsayılanlara dön", "D-pad: select / change   %s: restore defaults"),
-                buttonCaption(2));
-  label(l + 22, t + 342, hint);
-  std::snprintf(hint, sizeof(hint), text("%s: değişiklikleri al   %s: iptal", "%s: apply changes   %s: cancel"),
-                buttonCaption(0), buttonCaption(1));
-  label(l + 22, t + 374, hint);
 }
 
 static void paintMainSettings() {
@@ -464,23 +440,31 @@ static void paintDrivingShortcutsSettings() {
     return settingsNav.column == SettingsColumn::Right && settingsNav.rightRow == row;
   };
 
+  const bool directActive = cfg.drivingShortcutsMode == DrivingShortcutMode::DirectDpad;
+  const bool chordActive =
+      cfg.drivingShortcutsMode != DrivingShortcutMode::Off && cfg.quickButton != 0;
+
   float y = -0.750f;
-  auto drawSlotRow = [&](int slot, const char *slotLabel) {
+  auto drawSlotRow = [&](int slot, const char *slotLabel, bool enabledRow) {
     const int row = firstDrivingShortcutSetting + slot;
     const int scIndex = cfg.drivingShortcuts[slot];
     const char *caption = (scIndex >= 0 && scIndex < int(drivingShortcuts.size()))
         ? drivingShortcuts[scIndex].label.get(cfg.language)
         : text("Kapalı", "Off");
-    label({labelL, y, labelR, y + pillH}, slotLabel, Tone::Label);
-    button({ctrlL, y, ctrlL + arrowW, y + pillH}, "\xE2\x80\xB9", Decrease + row, Tone::FrostedDark);
+    const Tone btnTone = enabledRow ? Tone::FrostedDark : Tone::Dark;
+    label({labelL, y, labelR, y + pillH}, slotLabel, enabledRow ? Tone::Label : Tone::Info);
+    button({ctrlL, y, ctrlL + arrowW, y + pillH}, "\xE2\x80\xB9", Decrease + row, btnTone);
     button({ctrlL + arrowW + 0.003f, y, ctrlR - arrowW - 0.003f, y + pillH},
-           caption, ToggleRow + row, Tone::FrostedDark);
-    button({ctrlR - arrowW, y, ctrlR, y + pillH}, "\xE2\x80\xBA", Increase + row, Tone::FrostedDark);
+           caption, ToggleRow + row, btnTone);
+    button({ctrlR - arrowW, y, ctrlR, y + pillH}, "\xE2\x80\xBA", Increase + row, btnTone);
     recordFocus(isLeftFocus(slot), {ctrlL, y, ctrlR, y + pillH});
     y += rowPitch;
   };
 
-  label({labelL, y, ctrlR, y + rPillH}, text("DOĞRUDAN D-PAD", "DIRECT D-PAD"), Tone::Header);
+  label({labelL, y, ctrlR, y + rPillH},
+        directActive ? text("DOĞRUDAN D-PAD", "DIRECT D-PAD")
+                     : text("DOĞRUDAN D-PAD (MOD KAPALI)", "DIRECT D-PAD (INACTIVE)"),
+        directActive ? Tone::Header : Tone::Info);
   y += rPitch;
   const char *directLabels[] = {
       text("D-pad ↑:", "D-pad ↑:"),
@@ -489,32 +473,50 @@ static void paintDrivingShortcutsSettings() {
       text("D-pad →:", "D-pad →:"),
   };
   for (int i = 0; i < 4; ++i)
-    drawSlotRow(i, directLabels[i]);
+    drawSlotRow(i, directLabels[i], directActive);
 
   y += sectionGap;
-  label({labelL, y, ctrlR, y + rPillH}, text("KISAYOL + D-PAD", "CHORD + D-PAD"), Tone::Header);
+  label({labelL, y, ctrlR, y + rPillH},
+        chordActive ? text("KISAYOL + D-PAD", "CHORD + D-PAD")
+                    : text("KISAYOL + D-PAD (PASİF)", "CHORD + D-PAD (INACTIVE)"),
+        chordActive ? Tone::Header : Tone::Info);
   y += rPitch;
   const char *arrows[] = {"↑", "↓", "←", "→"};
   const char *modName = cfg.quickButton ? quickButtonCaption() : text("Kısayol", "Chord");
   for (int i = 0; i < 4; ++i) {
     char chordLabel[48];
     std::snprintf(chordLabel, sizeof(chordLabel), "%s + %s:", modName, arrows[i]);
-    drawSlotRow(4 + i, chordLabel);
+    drawSlotRow(4 + i, chordLabel, chordActive);
   }
 
-  char infoQuick[96];
+  char infoDetail[96], infoQuick[96];
+  const int focusSc = settingsNav.column == SettingsColumn::Left
+      ? cfg.drivingShortcuts[std::clamp(settingsNav.leftRow, 0, 7)]
+      : drivingShortcutNone;
+  if (focusSc >= 0 && focusSc < int(drivingShortcuts.size())) {
+    const auto &sc = drivingShortcuts[focusSc];
+    const auto &cat = drivingShortcutCategories[unsigned(sc.category)];
+    std::snprintf(infoDetail, sizeof(infoDetail),
+                  sc.guardConfirm ? text("%s · Tuş: %s (2x onay)", "%s · Key: %s (2x confirm)")
+                                  : text("%s · Tuş: %s", "%s · Key: %s"),
+                  cat.label.get(cfg.language), sc.keyHint);
+  } else {
+    std::snprintf(infoDetail, sizeof(infoDetail), "%s",
+                  text("Sol/sağ ile seç, X ile kategori atla.",
+                       "Left/right to cycle, X to jump category."));
+  }
   if (cfg.quickButton == 0)
     std::snprintf(infoQuick, sizeof(infoQuick), "%s",
-                  text("Hızlı işlem menüsü kapalı: kısayollar çalışmaz.",
+                  text("Hızlı işlem menüsü kapalı: kısayollar pasif.",
                        "Quick actions off: chord shortcuts disabled."));
   else
     std::snprintf(infoQuick, sizeof(infoQuick),
-                  text("Pistte %s + LB/RB tüm 38 komutu açar.",
-                       "On track, %s + LB/RB opens all 38 shortcuts."),
+                  text("Pistte %s + LB/RB tüm 50 komutu açar.",
+                       "On track, %s + LB/RB opens all 50 commands."),
                   quickButtonCaption());
   const char *infoLines[] = {
-      text("Sürüş kısayolları (sinyal, far, HUD)", "Driving shortcuts (lights, HUD, race)"),
-      text("Sol/sağ ile tüm LFS kısayollarından seç.", "Use left/right to cycle all LFS shortcuts."),
+      text("Sürüş kısayolları (50 LFS komutu)", "Driving shortcuts (50 LFS commands)"),
+      infoDetail,
       infoQuick,
       text("Yalnızca pistte aktifken gönderilir.", "Sent only while driving on track."),
   };
@@ -547,13 +549,99 @@ static void paintDrivingShortcutsSettings() {
   recordFocus(isRightFocus(3), cancelRect);
 }
 
+static void paintMenuShortcutsSettings() {
+  using namespace nativeOptions;
+  constexpr float labelL = -0.64f, labelR = -0.26f, ctrlL = -0.25f, ctrlR = 0.15f,
+                  rightL = 0.20f, rightR = 0.52f, infoR = 0.92f, rowPitch = 0.056f,
+                  pillH = 0.048f, rPitch = 0.049f, rPillH = 0.044f, sectionGap = 0.034f,
+                  arrowW = 0.030f;
+  auto recordFocus = [&](bool focused, Rect r) {
+    if (focused) {
+      settingsFocusRect = r;
+      settingsFocusValid = true;
+    }
+  };
+  auto isLeftFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Left && settingsNav.leftRow == row;
+  };
+  auto isRightFocus = [&](int row) {
+    return settingsNav.column == SettingsColumn::Right && settingsNav.rightRow == row;
+  };
+
+  float y = -0.750f;
+  label({labelL, y, ctrlR, y + rPillH}, text("KİŞİSEL MENÜ KISAYOLLARI", "CUSTOM MENU SHORTCUTS"),
+        Tone::Header);
+  y += rPitch;
+
+  const auto &menu = shortcutMenus[shortcutEditMenu];
+  const auto &directions = cfg.shortcuts[shortcutEditMenu];
+  const char *rowNames[] = {
+      text("Menü:", "Menu:"),
+      text("Yukarı:", "Up:"),
+      text("Aşağı:", "Down:"),
+      text("Sol:", "Left:"),
+      text("Sağ:", "Right:"),
+  };
+  for (int i = 0; i < 5; ++i) {
+    const int row = firstMenuShortcutSetting + i;
+    const char *caption = (i == 0 ? menu.label : menu.targets[directions[i - 1]].label).get(cfg.language);
+    label({labelL, y, labelR, y + pillH}, rowNames[i], Tone::Label);
+    button({ctrlL, y, ctrlL + arrowW, y + pillH}, "\xE2\x80\xB9", Decrease + row, Tone::FrostedDark);
+    button({ctrlL + arrowW + 0.003f, y, ctrlR - arrowW - 0.003f, y + pillH},
+           caption, ToggleRow + row, Tone::FrostedDark);
+    button({ctrlR - arrowW, y, ctrlR, y + pillH}, "\xE2\x80\xBA", Increase + row, Tone::FrostedDark);
+    recordFocus(isLeftFocus(i), {ctrlL, y, ctrlR, y + pillH});
+    y += rowPitch;
+  }
+
+  char usageLine[96];
+  std::snprintf(usageLine, sizeof(usageLine),
+                text("Menüde %s + yön ile hızlı seçim.", "In menus, %s + direction jumps."),
+                buttonCaption(cfg.bindings[SettingsModifier]));
+  const char *infoLines[] = {
+      text("Menü kısayolları", "Menu shortcuts"),
+      usageLine,
+      text("Sol/sağ ile hedef değiştir.", "Use left/right to swap targets."),
+      text("Aynı hedefteki yönler yer değiştirir.", "Occupied directions swap cleanly."),
+  };
+  float iy = -0.750f;
+  for (const char *line : infoLines) {
+    label({rightL, iy, infoR, iy + 0.040f}, line, Tone::Info);
+    iy += 0.044f;
+  }
+
+  float ry = -0.422f;
+  label({rightL, ry, rightR, ry + rPillH}, text("İŞLEMLER", "ACTIONS"), Tone::Header);
+  ry += rPitch;
+
+  const Rect resetRect{rightL, ry, rightR, ry + rPillH};
+  button(resetRect, text("Varsayılanlara dön", "Reset defaults"), ResetMenuShortcuts, Tone::FrostedLight);
+  recordFocus(isRightFocus(0), resetRect);
+  ry += rPitch;
+
+  const Rect backRect{rightL, ry, rightR, ry + rPillH};
+  button(backRect, text("Geri", "Back"), BackToMain, Tone::FrostedLight);
+  recordFocus(isRightFocus(1), backRect);
+  ry += rPitch + sectionGap;
+
+  const Rect saveRect{rightL, ry, 0.355f, ry + rPillH};
+  const Rect cancelRect{0.365f, ry, rightR, ry + rPillH};
+  button(saveRect, settingsDirty ? text("Kaydet *", "Save *") : text("Kaydet", "Save"),
+         Save, Tone::FrostedLight);
+  button(cancelRect, text("Vazgeç", "Cancel"), Cancel, Tone::Dark);
+  recordFocus(isRightFocus(2), saveRect);
+  recordFocus(isRightFocus(3), cancelRect);
+}
+
 void paintNativeSettings() {
   settingsFocusValid = false;
   if (settingsNav.view == SettingsView::Main)
     paintMainSettings();
   else if (settingsNav.view == SettingsView::Bindings)
     paintBindingsSettings();
-  else
+  else if (settingsNav.view == SettingsView::DrivingShortcuts)
     paintDrivingShortcutsSettings();
+  else
+    paintMenuShortcutsSettings();
 }
 } // namespace pad

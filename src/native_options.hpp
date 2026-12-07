@@ -29,6 +29,7 @@ enum Action : unsigned {
   CheckUpdates = 11,
   OpenDrivingShortcuts = 12,
   ResetDrivingShortcuts = 13,
+  ResetMenuShortcuts = 14,
   ToggleRow = 100,
   Decrease = 140,
   Increase = 180,

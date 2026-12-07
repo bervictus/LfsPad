@@ -70,7 +70,7 @@ static void writePlayerInput(const PlayerInputSettings &input, Put put) {
 
 void loadConfig() {
   missingSlot = false;
-  shortcutEditor = profileNaming = settingsSaveFailed = false;
+  profileNaming = settingsSaveFailed = false;
   ini = path(L"LfsPad.ini");
   wchar_t language[16]{};
   GetPrivateProfileStringW(L"General", L"Language", L"tr", language,

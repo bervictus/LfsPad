@@ -61,7 +61,7 @@ Launch races, adjust car setups and colours, type with the on-screen keyboard, a
   <tr>
     <td width="50%" valign="top">
       <h3>⚡ Shortcuts, Lights &amp; Keyboard</h3>
-      Direct on-track <strong>D-pad</strong> signals &amp; headlights, all <strong>38 LFS keyboard shortcuts</strong> (beams, fog, F9–F12, mirrors, HUD) via <strong>Back + LB/RB</strong>, 3 player profiles, and a <strong>Y</strong>-triggered <strong>English QWERTY / Turkish Q</strong> keyboard.
+      Direct on-track <strong>D-pad</strong> signals &amp; headlights, all <strong>50 LFS keyboard shortcuts</strong> (flash, pit limiter, ignition, reset, F1–F8 messages, lights, HUD) via a sticky <strong>Back + LB/RB</strong> quick hub, 3 player profiles, and a <strong>Y</strong>-triggered <strong>English QWERTY / Turkish Q</strong> keyboard.
     </td>
     <td width="50%" valign="top">
       <h3>🔄 Verified Updater &amp; Driving HUD</h3>
@@ -172,7 +172,7 @@ With LFS closed, unzip `LfsPad-<version>-rfs-win32.zip` and run PowerShell from 
 | On-screen keyboard | `Y` | `Triangle` |
 | RFS mouse pointer | `LB + RB` | `L1 + R1` |
 | On-track signals &amp; headlights | `D-pad` (`←/→` indicators, `↓` hazards, `↑` lights) | `D-pad` |
-| All 38 LFS driving keyboard shortcuts | Hold `Back` + `D-pad` or `LB/RB` tabs in Quick menu | `Share/Create` + `D-pad` / `L1/R1` |
+| All 50 LFS driving keyboard shortcuts | Hold `Back` + `D-pad` or `LB/RB` tabs in Quick menu | `Share/Create` + `D-pad` / `L1/R1` |
 
 Read the complete **[Controller &amp; Shortcut Guide (CONTROLS.md)](CONTROLS.md)** for shortcut editing, player profiles, button remapping, steering assist details, and developer diagnostics.
 
@@ -202,7 +202,7 @@ Outputs and the `.exe` installer are written to `artifacts/`.
 |---|---|
 | 📘 [CONTROLS.md](CONTROLS.md) / [KONTROLLER.md](KONTROLLER.md) | Full controller guide, shortcuts, profiles, steering assist, vibration, and input display (EN / TR) |
 | 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) | Loader chain, InSim/OutSim telemetry, native LFS Options integration, and module layout |
-| 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.10.0` |
+| 📋 [CHANGELOG.md](CHANGELOG.md) | Release history from `v0.1.0` to `v0.11.0` |
 | ✅ [VALIDATION.md](VALIDATION.md) | Automated core, virtual gamepad, and installation verification logs |
 | 🔒 [SECURITY.md](SECURITY.md) | Local InSim binding, SHA-256 verified update checks, and vulnerability reporting |
 | ⚖️ [LICENSE](LICENSE) | MIT License (third-party licenses are bundled in releases) |

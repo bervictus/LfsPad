@@ -117,7 +117,8 @@ enum SettingRow {
   manualUpdateSetting,
   firstBindingSetting,
   firstDrivingShortcutSetting = firstBindingSetting + 9,
-  settingCount = firstDrivingShortcutSetting + 8
+  firstMenuShortcutSetting = firstDrivingShortcutSetting + 8,
+  settingCount = firstMenuShortcutSetting + 5
 };
 static_assert(settingCount <= 40, "SettingRow indices must stay within nativeOptions action stride");
 
@@ -166,6 +167,9 @@ inline constexpr std::array<unsigned, SettingsNavigation::bindingsRightCount> bi
 inline constexpr std::array<unsigned, SettingsNavigation::drivingRightCount> drivingRightActions{
     nativeOptions::ResetDrivingShortcuts, nativeOptions::BackToMain,
     nativeOptions::Save, nativeOptions::Cancel};
+inline constexpr std::array<unsigned, SettingsNavigation::menuShortcutsRightCount> menuShortcutsRightActions{
+    nativeOptions::ResetMenuShortcuts, nativeOptions::BackToMain,
+    nativeOptions::Save, nativeOptions::Cancel};
 
 // Shared state owned by runtime.cpp
 extern unsigned char *imageBase;
@@ -211,9 +215,7 @@ struct DrivingHudSnapshot {
 extern KeyboardSelection gameKeys, profileKeys;
 extern bool modsText, gameTextEntry, dismissedText, profileNaming;
 extern std::wstring profileNameDraft;
-extern bool shortcutEditor;
-extern int shortcutEditMenu, shortcutEditRow;
-extern ShortcutMappings shortcutEditDraft;
+extern int shortcutEditMenu;
 extern ShortcutDirections directionsBeforeEdit;
 extern ButtonGate gate;
 extern BindingCapture bindingCapture;
@@ -341,8 +343,9 @@ void drawInputMeter(float width, float y, const XINPUT_GAMEPAD &gamepad,
                     bool connected, ControllerId slot, bool singlePad,
                     const DrivingInputSample &sample);
 void executeDrivingShortcut(int index, double now);
-void resetIndicatorTracker();
-void observeIndicatorLights(std::uint32_t showLights, double now);
+void resetDrivingShortcutRuntime();
+void observeDrivingLights(std::uint32_t showLights, double now);
+void pollDrivingShortcutEffects(double now);
 void showDrivingToast(std::string message, double now, double duration = 1.8);
 void clearDrivingToast();
 bool drivingToastVisible(double now);
@@ -350,7 +353,7 @@ void drawDrivingToast(float width, float height);
 void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot &hud);
 void drawUnsavedSettingsPrompt(float width, float height, int choice);
 void drawQuickMenu(float width, float height, QuickAction selection,
-                   const QuickHubState &hub);
+                   const QuickHubState &hub, bool sticky);
 void applyQuickAction(QuickAction action);
 void drawReplay(float width, float height, const ReplayState &replay);
 void drawRecovery(float width, float height, RecoveryPhase phase,
@@ -370,6 +373,4 @@ void drawKeyboard(float width, float height);
 // settings_ui.cpp
 void syncAllSliders();
 void adjustSetting(int row, int direction);
-void adjustShortcut(int step);
-void drawShortcutEditor(float l, float t, float w);
 } // namespace pad

@@ -398,10 +398,25 @@ void drawInputMeter(float width, float y, const XINPUT_GAMEPAD &gamepad,
 static std::string drivingToastText;
 static double drivingToastUntil = 0;
 static IndicatorToggleTracker indicatorTracker;
+static HeadlightFlashState headlightFlash;
+static DangerousShortcutGuard dangerousGuard;
+static std::uint32_t lastObservedLights = 0;
 
-void resetIndicatorTracker() { indicatorTracker.reset(); }
-void observeIndicatorLights(std::uint32_t showLights, double now) {
+void resetDrivingShortcutRuntime() {
+  indicatorTracker.reset();
+  headlightFlash.reset();
+  dangerousGuard.reset();
+  lastObservedLights = 0;
+}
+void observeDrivingLights(std::uint32_t showLights, double now) {
+  lastObservedLights = showLights;
   indicatorTracker.observeShowLights(showLights, now);
+}
+void pollDrivingShortcutEffects(double now) {
+  if (const char *cmd = headlightFlash.pollRestore(now)) {
+    if (simCommand(cmd) && cfg.diagnostics)
+      log("Driving shortcut flash restore: %s", cmd);
+  }
 }
 
 void showDrivingToast(std::string message, double now, double duration) {
@@ -413,6 +428,27 @@ void executeDrivingShortcut(int index, double now) {
   if (index < 0 || index >= int(drivingShortcuts.size()))
     return;
   const auto &sc = drivingShortcuts[index];
+  if (!dangerousGuard.checkOrArm(index, now)) {
+    char confirmMsg[128];
+    std::snprintf(confirmMsg, sizeof(confirmMsg),
+                  text("Onay için tekrar bas: %s", "Press again to confirm: %s"),
+                  sc.label.get(cfg.language));
+    showDrivingToast(confirmMsg, now, DangerousShortcutGuard::confirmWindowSeconds);
+    return;
+  }
+  if (sc.guardConfirm)
+    clearDrivingToast();
+  if (index == shortcutIndexHeadFlash) {
+    const auto previousFlash = headlightFlash;
+    const char *cmd = headlightFlash.trigger(lastObservedLights, now);
+    if (cmd && simCommand(cmd)) {
+      if (cfg.diagnostics)
+        log("Driving shortcut: %s (%s)", sc.key, cmd);
+    } else if (cmd) {
+      headlightFlash = previousFlash;
+    }
+    return;
+  }
   const auto previous = indicatorTracker;
   const char *command = indicatorTracker.commandForShortcut(index, now);
   if (command && simCommand(command)) {
@@ -543,9 +579,9 @@ void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot
 }
 
 void drawQuickMenu(float width, float height, QuickAction selection,
-                          const QuickHubState &hub) {
+                          const QuickHubState &hub, bool sticky) {
   const bool hasLists = cfg.drivingShortcutsMode != DrivingShortcutMode::Off;
-  const float w = std::min(hasLists ? 468.f : 390.f, width - 24.f);
+  const float w = std::min(hasLists ? 520.f : 390.f, width - 24.f);
   const float l = (width - w) * .5f;
   const float h = hub.tab == 0 ? (hasLists ? 156.f : 126.f) : 292.f;
   const float t = std::max(18.f, std::min(height * .42f, height - h - 22.f));
@@ -557,8 +593,9 @@ void drawQuickMenu(float width, float height, QuickAction selection,
     const char *tabNames[] = {
         text("Hızlı", "Quick"),
         drivingShortcutCategories[0].label.get(cfg.language),
-        drivingShortcutCategories[1].label.get(cfg.language),
+        text("Görüş", "View"),
         drivingShortcutCategories[2].label.get(cfg.language),
+        drivingShortcutCategories[3].label.get(cfg.language),
     };
     const float tabsLeft = l + 12.f, tabsWidth = w - 24.f;
     const float tabW = tabsWidth / QuickHubState::tabCount;
@@ -583,8 +620,14 @@ void drawQuickMenu(float width, float height, QuickAction selection,
     option(width * .5f, contentTop + 2.f, text("↑ Kamera", "↑ Camera"), QuickAction::Camera);
     option(l + w * .23f, contentTop + 38.f, text("← Ayna", "← Mirrors"), QuickAction::Mirror);
     option(l + w * .77f, contentTop + 38.f, text("Pit bilgisi →", "Pit info →"), QuickAction::Pit);
-    char hint[128];
-    if (hasLists)
+    char hint[160];
+    if (sticky)
+      std::snprintf(hint, sizeof(hint),
+                    text("Sağ analog + %s: uygula   |   %s/%s: sekme   |   %s/%s: kapat",
+                         "Right stick + %s: apply   |   %s/%s: tab   |   %s/%s: close"),
+                    buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
+                    buttonCaption(PadB), quickButtonCaption());
+    else if (hasLists)
       std::snprintf(hint, sizeof(hint),
                     text("%s bırak: uygula   |   %s/%s: tüm kısayollar",
                          "Release %s: apply   |   %s/%s: all shortcuts"),
@@ -608,19 +651,29 @@ void drawQuickMenu(float width, float height, QuickAction selection,
     if (r == selRow)
       draw->AddRectFilled({l + 14.f, y - 1.f}, {l + w - 14.f, y + 25.f},
                           IM_COL32(35, 110, 94, 255), 5);
-    const auto &sc = drivingShortcuts[cat.first + r];
+    const int scIdx = cat.first + r;
+    const auto &sc = drivingShortcuts[scIdx];
+    const bool liveOn = drivingShortcutLiveActive(scIdx, lastObservedLights, indicatorTracker.state);
     label(l + 22.f, y + 2.f, sc.label.get(cfg.language),
           r == selRow ? IM_COL32_WHITE : IM_COL32(226, 235, 244, 255));
-    const auto keyW = ImGui::CalcTextSize(sc.keyHint).x;
-    label(l + w - 24.f - keyW, y + 2.f, sc.keyHint,
-          r == selRow ? IM_COL32(190, 255, 232, 255) : meterMuted);
+    char rightHint[48];
+    if (sc.guardConfirm)
+      std::snprintf(rightHint, sizeof(rightHint), "%s · 2x", sc.keyHint);
+    else
+      std::snprintf(rightHint, sizeof(rightHint), "%s", sc.keyHint);
+    const auto keyW = ImGui::CalcTextSize(rightHint).x;
+    if (liveOn)
+      draw->AddCircleFilled({l + w - 24.f - keyW - 10.f, y + 12.f}, 4.f, meterActive, 12);
+    const ImU32 keyColour = sc.guardConfirm && r == selRow ? meterWarning
+        : r == selRow ? IM_COL32(190, 255, 232, 255) : meterMuted;
+    label(l + w - 24.f - keyW, y + 2.f, rightHint, keyColour);
   }
   char footer[128];
   std::snprintf(footer, sizeof(footer),
-                text("%s Uygula   |   %s/%s Sekme   |   %s Kapat",
-                     "%s Trigger   |   %s/%s Tab   |   %s Close"),
+                text("%s Uygula   |   %s/%s Sekme   |   %s / %s Kapat",
+                     "%s Trigger   |   %s/%s Tab   |   %s / %s Close"),
                 buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
-                buttonCaption(PadB));
+                buttonCaption(PadB), quickButtonCaption());
   label(width * .5f - ImGui::CalcTextSize(footer).x * .5f, t + h - 30.f, footer, meterMuted);
 }
 void applyQuickAction(QuickAction action) {

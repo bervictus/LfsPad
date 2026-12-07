@@ -1255,6 +1255,17 @@ int main() {
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
             nav.rightRow == 2 && nav.leftRow == 10,
         "backToMain from driving shortcuts returns focus to driving shortcuts button");
+  nav.leftRow = 15;
+  nav.openMenuShortcuts();
+  check(nav.view == SettingsView::MenuShortcuts && nav.column == SettingsColumn::Left &&
+            nav.leftRow == 0 && nav.leftCount() == 5 && nav.rightCount() == 4,
+        "openMenuShortcuts enters native menu shortcuts view cleanly");
+  nav.moveVertical(-1);
+  check(nav.leftRow == 4, "menu shortcuts left column wraps across all 5 rows");
+  nav.backToMain();
+  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
+            nav.rightRow == 1 && nav.leftRow == 15,
+        "backToMain from menu shortcuts restores main focus cleanly");
 
   int totalCatCount = 0;
   for (std::size_t c = 0; c < drivingShortcutCategories.size(); ++c) {
@@ -1263,8 +1274,9 @@ int main() {
           "driving shortcut categories are contiguous");
     totalCatCount += drivingShortcutCategories[c].count;
   }
-  check(totalCatCount == int(drivingShortcuts.size()) && drivingShortcuts.size() == 38,
-        "driving shortcut catalog covers all 38 commands cleanly");
+  check(totalCatCount == int(drivingShortcuts.size()) && drivingShortcuts.size() == 50 &&
+            drivingShortcutCategories.size() == 4,
+        "driving shortcut catalog covers all 50 commands cleanly");
   for (int i = 0; i < int(drivingShortcuts.size()); ++i) {
     const auto &sc = drivingShortcuts[i];
     const std::string_view cmd = sc.command;
@@ -1279,7 +1291,7 @@ int main() {
   }
   DrivingShortcutSlots customSlots = defaultDrivingShortcutSlots;
   customSlots[0] = drivingShortcutNone;
-  customSlots[7] = 34; // enter_pits
+  customSlots[7] = findDrivingShortcutByKey(L"enter_pits");
   const auto formattedSlots = formatDrivingShortcutSlots(customSlots);
   check(parseDrivingShortcutSlots(formattedSlots) == customSlots,
         "driving shortcut slots round-trip cleanly including off and race actions");
@@ -1290,7 +1302,7 @@ int main() {
   check(cycleDrivingShortcut(drivingShortcutNone, -1) == int(drivingShortcuts.size()) - 1 &&
             cycleDrivingShortcut(int(drivingShortcuts.size()) - 1, 1) == drivingShortcutNone &&
             cycleDrivingShortcut(0, 1) == 1,
-        "cycleDrivingShortcut wraps smoothly across Off and all 38 actions");
+        "cycleDrivingShortcut wraps smoothly across Off and all 50 actions");
   check(drivingShortcutsUseDirectDpad(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots) &&
             !drivingShortcutsUseDirectDpad(DrivingShortcutMode::ChordOnly, defaultDrivingShortcutSlots) &&
             !drivingShortcutsUseDirectDpad(DrivingShortcutMode::DirectDpad,
@@ -1327,13 +1339,18 @@ int main() {
   check(hub.tab == 1 && hub.activeShortcutIndex() == 0,
         "switching to Lights tab highlights first light shortcut");
   hub.moveRow(-1);
-  check(hub.activeShortcutIndex() == 10, "Lights tab wraps upward to last light shortcut");
+  check(hub.activeShortcutIndex() == 11, "Lights tab wraps upward to last light shortcut (head_flash)");
   hub.switchTab(1);
-  check(hub.tab == 2 && hub.activeShortcutIndex() == 11,
+  check(hub.tab == 2 && hub.activeShortcutIndex() == 12,
         "View/HUD tab begins at first view shortcut");
   hub.switchTab(1);
-  check(hub.tab == 3 && hub.activeShortcutIndex() == 28,
+  check(hub.tab == 3 && hub.activeShortcutIndex() == 29,
         "Race tab begins at first race shortcut");
+  hub.switchTab(1);
+  check(hub.tab == 4 && hub.activeShortcutIndex() == 42,
+        "Quick Messages tab begins at msg_f1");
+  hub.moveRow(-1);
+  check(hub.activeShortcutIndex() == 49, "Quick Messages tab wraps upward to msg_f8");
   hub.reset();
   check(hub.tab == 0, "reset returns hub to Quick tab while preserving category cursor positions");
 
@@ -1895,6 +1912,61 @@ int main() {
     check(ind.state == IndicatorState::Right &&
               std::string(ind.commandForShortcut(1, 14.2)) == "/press 0",
           "external keyboard indicator activation allows immediate gamepad toggle OFF");
+
+    // Category jumping across Off -> Lights -> View -> Race -> Messages.
+    check(jumpDrivingShortcutCategory(drivingShortcutNone, 1) == 0 &&
+              jumpDrivingShortcutCategory(4, 1) == 12 &&
+              jumpDrivingShortcutCategory(20, 1) == 29 &&
+              jumpDrivingShortcutCategory(39, 1) == 42 &&
+              jumpDrivingShortcutCategory(45, 1) == drivingShortcutNone &&
+              jumpDrivingShortcutCategory(drivingShortcutNone, -1) == 42,
+          "jumpDrivingShortcutCategory steps cleanly across Off and all 4 categories");
+
+    // Headlight flash state machine (pulse & restore).
+    HeadlightFlashState flash;
+    check(std::string(flash.trigger(0u, 1.0)) == "/light head high" && flash.active &&
+              flash.pollRestore(1.1) == nullptr &&
+              std::string(flash.pollRestore(1.3)) == "/light head off" && !flash.active,
+          "headlight flash turns high beam on briefly then restores headlights off");
+    check(std::string(flash.trigger(dlDipped, 2.0)) == "/light head high" &&
+              flash.trigger(dlDipped, 2.1) == nullptr &&
+              flash.pollRestore(2.26) == nullptr &&
+              std::string(flash.pollRestore(2.40)) == "/light head low",
+          "headlight flash extends window on re-trigger and restores dipped beam cleanly");
+    check(std::string(flash.trigger(dlFullBeam, 3.0)) == "/light head low" &&
+              std::string(flash.pollRestore(3.3)) == "/light head high",
+          "headlight flash dips full beams briefly then restores high beam");
+
+    // Dangerous shortcut 2x confirmation guard.
+    DangerousShortcutGuard guard;
+    const int enterPitsIdx = findDrivingShortcutByKey(L"enter_pits");
+    const int resetCarIdx = findDrivingShortcutByKey(L"reset_car");
+    const int pitLimIdx = findDrivingShortcutByKey(L"pit_limiter");
+    check(enterPitsIdx >= 0 && resetCarIdx >= 0 && pitLimIdx == shortcutIndexPitLimiter &&
+              findDrivingShortcutByKey(L"head_flash") == shortcutIndexHeadFlash &&
+              findDrivingShortcutByKey(L"ignition") >= 0 &&
+              findDrivingShortcutByKey(L"msg_f1") == 42 &&
+              findDrivingShortcutByKey(L"msg_f8") == 49,
+          "all new driving shortcuts resolve cleanly by key");
+    check(guard.checkOrArm(pitLimIdx, 1.0) &&
+              !guard.checkOrArm(enterPitsIdx, 1.0) &&
+              guard.checkOrArm(enterPitsIdx, 2.0) &&
+              !guard.checkOrArm(resetCarIdx, 5.0) &&
+              !guard.checkOrArm(resetCarIdx, 7.5) && // Expired (> 2.0s) re-arms cleanly
+              guard.checkOrArm(resetCarIdx, 8.0),
+          "dangerous shortcuts require repeat press within 2.0s while safe shortcuts fire immediately");
+
+    // Live indicator/light active dots.
+    check(drivingShortcutLiveActive(0, dlSignalL, IndicatorState::Left) &&
+              !drivingShortcutLiveActive(1, dlSignalL, IndicatorState::Left) &&
+              drivingShortcutLiveActive(2, dlSignalL | dlSignalR, IndicatorState::Hazard) &&
+              drivingShortcutLiveActive(4, dlDipped, IndicatorState::Off) &&
+              drivingShortcutLiveActive(5, dlSidelights, IndicatorState::Off) &&
+              drivingShortcutLiveActive(6, dlFullBeam, IndicatorState::Off) &&
+              drivingShortcutLiveActive(7, dlFogFront, IndicatorState::Off) &&
+              drivingShortcutLiveActive(8, dlFogRear, IndicatorState::Off) &&
+              drivingShortcutLiveActive(shortcutIndexPitLimiter, dlPitSpeed, IndicatorState::Off),
+          "drivingShortcutLiveActive reports live ShowLights and indicator status accurately");
   }
 
   std::cout << checks << " checks passed\n";
