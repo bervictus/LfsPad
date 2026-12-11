@@ -145,7 +145,7 @@ function Add-UpdateWorkerChanges([string]$Root, [string]$Source, [string]$Backup
         $original=Join-Path $Source $name
         Assert-SafePath $original
         $staged=Join-Path $Backup "$name.new"
-        Copy-Item -LiteralPath $original -Destination $staged
+        [IO.File]::WriteAllBytes($staged, [IO.File]::ReadAllBytes($original))
         $Changes["addons\LfsPad\update\$name"]=$staged
     }
 }

@@ -271,9 +271,7 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
       const auto &n = native[i];
       if (n.type == 42 && n.owner == listOwner && !n.callback &&
           n.text < n.extra && n.extra <= n.style && n.style <= 100000 &&
-          n.rect.r > n.rect.l &&
-          n.rect.b > n.rect.t && n.rect.l >= -1.01f && n.rect.r <= 1.01f &&
-          n.rect.t >= -1.01f && n.rect.b <= 1.01f) {
+          validMenuRect(n.rect)) {
         list.first = int(n.text);
         list.visible = int(n.extra - n.text);
         list.total = int(n.style);
@@ -282,10 +280,27 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
     }
     if (list.kind == ListKind::Mods) {
       const auto top = items[list.entries.front().item].rect.y();
-      list.columns = int(std::count_if(list.entries.begin(), list.entries.end(),
+      list.columns = std::max(1, int(std::count_if(list.entries.begin(), list.entries.end(),
                                       [&](const ListItem &entry) {
         return std::abs(items[entry.item].rect.y() - top) < .002f;
-      }));
+      })));
+    }
+  } else if (modal && !garageRoot && !garageViewer && !garageSkins &&
+             !garageModal && !inGarageMode) {
+    // Structural fallback when list callbacks are unknown (e.g. partial AoB):
+    // match uniform modal-owned type-0 groups adjacent to a type-42 scrollbar.
+    const auto fb = detectFallbackScrollbarList(native, count, modal, items);
+    if (fb.found) {
+      list.entries.reserve(fb.itemIndices.size());
+      for (int idx : fb.itemIndices) {
+        const auto &n = native[items[idx].id];
+        list.entries.push_back({idx, n.value, n.text});
+      }
+      list.columns = fb.columns;
+      list.kind = fb.isGrid ? ListKind::Mods : ListKind::Replays;
+      list.first = fb.first;
+      list.visible = fb.visible;
+      list.total = fb.total;
     }
   }
   gatherCache.count = count;
@@ -299,21 +314,39 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
   return raceMenu;
 }
 static std::atomic<int> synthPointerX{0}, synthPointerY{0};
+static std::atomic<int> synthPointerActualX{0}, synthPointerActualY{0};
+static std::atomic<bool> synthPointerHasActual{false};
 static std::atomic<ULONGLONG> synthPointerTick{0};
 
 void recordSyntheticPointer(int screenX, int screenY) {
+  synthPointerHasActual.store(false);
   synthPointerX.store(screenX);
   synthPointerY.store(screenY);
   synthPointerTick.store(GetTickCount64());
 }
 
+static void moveSyntheticCursor(int screenX, int screenY) {
+  recordSyntheticPointer(screenX, screenY);
+  SetCursorPos(screenX, screenY);
+  POINT actual{};
+  if (GetCursorPos(&actual)) {
+    synthPointerActualX.store(actual.x);
+    synthPointerActualY.store(actual.y);
+    synthPointerHasActual.store(true);
+  }
+}
+
 bool isRecentSyntheticPointer(int screenX, int screenY, ULONGLONG now) {
   const auto prevTick = synthPointerTick.load();
-  if (!prevTick || now - prevTick > 160)
+  if (!prevTick || now < prevTick || now - prevTick > 250)
     return false;
-  const int dx = screenX - synthPointerX.load();
-  const int dy = screenY - synthPointerY.load();
-  return std::abs(dx) <= 4 && std::abs(dy) <= 4;
+  auto nearPoint = [&](int x, int y) {
+    return std::abs(screenX - x) <= 6 && std::abs(screenY - y) <= 6;
+  };
+  if (nearPoint(synthPointerX.load(), synthPointerY.load()))
+    return true;
+  return synthPointerHasActual.load() &&
+         nearPoint(synthPointerActualX.load(), synthPointerActualY.load());
 }
 
 int itemAtPoint(float clientX, float clientY, float width, float height) {
@@ -372,13 +405,13 @@ void releaseMouse() {
 void clickAt(float x, float y, bool right, bool hold) {
   if (GetForegroundWindow() != window)
     return;
-  RECT r;
-  GetClientRect(window, &r);
+  RECT r{};
+  if (!GetClientRect(window, &r) || r.right <= 0 || r.bottom <= 0)
+    return;
   POINT p{LONG(std::clamp(x, 0.f, float(r.right - 1))),
           LONG(std::clamp(y, 0.f, float(r.bottom - 1)))};
   ClientToScreen(window, &p);
-  recordSyntheticPointer(p.x, p.y);
-  SetCursorPos(p.x, p.y);
+  moveSyntheticCursor(p.x, p.y);
   INPUT i{};
   i.type = INPUT_MOUSE;
   i.mi.dwFlags = right ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN;
@@ -437,8 +470,7 @@ POINT moveMenuCursor(float rx, float ry, float width, float height, float dt,
   if ((rx || ry) && GetForegroundWindow() == window) {
     POINT screen = p;
     ClientToScreen(window, &screen);
-    recordSyntheticPointer(screen.x, screen.y);
-    SetCursorPos(screen.x, screen.y);
+    moveSyntheticCursor(screen.x, screen.y);
   }
   return p;
 }
@@ -521,25 +553,19 @@ void beginListScroll(int target, int slot, ListKind kind) {
   scrollSteps = 0;
 }
 static void positionListPointer(float width, float height) {
-  if (GetForegroundWindow() != window)
+  if (GetForegroundWindow() != window || list.entries.empty())
+    return;
+  RECT r{};
+  if (!GetClientRect(window, &r) || r.right <= 0 || r.bottom <= 0)
     return;
   const auto &first = items[list.entries.front().item].rect;
   const auto &last = items[list.entries.back().item].rect;
-  POINT point{LONG((first.x() + 1) * width * .5f),
-              LONG((first.y() + last.y() + 2) * height * .25f)};
+  const float cx = (first.x() + 1.f) * width * .5f;
+  const float cy = (first.y() + last.y() + 2.f) * height * .25f;
+  POINT point{LONG(std::clamp(cx, 0.f, float(r.right - 1))),
+              LONG(std::clamp(cy, 0.f, float(r.bottom - 1)))};
   ClientToScreen(window, &point);
-  const int left = GetSystemMetrics(SM_XVIRTUALSCREEN);
-  const int top = GetSystemMetrics(SM_YVIRTUALSCREEN);
-  const int spanX = std::max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
-  const int spanY = std::max(1, GetSystemMetrics(SM_CYVIRTUALSCREEN));
-  INPUT move{};
-  move.type = INPUT_MOUSE;
-  move.mi.dx = LONG((double(point.x - left) + .5) * 65536 / spanX);
-  move.mi.dy = LONG((double(point.y - top) + .5) * 65536 / spanY);
-  move.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
-  move.mi.dwExtraInfo = syntheticInputTag;
-  recordSyntheticPointer(point.x, point.y);
-  SendInput(1, &move, sizeof(move));
+  moveSyntheticCursor(point.x, point.y);
 }
 void updateListScroll(float width, float height, double time) {
   if (scrollTarget < 0)
@@ -862,8 +888,7 @@ void moveGarageViewer(float x, float y, int zoom, float width,
       } else {
         POINT target{std::lround(dragX), std::lround(dragY)};
         ClientToScreen(window, &target);
-        recordSyntheticPointer(target.x, target.y);
-        SetCursorPos(target.x, target.y);
+        moveSyntheticCursor(target.x, target.y);
       }
     }
   } else if (viewerDrag) {
@@ -873,8 +898,7 @@ void moveGarageViewer(float x, float y, int zoom, float width,
     if (!mouseDown) {
       POINT target{std::lround(middleX), std::lround(middleY)};
       ClientToScreen(window, &target);
-      recordSyntheticPointer(target.x, target.y);
-      SetCursorPos(target.x, target.y);
+      moveSyntheticCursor(target.x, target.y);
     }
     wheel(zoom * WHEEL_DELTA);
     lastZoom = time;

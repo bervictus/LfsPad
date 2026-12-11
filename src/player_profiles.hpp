@@ -134,6 +134,52 @@ struct PlayerProfiles {
   }
 };
 
+inline bool profilesHaveUnsavedChanges(const PlayerProfiles &current,
+                                       const PlayerProfiles &saved) {
+  if (current.active != saved.active || current.carProfiles != saved.carProfiles)
+    return true;
+  for (int i = 0; i < PlayerProfiles::count; ++i) {
+    const auto &curSlot = current.slots[i];
+    const auto &savedSlot = saved.slots[i];
+    if (savedSlot.used) {
+      if (curSlot != savedSlot)
+        return true;
+      continue;
+    }
+    if (!curSlot.used) {
+      if (curSlot != savedSlot)
+        return true;
+      continue;
+    }
+    if (!curSlot.name.empty())
+      return true;
+    bool mappedToCar = false;
+    for (const auto &entry : current.carProfiles) {
+      if (entry.second == i) {
+        mappedToCar = true;
+        break;
+      }
+    }
+    if (mappedToCar)
+      return true;
+    bool matchesKnownInput =
+        curSlot.input == PlayerInputSettings{} ||
+        (current.active >= 0 && current.active < PlayerProfiles::count &&
+         curSlot.input == current.slots[current.active].input);
+    if (!matchesKnownInput) {
+      for (int k = 0; k < PlayerProfiles::count; ++k) {
+        if (saved.slots[k].used && curSlot.input == saved.slots[k].input) {
+          matchesKnownInput = true;
+          break;
+        }
+      }
+    }
+    if (!matchesKnownInput)
+      return true;
+  }
+  return false;
+}
+
 inline constexpr std::size_t profileNameLimit = 18;
 inline bool profileNameCharacter(wchar_t c) {
   return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') ||

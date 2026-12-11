@@ -190,6 +190,88 @@ try {
            ([LfsPadSetup.LfsPadInstaller]::EnableDefaultOutSim($customCfg)) -ceq $customCfg -and
            (Disable-OwnedOutSim $customCfg) -ceq $customCfg) 'pre-configured OutSim Mode 1 is left untouched'
 
+    # 1.0.4.1 hotfix version update offer check
+    $hotfixRelease=@{tag_name='v1.0.4.1'; draft=$false; prerelease=$false; assets=@(
+        @{name='LfsPad-1.0.4.1-win32.zip'; state='uploaded'; size=2000; digest='sha256:'+('1'*64);
+          browser_download_url='https://github.com/bervictus/LfsPad/releases/download/v1.0.4.1/LfsPad-1.0.4.1-win32.zip'}
+    )}
+    $hotfixOffer=Get-ReleaseAsset $hotfixRelease (ConvertTo-ComparableVersion '1.0.4')
+    Check ($hotfixOffer -and $hotfixOffer.Version -eq '1.0.4.1' -and
+           $null -eq (Get-ReleaseAsset $hotfixRelease (ConvertTo-ComparableVersion '1.0.4.1'))) '1.0.4.1 4-part hotfix offers over 1.0.4 and does not re-offer'
+
+    # Bug #10: update.ps1 invokes staged "$stage\install.ps1" so staged install-common.ps1 is used.
+    $updateScriptText=[IO.File]::ReadAllText("$projectRoot\tools\update.ps1")
+    Check ($updateScriptText.Contains('$stageInstall=Join-Path $stage ''install.ps1''') -and
+           $updateScriptText.Contains('Assert-SafePath $stageInstall') -and
+           $updateScriptText.Contains('& $stageInstall ') -and
+           !$updateScriptText.Contains('$PSScriptRoot\install.ps1')) 'update.ps1 validates and invokes staged install.ps1 instead of $PSScriptRoot\install.ps1'
+
+    $bug10Root=New-Fixture 'bug10-staged-worker' $false
+    [IO.File]::WriteAllText("$bug10Root\LFS.exe",'synthetic-new-lfs-build-for-bug10')
+    $syntheticLfsHash=(Get-FileHash -LiteralPath "$bug10Root\LFS.exe").Hash
+    [IO.File]::WriteAllText("$bug10Root\LfsPad.ini","[General]`r`nAutoUpdate=1`r`n")
+    [IO.File]::WriteAllText("$bug10Root\data\script\autoexec.lfs","/insim 29999`r`n")
+    Copy-Item -LiteralPath $builtDll -Destination "$bug10Root\dxgi.dll"
+    $bug10Backup="$bug10Root\addons\LfsPad\backups\20260101-000000-init"
+    [IO.Directory]::CreateDirectory($bug10Backup) | Out-Null
+    @{GameDirectory=$bug10Root; BackupDirectory=$bug10Backup; ScriptChanged=$false; OutSimChanged=$false;
+      InstalledHash=$currentHash; PreviousHash=''; Loader='dxgi'} |
+        ConvertTo-Json | Set-Content -LiteralPath "$bug10Root\addons\LfsPad\installation.json" -Encoding utf8
+    $bug10OldWorker="$bug10Root\addons\LfsPad\update"
+    [IO.Directory]::CreateDirectory($bug10OldWorker) | Out-Null
+    Copy-Item -LiteralPath "$projectRoot\tools\install.ps1","$projectRoot\tools\install-common.ps1","$projectRoot\tools\update.ps1" -Destination $bug10OldWorker
+    $bug10Stage=Join-Path $fixtureRoot 'bug10-stage'
+    [IO.Directory]::CreateDirectory($bug10Stage) | Out-Null
+    Copy-Item -LiteralPath "$projectRoot\tools\install.ps1" -Destination $bug10Stage
+    $stagedCommonText=[IO.File]::ReadAllText("$projectRoot\tools\install-common.ps1").Replace(
+        "'0.8C45' = '69708C8E191CCA1DA7C6EBD437BF90BE2659A48D9123A2243B02ACDF9ED14385'",
+        "'0.8C45' = '69708C8E191CCA1DA7C6EBD437BF90BE2659A48D9123A2243B02ACDF9ED14385'`r`n    '0.9TEST' = '$syntheticLfsHash'")
+    [IO.File]::WriteAllText("$bug10Stage\install-common.ps1", $stagedCommonText)
+    [IO.File]::WriteAllText("$bug10Stage\update.ps1",'# staged-bug10-worker')
+    Reject { & "$bug10OldWorker\install.ps1" -GameDirectory $bug10Root -DllPath $update -Update -ExpectedCurrentHash $currentHash -ExpectedNewHash $updateHash -ManualApproval } 'old worker install-common.ps1 rejects synthetic build'
+    & "$bug10Stage\install.ps1" -GameDirectory $bug10Root -DllPath $update -Update -WorkerSource $bug10Stage -ExpectedCurrentHash $currentHash -ExpectedNewHash $updateHash -ManualApproval | Out-Null
+    Check ((Get-FileHash -LiteralPath "$bug10Root\dxgi.dll").Hash -eq $updateHash -and
+           [IO.File]::ReadAllText("$bug10OldWorker\update.ps1") -eq '# staged-bug10-worker') 'staged install.ps1 executes using staged install-common.ps1 over older worker copy'
+
+    # Bug #11: Zone.Identifier ADS (MOTW) is stripped when staging and extracting worker scripts.
+    $motwRoot=New-Fixture 'bug11-motw' $false
+    $motwSrc=Join-Path $fixtureRoot 'motw-src'
+    $motwBackup="$motwRoot\addons\LfsPad\backups\motw-test"
+    [IO.Directory]::CreateDirectory($motwSrc) | Out-Null
+    [IO.Directory]::CreateDirectory($motwBackup) | Out-Null
+    Copy-Item -LiteralPath "$projectRoot\tools\install-common.ps1","$projectRoot\tools\install.ps1","$projectRoot\tools\update.ps1" -Destination $motwSrc
+    foreach ($psName in @('install-common.ps1','install.ps1','update.ps1')) {
+        $srcFile=Join-Path $motwSrc $psName
+        Set-Content -LiteralPath $srcFile -Stream 'Zone.Identifier' -Value "[ZoneTransfer]`r`nZoneId=3"
+        Check ($null -ne (Get-Item -LiteralPath $srcFile -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)) "test fixture attached Zone.Identifier ADS to $psName"
+    }
+    $motwChanges=[ordered]@{}
+    Add-UpdateWorkerChanges $motwRoot $motwSrc $motwBackup $motwChanges
+    foreach ($stagedPath in $motwChanges.Values) {
+        Check ($null -eq (Get-Item -LiteralPath $stagedPath -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)) "Add-UpdateWorkerChanges strips Zone.Identifier ADS from $stagedPath"
+    }
+    Set-InstallationFiles $motwRoot $motwBackup $motwChanges
+    foreach ($psName in @('install-common.ps1','install.ps1','update.ps1')) {
+        $installedWorker=Join-Path "$motwRoot\addons\LfsPad\update" $psName
+        Check ($null -eq (Get-Item -LiteralPath $installedWorker -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)) "installed worker $psName has no Zone.Identifier ADS"
+    }
+    $motwZipStage=Join-Path $fixtureRoot 'motw-zip'
+    $motwZipSrc=Join-Path $motwZipStage 'src\LfsPad-1.0.4.1\tools'
+    $motwZipDest=Join-Path $motwZipStage 'dest'
+    [IO.Directory]::CreateDirectory($motwZipSrc) | Out-Null
+    [IO.Directory]::CreateDirectory($motwZipDest) | Out-Null
+    Copy-Item -LiteralPath $builtDll -Destination (Join-Path $motwZipStage 'src\LfsPad-1.0.4.1\dxgi.dll')
+    Copy-Item -LiteralPath "$motwSrc\install-common.ps1","$motwSrc\install.ps1","$motwSrc\update.ps1" -Destination $motwZipSrc
+    $motwZipPath=Join-Path $motwZipStage 'LfsPad-1.0.4.1-win32.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $motwZipStage 'src'), $motwZipPath)
+    Set-Content -LiteralPath $motwZipPath -Stream 'Zone.Identifier' -Value "[ZoneTransfer]`r`nZoneId=3"
+    Copy-UpdateEntries $motwZipPath $motwZipDest '1.0.4.1'
+    foreach ($extractedName in @('dxgi.dll','install-common.ps1','install.ps1','update.ps1')) {
+        $extractedFile=Join-Path $motwZipDest $extractedName
+        Check ([IO.File]::Exists($extractedFile) -and
+               $null -eq (Get-Item -LiteralPath $extractedFile -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)) "Copy-UpdateEntries writes $extractedName without Zone.Identifier ADS"
+    }
+
     if ($hasVerifiedGame) {
     $root=New-Fixture 'rfs-loader'
     $directInput="$root\dinput8.dll"
@@ -447,6 +529,15 @@ try {
            (Get-FileHash -LiteralPath "$csRoot\dxgi.dll").Hash -eq $currentHash -and
            [IO.File]::ReadAllText("$csRoot\data\script\autoexec.lfs").Contains('/insim 29999') -and
            (Get-FileHash -LiteralPath "$csRoot\LfsPad.ini").Hash -eq $customIniHash) 'C# Repair fixes DLL and /insim while preserving LfsPad.ini'
+
+    # Bug #13: OutSim Mode 0 in cfg.txt is detected as repairable and repaired to OutSim Mode 2.
+    [IO.File]::WriteAllText("$csRoot\cfg.txt","OutSim Mode 0`r`nOutSim Delay 1`r`nOutSim IP 0.0.0.0`r`nOutSim Port 0`r`nOutSim Opts 0`r`n")
+    $diagOutSim=[LfsPadSetup.LfsPadInstaller]::Diagnose($csRoot, $dllBytes, $true)
+    Check ($diagOutSim.CanRepair) 'C# Diagnose marks healthy install with OutSim Mode 0 as repairable'
+    $resOutSim=[LfsPadSetup.LfsPadInstaller]::InstallOrUpdate($csRoot, $payload, $false, $true)
+    Check ($resOutSim.Outcome -eq [LfsPadSetup.InstallOutcome]::Repaired -and
+           ([IO.File]::ReadAllText("$csRoot\cfg.txt") -match '(?im)^OutSim Mode 2\r?$') -and
+           ![LfsPadSetup.LfsPadInstaller]::Diagnose($csRoot, $dllBytes, $true).CanRepair) 'C# Repair enables OutSim Mode 2 and clears CanRepair'
 
     # C# Update check
     Copy-Item -LiteralPath $update -Destination "$payloadDir\dxgi.dll" -Force

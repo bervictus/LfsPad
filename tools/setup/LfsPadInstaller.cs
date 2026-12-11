@@ -1480,12 +1480,14 @@ namespace LfsPadSetup
 
             // 5. cfg.txt OutSim check (informational)
             string cfgPath = Path.Combine(root, "cfg.txt");
+            bool outSimNeedsRepair = false;
             if (File.Exists(cfgPath))
             {
                 try
                 {
                     AssertSafePath(cfgPath, false);
                     string cfgText = ReadGameText(cfgPath).Text;
+                    outSimNeedsRepair = OutSimModeZeroRegex.IsMatch(cfgText);
                     Match modeMatch = Regex.Match(cfgText, @"(?im)^OutSim Mode[ \t]+(\d+)");
                     int outSimMode = 0;
                     if (modeMatch.Success)
@@ -1546,7 +1548,7 @@ namespace LfsPadSetup
             }
 
             report.CanRepair = report.BuildVersion != null && !foreignDxgi &&
-                (!dllHealthy || !manifestValid || !inSimOk || !File.Exists(Path.Combine(root, "LfsPad.ini")));
+                (!dllHealthy || !manifestValid || !inSimOk || outSimNeedsRepair || !File.Exists(Path.Combine(root, "LfsPad.ini")));
             return report;
         }
 

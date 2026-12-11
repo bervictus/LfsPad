@@ -14,6 +14,78 @@
 #include "update_check.hpp"
 #include <cstdlib>
 #include <iostream>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+static std::array<unsigned char, 32> sha256Digest(const unsigned char *data, std::size_t len) {
+  static constexpr std::uint32_t k[64] = {
+      0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
+      0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
+      0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
+      0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
+      0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+      0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
+      0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+      0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u};
+  std::uint32_t h[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+                        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+  auto rotr = [](std::uint32_t x, unsigned n) { return (x >> n) | (x << (32 - n)); };
+  std::vector<unsigned char> msg(data, data + len);
+  msg.push_back(0x80);
+  while ((msg.size() % 64) != 56)
+    msg.push_back(0);
+  const std::uint64_t bits = std::uint64_t(len) * 8ull;
+  for (int i = 7; i >= 0; --i)
+    msg.push_back(static_cast<unsigned char>((bits >> (i * 8)) & 0xffu));
+  for (std::size_t off = 0; off < msg.size(); off += 64) {
+    std::uint32_t w[64]{};
+    for (int i = 0; i < 16; ++i) {
+      w[i] = (std::uint32_t(msg[off + i * 4]) << 24) |
+             (std::uint32_t(msg[off + i * 4 + 1]) << 16) |
+             (std::uint32_t(msg[off + i * 4 + 2]) << 8) |
+             std::uint32_t(msg[off + i * 4 + 3]);
+    }
+    for (int i = 16; i < 64; ++i) {
+      const std::uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+      const std::uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    std::uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+    for (int i = 0; i < 64; ++i) {
+      const std::uint32_t S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const std::uint32_t ch = (e & f) ^ ((~e) & g);
+      const std::uint32_t temp1 = hh + S1 + ch + k[i] + w[i];
+      const std::uint32_t S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const std::uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+      const std::uint32_t temp2 = S0 + maj;
+      hh = g;
+      g = f;
+      f = e;
+      e = d + temp1;
+      d = c;
+      c = b;
+      b = a;
+      a = temp1 + temp2;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d;
+    h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+  }
+  std::array<unsigned char, 32> out{};
+  for (int i = 0; i < 8; ++i) {
+    out[i * 4] = static_cast<unsigned char>((h[i] >> 24) & 0xffu);
+    out[i * 4 + 1] = static_cast<unsigned char>((h[i] >> 16) & 0xffu);
+    out[i * 4 + 2] = static_cast<unsigned char>((h[i] >> 8) & 0xffu);
+    out[i * 4 + 3] = static_cast<unsigned char>(h[i] & 0xffu);
+  }
+  return out;
+}
 static int checks = 0;
 void check(bool b, const char *label) {
   ++checks;
@@ -1909,6 +1981,170 @@ int main() {
     put32(mainMenuSite + 13, baseVa + mainData1);
     put32(mainMenuSite + 23, baseVa + mainData2);
 
+    // 24 optional screen, list, controls, text-dialog, and garage anchors.
+    const std::size_t modsListSite = 0x2300;
+    const std::size_t replaysListSite = 0x2340;
+    const std::size_t serversListSite = 0x2380;
+    const std::size_t controlsTabSite = 0x23D0;
+    const std::size_t controlsAssignSite = 0x2400;
+    const std::size_t nativeTextSite = 0x2440;
+    const std::size_t nativeTextDialog = 0x3300;
+    const std::size_t modsSearchClearSite = 0x2460;
+    const std::size_t garageOkSite = 0x24A0;
+    const std::size_t garageTabTarget = 0x24D0;
+    const std::size_t garageTabSite = 0x24E0;
+    const std::size_t garageViewerSite = 0x2520;
+    const std::size_t garageViewerLightTarget = 0x2560;
+    const std::size_t garageViewerLightSite = 0x2570;
+    const std::size_t garageViewerLodTarget = 0x25A0;
+    const std::size_t garageViewerLodSite = 0x25B0;
+    const std::size_t garageViewerSliderTarget = 0x25E0;
+    const std::size_t garageViewerSliderSite = 0x25F0;
+    const std::size_t garageSetup1Site = 0x2620;
+    const std::size_t garageSetup2Target = 0x2660;
+    const std::size_t garageSetup2Site = 0x2670;
+    const std::size_t garagePresetSite = 0x26F0;
+    const std::size_t garageColourTarget = 0x2700;
+    const std::size_t garageColourSite = 0x2710;
+    const std::size_t garageColourSlider1Target = 0x2780;
+    const std::size_t garageColourSlider1Site = 0x2790;
+    const std::size_t garageColourSlider2Target = 0x27B0;
+    const std::size_t garageColourSlider2Site = 0x27C0;
+    const std::size_t garageSkinPrefixTarget = 0x27F0;
+    const std::size_t garageSkinPrefixSite = 0x2800;
+    const std::size_t garageSkinsOpenTarget = 0x2820;
+    const std::size_t garageSkinsOpenSite = 0x2830;
+    const std::size_t garageSkinsModalSite = 0x2860;
+    const std::size_t garageSkinsRowSite = 0x2890;
+    const std::size_t autoClutchTarget = 0x28B0;
+    const std::size_t autoClutchSite = 0x28C0;
+
+    auto writeBytes = [&](std::size_t off, std::initializer_list<unsigned char> bytes) {
+      std::copy(bytes.begin(), bytes.end(), pe.data() + off);
+    };
+    writeBytes(modsListSite, {
+        0x55, 0x8B, 0xEC, 0xA1, 0, 0, 0, 0, 0x85, 0xC0, 0x74, 0x4D, 0x8B, 0x4D,
+        0x10, 0x3B, 0x0D, 0, 0, 0, 0, 0x7D, 0x42, 0x56, 0x69, 0xF1, 0xC4, 0x00,
+        0x00, 0x00, 0x03, 0xF0, 0x80, 0x7E, 0x03, 0x00, 0x75, 0x32, 0x8D, 0x4E, 0x04});
+    writeBytes(replaysListSite, {
+        0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x81, 0xEC, 0xB4, 0x00, 0x00,
+        0x00, 0x53, 0x8B, 0x5D, 0x10, 0x56, 0x57, 0x8B, 0x7D, 0x08, 0x39,
+        0x5F, 0x3C, 0x75, 0x14, 0x6A, 0x00, 0x6A, 0x00, 0x57, 0xE8});
+    writeBytes(serversListSite, {
+        0x55, 0x8B, 0xEC, 0x53, 0x8B, 0x5D, 0x08, 0x57, 0x80, 0x7B, 0x34, 0x00, 0x74, 0x21,
+        0xE8, 0, 0, 0, 0, 0x8B, 0xCB, 0xE8, 0, 0, 0, 0, 0x33, 0xD2,
+        0x6A, 0x02, 0x6A, 0x00, 0x8D, 0x4A, 0x60, 0xE8, 0, 0, 0, 0, 0x83, 0xC4,
+        0x08, 0xC6, 0x43, 0x34, 0x00, 0x69, 0x7D, 0x10, 0x94, 0x00, 0x00, 0x00});
+    writeBytes(controlsTabSite, {
+        0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x10, 0xA3, 0, 0, 0, 0, 0x8B,
+        0x45, 0x08, 0xC7, 0x40, 0x34, 0xFF, 0xFF, 0xFF, 0xFF, 0x5D, 0xC3});
+    writeBytes(controlsAssignSite, {
+        0x55, 0x8B, 0xEC, 0x8B, 0x4D, 0x08, 0x33, 0xD2, 0x8B, 0x45, 0x10, 0x89, 0x41,
+        0x2C, 0x66, 0x90, 0x80, 0xBA, 0, 0, 0, 0, 0x00, 0x0F, 0x95, 0xC0,
+        0x88, 0x44, 0x11, 0x3C, 0x42, 0x81, 0xFA, 0xA0, 0x05, 0x00, 0x00});
+    writeBytes(nativeTextSite, {
+        0x0F, 0x45, 0xC8, 0xC7, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0x89, 0x0D});
+    put32(nativeTextSite + 5, baseVa + modal);
+    put32(nativeTextSite + 9, baseVa + nativeTextDialog);
+    writeBytes(modsSearchClearSite, {
+        0x55, 0x8B, 0xEC, 0x51, 0x83, 0x7D, 0x10, 0x01, 0xB9, 0, 0, 0, 0, 0xB8, 0,
+        0, 0, 0, 0x0F, 0x45, 0xC1, 0xC6, 0x00, 0x00, 0xE8, 0, 0, 0, 0, 0xE8,
+        0, 0, 0, 0, 0x8B, 0x4D, 0x08, 0x0F, 0xB6, 0x41, 0x3C, 0x39, 0x45, 0x10});
+    writeBytes(garageOkSite, {
+        0x55, 0x8B, 0xEC, 0x51, 0x8B, 0x0D, 0, 0, 0, 0, 0x8B, 0xC1, 0x2B, 0x05,
+        0, 0, 0, 0, 0x56, 0x57, 0x3D, 0xE8, 0x03, 0x00, 0x00, 0x0F, 0x82});
+    writeBytes(garageTabSite, {
+        0xB8, 0, 0, 0, 0, 0xBA, 0, 0, 0, 0,
+        0x83, 0xFF, 0x08, 0x75, 0x04, 0x85, 0xC9, 0x75, 0x7D, 0x3B, 0x3D, 0,
+        0, 0, 0, 0x0F, 0x28, 0xC2, 0x68, 0, 0, 0, 0, 0x0F, 0x45, 0xC2});
+    put32(garageTabSite + 1, baseVa + selectedColour);
+    put32(garageTabSite + 6, baseVa + paletteBlack);
+    put32(garageTabSite + 29, baseVa + garageTabTarget);
+    writeBytes(garageViewerSite, {
+        0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x20, 0x53, 0x8B, 0x1D, 0, 0, 0, 0, 0x56, 0x57,
+        0x85, 0xDB, 0x74, 0x08, 0x8D, 0xBB, 0x94, 0x02, 0x00, 0x00, 0xEB, 0x02, 0x33, 0xFF, 0x83,
+        0x7D, 0x10, 0x00, 0x8B, 0x75, 0x08, 0xC6, 0x86, 0x42, 0x02, 0x00, 0x00, 0x00, 0x0F, 0x84});
+    writeBytes(garageViewerLightSite, {
+        0x3B, 0x3D, 0, 0, 0, 0, 0xF3, 0x0F, 0x58, 0xD1, 0x68, 0, 0, 0, 0,
+        0xB8, 0, 0, 0, 0, 0x8B, 0xD7, 0x0F, 0x45, 0xC3});
+    put32(garageViewerLightSite + 11, baseVa + garageViewerLightTarget);
+    put32(garageViewerLightSite + 16, baseVa + selectedColour);
+    writeBytes(garageViewerLodSite, {
+        0x0F, 0xB6, 0x86, 0x44, 0x02, 0x00, 0x00, 0x8D, 0x57, 0x01, 0x68, 0,
+        0, 0, 0, 0x3B, 0xF8, 0xB9, 0, 0, 0, 0,
+        0xB8, 0, 0, 0, 0, 0x0F, 0x45, 0xC8});
+    put32(garageViewerLodSite + 11, baseVa + garageViewerLodTarget);
+    put32(garageViewerLodSite + 18, baseVa + selectedColour);
+    put32(garageViewerLodSite + 23, baseVa + paletteBlack);
+    writeBytes(garageViewerSliderSite, {
+        0x68, 0, 0, 0, 0, 0x6A, 0x02, 0xF3, 0x0F, 0x10, 0x40, 0x18, 0x0F, 0x28,
+        0xD9, 0xF3, 0x0F, 0x59, 0x05, 0, 0, 0, 0, 0x68, 0x80, 0x00, 0x00, 0x00});
+    put32(garageViewerSliderSite + 1, baseVa + garageViewerSliderTarget);
+    writeBytes(garageSetup1Site, {
+        0x55, 0x8B, 0xEC, 0x51, 0x8B, 0x4D, 0x10, 0x33, 0xD2, 0xE8, 0, 0, 0, 0, 0x59, 0x5D,
+        0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC,
+        0x55, 0x8B, 0xEC, 0x51, 0x8B, 0x4D, 0x08, 0x56, 0x69, 0x75, 0x10, 0x84, 0x00, 0x00, 0x00});
+    writeBytes(garageSetup2Site, {
+        0xBA, 0, 0, 0, 0, 0x81, 0xC1, 0, 0, 0, 0,
+        0x85, 0xF6, 0xF3, 0x0F, 0x11, 0x41, 0x04, 0xF3, 0x0F, 0x58, 0xC2, 0x89, 0x41, 0x14,
+        0xB8, 0, 0, 0, 0, 0x0F, 0x44, 0xC2, 0xC7, 0x01, 0x00, 0x00, 0x40,
+        0x3F, 0xF3, 0x0F, 0x11, 0x49, 0x08, 0x89, 0x59, 0x10, 0xF3, 0x0F, 0x11, 0x41, 0x0C,
+        0xC7, 0x41, 0x18, 0x00, 0x00, 0x00, 0x00, 0xC7, 0x41, 0x1C, 0x00, 0x00, 0x00, 0x00,
+        0xC7, 0x41, 0x20, 0x00, 0x00, 0x00, 0x00, 0xC7, 0x41, 0x24, 0x00, 0x00, 0x00, 0x00,
+        0x89, 0x41, 0x28, 0x89, 0x79, 0x2C, 0xC7, 0x41, 0x30, 0, 0, 0, 0, 0xFF,
+        0x05, 0, 0, 0, 0, 0xE8});
+    put32(garageSetup2Site + 1, baseVa + paletteBlack);
+    put32(garageSetup2Site + 7, baseVa + buttonTable);
+    put32(garageSetup2Site + 26, baseVa + selectedColour);
+    put32(garageSetup2Site + 89, baseVa + garageSetup2Target);
+    put32(garageSetup2Site + 95, baseVa + buttonCount);
+    writeBytes(garagePresetSite, {
+        0x55, 0x8B, 0xEC, 0x33, 0xD2, 0x8B, 0x4D, 0x10, 0x5D, 0xE9});
+    writeBytes(garageColourSite, {
+        0x85, 0xD2, 0xBA, 0, 0, 0, 0, 0xF3, 0x0F, 0x11, 0x41, 0x04, 0xF3, 0x0F,
+        0x58, 0x05, 0, 0, 0, 0, 0x89, 0x41, 0x14, 0xB8, 0, 0, 0, 0,
+        0x0F, 0x44, 0xC2, 0xC7, 0x01, 0x33, 0x33, 0x73, 0xBF, 0xF3, 0x0F, 0x11, 0x49, 0x08, 0x89,
+        0x59, 0x10, 0xF3, 0x0F, 0x11, 0x41, 0x0C, 0xC7, 0x41, 0x18, 0x00, 0x00, 0x00, 0x00, 0xC7,
+        0x41, 0x1C, 0x00, 0x00, 0x00, 0x00, 0xC7, 0x41, 0x20, 0x00, 0x00, 0x00, 0x00, 0xC7, 0x41,
+        0x24, 0x00, 0x00, 0x00, 0x00, 0x89, 0x41, 0x28, 0x89, 0x79, 0x2C, 0xC7, 0x41, 0x30, 0,
+        0, 0, 0, 0xFF, 0x05, 0, 0, 0, 0, 0xE8});
+    put32(garageColourSite + 3, baseVa + paletteBlack);
+    put32(garageColourSite + 24, baseVa + selectedColour);
+    put32(garageColourSite + 87, baseVa + garageColourTarget);
+    put32(garageColourSite + 93, baseVa + buttonCount);
+    writeBytes(garageColourSlider1Site, {
+        0x8B, 0x7C, 0x24, 0x5C, 0x85, 0xC9, 0x74, 0x05, 0x83, 0xC7, 0x20, 0xEB, 0x03,
+        0x83, 0xC7, 0x10, 0x85, 0xC9, 0xB8, 0, 0, 0, 0, 0x0F, 0x45, 0xC2});
+    put32(garageColourSlider1Site + 19, baseVa + garageColourSlider1Target);
+    writeBytes(garageColourSlider2Site, {
+        0xF3, 0x0F, 0x10, 0x05, 0, 0, 0, 0, 0xBA, 0, 0,
+        0, 0, 0xF3, 0x0F, 0x11, 0x44, 0x24, 0x34, 0xF3, 0x0F, 0x10,
+        0x05, 0, 0, 0, 0, 0xF3, 0x0F, 0x11, 0x44, 0x24, 0x38});
+    put32(garageColourSlider2Site + 9, baseVa + garageColourSlider2Target);
+    writeBytes(garageSkinPrefixSite, {
+        0xF3, 0x0F, 0x11, 0x44, 0x24, 0x14, 0x68, 0, 0, 0, 0,
+        0x68, 0, 0, 0, 0, 0x6A, 0x00, 0x6A, 0x00, 0x6A,
+        0x00, 0x50, 0x51, 0x8B, 0xCE, 0xC7, 0x04, 0x24, 0x0B, 0xD7, 0x63, 0x3F, 0xE8});
+    put32(garageSkinPrefixSite + 7, baseVa + garageSkinPrefixTarget);
+    put32(garageSkinPrefixSite + 12, baseVa + paletteBlack);
+    writeBytes(garageSkinsOpenSite, {
+        0xF3, 0x0F, 0x10, 0x4C, 0x24, 0x14, 0x33, 0xD2, 0x68, 0, 0, 0, 0,
+        0x68, 0, 0, 0, 0, 0x6A, 0x00, 0x6A, 0x00, 0x6A, 0x00, 0x50,
+        0x51, 0x8B, 0xCE, 0xC7, 0x04, 0x24, 0x0B, 0xD7, 0x63, 0x3F, 0xE8});
+    put32(garageSkinsOpenSite + 9, baseVa + garageSkinsOpenTarget);
+    put32(garageSkinsOpenSite + 14, baseVa + paletteBlack);
+    writeBytes(garageSkinsModalSite, {
+        0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x8B, 0x45, 0x10, 0x83, 0xE8, 0x01, 0x74, 0x1B, 0x83, 0xE8,
+        0x01, 0x75, 0x28, 0x8B, 0x4D, 0x08, 0xC7, 0x81, 0xC0, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00});
+    writeBytes(garageSkinsRowSite, {
+        0x55, 0x8B, 0xEC, 0x53, 0x56, 0x8B, 0x75, 0x08, 0x57, 0x8B, 0x7D,
+        0x10, 0x69, 0xD7, 0x84, 0x00, 0x00, 0x00, 0x03, 0x56, 0x38});
+    writeBytes(autoClutchSite, {
+        0x68, 0, 0, 0, 0, 0x68, 0, 0, 0, 0,
+        0x6A, 0x17, 0xFF, 0x75, 0x14, 0x50, 0xFF, 0x75, 0x10, 0x51, 0x8B, 0xCF});
+    put32(autoClutchSite + 1, baseVa + autoClutchTarget);
+    put32(autoClutchSite + 6, baseVa + paletteBlack);
+
     LfsBuildProfile scanned;
     check(discoverLfsProfileFromImage(pe.data(), pe.size(), baseVa, scanned) &&
               std::string(scanned.version) == "auto (AoB)" &&
@@ -1935,19 +2171,71 @@ int main() {
               scanned.modal == modal &&
               scanned.exitFlag == exitFlag &&
               scanned.raceMenuCallback == raceMenuSite &&
-              scanned.mainMenuCallback == mainMenuSite,
-          "AoB PE32 scanner extracts all 22 native Options, exitFlag, raceMenuCallback, and mainMenuCallback RVAs accurately");
+              scanned.mainMenuCallback == mainMenuSite &&
+              scanned.modsListCallback == modsListSite &&
+              scanned.replaysListCallback == replaysListSite &&
+              scanned.serversListCallback == serversListSite &&
+              scanned.controlsTabCallback == controlsTabSite &&
+              scanned.controlsAssignCallback == controlsAssignSite &&
+              scanned.nativeTextDialog == nativeTextDialog &&
+              scanned.modsSearchClearCallback == modsSearchClearSite &&
+              scanned.garageOkCallback == garageOkSite &&
+              scanned.garageTabCallback == garageTabTarget &&
+              scanned.garageViewerCallback == garageViewerSite &&
+              scanned.garageViewerLightCallback == garageViewerLightTarget &&
+              scanned.garageViewerLodCallback == garageViewerLodTarget &&
+              scanned.garageViewerSlider == garageViewerSliderTarget &&
+              scanned.garageSetupCallback1 == garageSetup1Site &&
+              scanned.garageSetupCallback2 == garageSetup2Target &&
+              scanned.garagePresetCallback == garagePresetSite &&
+              scanned.garageColourCallback == garageColourTarget &&
+              scanned.garageColourSlider1 == garageColourSlider1Target &&
+              scanned.garageColourSlider2 == garageColourSlider2Target &&
+              scanned.garageSkinPrefixCallback == garageSkinPrefixTarget &&
+              scanned.garageSkinsOpenCallback == garageSkinsOpenTarget &&
+              scanned.garageSkinsModalCallback == garageSkinsModalSite &&
+              scanned.garageSkinsRowCallback == garageSkinsRowSite &&
+              scanned.autoClutchCallback == autoClutchTarget,
+          "AoB PE32 scanner extracts all core and 24 optional RVAs accurately");
 
-    // Missing optional anchors (exitFlag, raceMenuCallback, mainMenuCallback) still succeed cleanly.
-    pe[exitSite] = 0x90;
-    pe[raceMenuSite] = 0x90;
-    pe[mainMenuSite] = 0x90;
+    // Missing optional anchors (including all 24 newly added optional anchors) still succeed cleanly.
+    for (std::size_t optSite : {exitSite, raceMenuSite, mainMenuSite, modsListSite,
+                                replaysListSite, serversListSite, controlsTabSite,
+                                controlsAssignSite, nativeTextSite, modsSearchClearSite,
+                                garageOkSite, garageTabSite, garageViewerSite,
+                                garageViewerLightSite, garageViewerLodSite,
+                                garageViewerSliderSite, garageSetup1Site, garageSetup2Site,
+                                garagePresetSite, garageColourSite, garageColourSlider1Site,
+                                garageColourSlider2Site, garageSkinPrefixSite,
+                                garageSkinsOpenSite, garageSkinsModalSite,
+                                garageSkinsRowSite, autoClutchSite}) {
+      pe[optSite] = 0x90;
+    }
     LfsBuildProfile noExitScanned;
     check(discoverLfsProfileFromImage(pe.data(), pe.size(), baseVa, noExitScanned) &&
               noExitScanned.exitFlag == 0 && noExitScanned.raceMenuCallback == 0 &&
               noExitScanned.mainMenuCallback == 0 &&
+              noExitScanned.modsListCallback == 0 && noExitScanned.replaysListCallback == 0 &&
+              noExitScanned.serversListCallback == 0 && noExitScanned.controlsTabCallback == 0 &&
+              noExitScanned.controlsAssignCallback == 0 && noExitScanned.nativeTextDialog == 0 &&
+              noExitScanned.modsSearchClearCallback == 0 && noExitScanned.garageOkCallback == 0 &&
+              noExitScanned.garageTabCallback == 0 && noExitScanned.garageViewerCallback == 0 &&
+              noExitScanned.garageViewerLightCallback == 0 &&
+              noExitScanned.garageViewerLodCallback == 0 &&
+              noExitScanned.garageViewerSlider == 0 &&
+              noExitScanned.garageSetupCallback1 == 0 &&
+              noExitScanned.garageSetupCallback2 == 0 &&
+              noExitScanned.garagePresetCallback == 0 &&
+              noExitScanned.garageColourCallback == 0 &&
+              noExitScanned.garageColourSlider1 == 0 &&
+              noExitScanned.garageColourSlider2 == 0 &&
+              noExitScanned.garageSkinPrefixCallback == 0 &&
+              noExitScanned.garageSkinsOpenCallback == 0 &&
+              noExitScanned.garageSkinsModalCallback == 0 &&
+              noExitScanned.garageSkinsRowCallback == 0 &&
+              noExitScanned.autoClutchCallback == 0 &&
               noExitScanned.optionsRender == optionsRender,
-          "AoB PE32 scanner allows missing optional anchors while preserving core RVAs");
+          "AoB PE32 scanner tolerates missing optional anchors while preserving core RVAs");
 
     // Structural pause-menu fallback inference tests
     struct TestNativeItem {
@@ -2301,6 +2589,318 @@ int main() {
               placedAbove + kbHeight <= searchTopPx - 15.f &&
               keyboardTopPosition(320.f, 300.f, true, centerDialog) == 14.f,
           "keyboardTopPosition stays at bottom unless it would cover a bottom text box");
+  }
+
+  // Milestone D (1.0.4.1) regression tests:
+  {
+    // 1.0.4.1 version compatibility checks.
+    std::string verOut, hashOut;
+    const std::string hotfixHash(64, 'f');
+    check(validUpdateVersion("1.0.4.1") &&
+              parseUpdateOfferPayload("offer 1.0.4.1 " + hotfixHash, verOut, hashOut) &&
+              verOut == "1.0.4.1" && hashOut == hotfixHash,
+          "1.0.4.1 4-part hotfix version validates and parses cleanly");
+
+#ifdef _WIN32
+    // Read-only PE-mapped AoB verification against C:\LFS\LFS.exe (guarded so CI stays green).
+    HANDLE lfsFile = CreateFileW(L"C:\\LFS\\LFS.exe", GENERIC_READ,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (lfsFile != INVALID_HANDLE_VALUE) {
+      LARGE_INTEGER fileSize{};
+      std::vector<unsigned char> raw;
+      if (GetFileSizeEx(lfsFile, &fileSize) && fileSize.QuadPart > 0 &&
+          fileSize.QuadPart <= 128LL * 1024 * 1024) {
+        raw.resize(std::size_t(fileSize.QuadPart));
+        std::size_t totalRead = 0;
+        while (totalRead < raw.size()) {
+          DWORD chunk = 0;
+          const DWORD toRead = DWORD(std::min<std::size_t>(raw.size() - totalRead, 1u << 20));
+          if (!ReadFile(lfsFile, raw.data() + totalRead, toRead, &chunk, nullptr) || chunk == 0)
+            break;
+          totalRead += chunk;
+        }
+        raw.resize(totalRead);
+      }
+      CloseHandle(lfsFile);
+      if (raw.size() >= 0x100 && readLe16(raw.data()) == 0x5A4D) {
+        const std::uint32_t peOff = readLe32(raw.data() + 0x3C);
+        if (peOff >= 0x40 && peOff <= raw.size() - 0xF8 &&
+            readLe32(raw.data() + peOff) == 0x00004550) {
+          const std::uint16_t numSec = readLe16(raw.data() + peOff + 6);
+          const std::uint16_t optSize = readLe16(raw.data() + peOff + 20);
+          const std::size_t optOff = std::size_t(peOff) + 24;
+          if (optSize >= 0x60 && optOff + optSize <= raw.size() &&
+              readLe16(raw.data() + optOff) == 0x010B) {
+            const std::uint32_t sizeOfImage = readLe32(raw.data() + optOff + 56);
+            const std::uint32_t sizeOfHeaders = readLe32(raw.data() + optOff + 60);
+            const std::size_t secTable = optOff + optSize;
+            if (sizeOfImage >= 0x1000 && sizeOfImage <= 256u * 1024u * 1024u &&
+                secTable + std::size_t(numSec) * 40 <= raw.size()) {
+              std::vector<unsigned char> mapped(sizeOfImage, 0);
+              const std::size_t hdrCopy =
+                  std::min<std::size_t>({sizeOfHeaders, raw.size(), mapped.size()});
+              std::memcpy(mapped.data(), raw.data(), hdrCopy);
+              for (std::uint16_t s = 0; s < numSec; ++s) {
+                const unsigned char *sec = raw.data() + secTable + std::size_t(s) * 40;
+                const std::uint32_t va = readLe32(sec + 12);
+                const std::uint32_t rsize = readLe32(sec + 16);
+                const std::uint32_t rptr = readLe32(sec + 20);
+                if (rsize && rptr < raw.size() && va < mapped.size()) {
+                  const std::size_t copyLen =
+                      std::min<std::size_t>({rsize, raw.size() - rptr, mapped.size() - va});
+                  std::memcpy(mapped.data() + va, raw.data() + rptr, copyLen);
+                }
+              }
+              LfsBuildProfile liveDiscovered;
+              check(discoverLfsProfileFromImage(mapped.data(), mapped.size(), 0, liveDiscovered),
+                    "read-only PE-mapped C:\\LFS\\LFS.exe AoB discovery succeeds");
+              const auto digest = sha256Digest(raw.data(), raw.size());
+              if (digest == lfsProfiles[5].sha256) {
+                const auto &ref = lfsProfiles[5];
+                check(liveDiscovered.buttonCount == ref.buttonCount &&
+                          liveDiscovered.buttonTable == ref.buttonTable &&
+                          liveDiscovered.modal == ref.modal &&
+                          liveDiscovered.exitFlag == ref.exitFlag &&
+                          liveDiscovered.nativeTextDialog == ref.nativeTextDialog &&
+                          liveDiscovered.selectedColour == ref.selectedColour &&
+                          liveDiscovered.optionsWindow == ref.optionsWindow &&
+                          liveDiscovered.optionsRoot == ref.optionsRoot &&
+                          liveDiscovered.optionsRender == ref.optionsRender &&
+                          liveDiscovered.optionsSelect == ref.optionsSelect &&
+                          liveDiscovered.optionsRenderOperand == ref.optionsRenderOperand &&
+                          liveDiscovered.optionsSelectOperand == ref.optionsSelectOperand &&
+                          liveDiscovered.optionsNativeSelect == ref.optionsNativeSelect &&
+                          liveDiscovered.optionsSelected == ref.optionsSelected &&
+                          liveDiscovered.optionsDisplayed == ref.optionsDisplayed &&
+                          liveDiscovered.windowClose == ref.windowClose &&
+                          liveDiscovered.windowKey == ref.windowKey &&
+                          liveDiscovered.windowMouse == ref.windowMouse &&
+                          liveDiscovered.windowAttachChild == ref.windowAttachChild &&
+                          liveDiscovered.buttonRegister == ref.buttonRegister &&
+                          liveDiscovered.paletteHeader == ref.paletteHeader &&
+                          liveDiscovered.paletteNormal == ref.paletteNormal &&
+                          liveDiscovered.paletteBlack == ref.paletteBlack &&
+                          liveDiscovered.mainMenuCallback == ref.mainMenuCallback &&
+                          liveDiscovered.raceMenuCallback == ref.raceMenuCallback &&
+                          liveDiscovered.controlsTabCallback == ref.controlsTabCallback &&
+                          liveDiscovered.controlsAssignCallback == ref.controlsAssignCallback &&
+                          liveDiscovered.autoClutchCallback == ref.autoClutchCallback &&
+                          liveDiscovered.garageOkCallback == ref.garageOkCallback &&
+                          liveDiscovered.garageTabCallback == ref.garageTabCallback &&
+                          liveDiscovered.garageViewerCallback == ref.garageViewerCallback &&
+                          liveDiscovered.garageSkinsOpenCallback == ref.garageSkinsOpenCallback &&
+                          liveDiscovered.garageSkinPrefixCallback == ref.garageSkinPrefixCallback &&
+                          liveDiscovered.garageSkinsModalCallback == ref.garageSkinsModalCallback &&
+                          liveDiscovered.garageSkinsRowCallback == ref.garageSkinsRowCallback &&
+                          liveDiscovered.garageSetupCallback1 == ref.garageSetupCallback1 &&
+                          liveDiscovered.garageSetupCallback2 == ref.garageSetupCallback2 &&
+                          liveDiscovered.garageColourCallback == ref.garageColourCallback &&
+                          liveDiscovered.garagePresetCallback == ref.garagePresetCallback &&
+                          liveDiscovered.garageViewerLightCallback == ref.garageViewerLightCallback &&
+                          liveDiscovered.garageViewerLodCallback == ref.garageViewerLodCallback &&
+                          liveDiscovered.garageColourSlider1 == ref.garageColourSlider1 &&
+                          liveDiscovered.garageColourSlider2 == ref.garageColourSlider2 &&
+                          liveDiscovered.garageViewerSlider == ref.garageViewerSlider &&
+                          liveDiscovered.modsSearchClearCallback == ref.modsSearchClearCallback &&
+                          liveDiscovered.replaysListCallback == ref.replaysListCallback &&
+                          liveDiscovered.serversListCallback == ref.serversListCallback &&
+                          liveDiscovered.modsListCallback == ref.modsListCallback,
+                      "read-only C:\\LFS\\LFS.exe (0.8C45) AoB matches lfsProfiles[5] RVAs");
+              }
+            }
+          }
+        }
+      }
+    }
+#endif
+
+    // Bug #1: Structural scrollbar (type == 42) fallback list detection (zero list RVAs).
+    struct TestNative {
+      Rect rect{};
+      unsigned value = 0, text = 0, extra = 0, style = 0;
+      unsigned char type = 0;
+      unsigned owner = 0, callback = 0;
+    };
+    const std::uintptr_t listModal = 0x550000u;
+    auto pushNativeItem = [](std::vector<TestNative> &natives, std::vector<Item> &outItems,
+                             Rect r, unsigned val, unsigned char type, unsigned owner,
+                             unsigned cb) {
+      const int id = int(natives.size());
+      natives.push_back({r, val, val + 1u, 0, 0, type, owner, cb});
+      if (owner && cb && validMenuRect(r))
+        outItems.push_back({r, id, cb ^ unsigned(id), type, false, false});
+    };
+    // 1a. 1-column list after an empty type-42 scrollbar, ignoring narrow/non-uniform/unrelated items.
+    {
+      std::vector<TestNative> natives;
+      std::vector<Item> listItems;
+      // Empty scrollbar (no qualifying type-0 items adjacent) must be skipped.
+      natives.push_back({{0.80f, -0.80f, 0.84f, -0.40f}, 0, 0, 3, 10, 42, unsigned(listModal), 0});
+      // Valid scrollbar for 3 visible rows (first=2, visible=3, total=18).
+      natives.push_back({{0.40f, -0.20f, 0.44f, 0.40f}, 0, 2, 5, 18, 42, unsigned(listModal), 0});
+      // Unrelated modal-owned header/button outside scrollbar band and non-uniform button.
+      pushNativeItem(natives, listItems, {-0.50f, -0.60f, 0.30f, -0.50f}, 0, 0, unsigned(listModal), 0x1111u);
+      pushNativeItem(natives, listItems, {-0.50f, -0.15f, -0.40f, -0.05f}, 1, 0, unsigned(listModal), 0x2222u);
+      // Narrow row buttons (width 0.08) + wide name column (width 0.70) matching visibleCount=3.
+      for (int row = 0; row < 3; ++row) {
+        const float t = -0.15f + row * 0.16f;
+        pushNativeItem(natives, listItems, {-0.50f, t, 0.20f, t + 0.12f}, unsigned(row), 0, unsigned(listModal), 0x3333u);
+        pushNativeItem(natives, listItems, {0.22f, t, 0.30f, t + 0.12f}, unsigned(row), 0, unsigned(listModal), 0x4444u);
+      }
+      // Wrong owner and wrong type items inside band must be ignored.
+      pushNativeItem(natives, listItems, {-0.50f, 0.34f, 0.20f, 0.44f}, 99, 0, 0x999999u, 0x3333u);
+      pushNativeItem(natives, listItems, {-0.50f, 0.34f, 0.20f, 0.44f}, 99, 5, unsigned(listModal), 0x3333u);
+      const auto fb = detectFallbackScrollbarList(natives.data(), int(natives.size()), listModal, listItems);
+      check(fb.found && !fb.isGrid && fb.columns == 1 && fb.first == 2 && fb.visible == 3 &&
+                fb.total == 18 && fb.itemIndices.size() == 3 &&
+                natives[listItems[fb.itemIndices[0]].id].callback == 0x3333u,
+            "fallback scrollbar detects 1-column list, skips empty bar, and prefers wider name column");
+    }
+    // 1b. Multi-column grid (Mods-style 2x2 grid) computes columns automatically.
+    {
+      std::vector<TestNative> natives;
+      std::vector<Item> gridItems;
+      natives.push_back({{0.60f, -0.30f, 0.64f, 0.30f}, 0, 4, 8, 24, 42, unsigned(listModal), 0});
+      for (int row = 0; row < 2; ++row) {
+        for (int col = 0; col < 2; ++col) {
+          const float l = -0.40f + col * 0.45f;
+          const float t = -0.25f + row * 0.25f;
+          pushNativeItem(natives, gridItems, {l, t, l + 0.40f, t + 0.20f}, unsigned(row * 2 + col), 0,
+                         unsigned(listModal), 0x5555u);
+        }
+      }
+      const auto fb = detectFallbackScrollbarList(natives.data(), int(natives.size()), listModal, gridItems);
+      check(fb.found && fb.isGrid && fb.columns == 2 && fb.first == 4 && fb.visible == 4 &&
+                fb.total == 24 && fb.itemIndices.size() == 4,
+            "fallback scrollbar detects multi-column grid and computes columns automatically");
+    }
+    // 1c. Rejects non-uniform items / zero valid bars cleanly.
+    {
+      std::vector<TestNative> natives;
+      std::vector<Item> badItems;
+      natives.push_back({{0.60f, -0.30f, 0.64f, 0.30f}, 0, 0, 2, 10, 42, unsigned(listModal), 0});
+      pushNativeItem(natives, badItems, {-0.40f, -0.20f, 0.10f, -0.10f}, 0, 0, unsigned(listModal), 0x6666u);
+      pushNativeItem(natives, badItems, {-0.40f,  0.00f, 0.35f,  0.10f}, 1, 0, unsigned(listModal), 0x6666u);
+      const auto fb = detectFallbackScrollbarList(natives.data(), int(natives.size()), listModal, badItems);
+      check(!fb.found, "fallback scrollbar rejects non-uniform items");
+    }
+
+    // Bug #2: layoutChanged focus restoration gating.
+    check(!shouldRestoreListFocus(true, true, false, false, true, false, 3, 10) &&
+              shouldRestoreListFocus(true, true, false, false, true, true, 3, 10) &&
+              shouldRestoreListFocus(true, true, false, false, true, false, -1, 10) &&
+              shouldRestoreListFocus(true, true, false, false, true, false, 10, 10) &&
+              shouldRestoreListFocus(true, true, false, true, false, false, 3, 10) &&
+              !shouldRestoreListFocus(true, true, true, true, true, true, 3, 10) &&
+              !shouldRestoreListFocus(false, true, false, true, true, true, 3, 10),
+          "shouldRestoreListFocus only restores on layoutChanged when focus was in list or out-of-bounds");
+
+    // Bug #4: raceMenu focus + finishHold preservation vs enteredRaceMenu fallback.
+    {
+      std::vector<TestNative> natives = {
+          {{-0.2f, -0.4f, 0.2f, -0.3f}, 0, 0, 0, 0, 5, unsigned(listModal), 0x48ec00u}, // 0: Resume
+          {{-0.2f, -0.2f, 0.2f, -0.1f}, 1, 0, 0, 0, 5, unsigned(listModal), 0x48ec00u}, // 1: New dynamic item
+          {{-0.2f,  0.0f, 0.2f,  0.1f}, 5, 0, 0, 0, 3, unsigned(listModal), 0x48ec00u}, // 2: Finish
+      };
+      std::vector<Item> raceItems = {
+          {natives[0].rect, 0, 1, 5},
+          {natives[1].rect, 1, 2, 5},
+          {natives[2].rect, 2, 3, 3},
+      };
+      const NativeItemIdentity prevFinish{unsigned(listModal), 0x48ec00u, 3, 5, true};
+      const auto entered = resolveRaceMenuSelection(true, prevFinish, raceItems, natives.data(),
+                                                    int(natives.size()), 0);
+      const auto preserved = resolveRaceMenuSelection(false, prevFinish, raceItems, natives.data(),
+                                                      int(natives.size()), 0);
+      const NativeItemIdentity prevMissing{unsigned(listModal), 0x48ec00u, 5, 99, true};
+      const auto fallback = resolveRaceMenuSelection(false, prevMissing, raceItems, natives.data(),
+                                                     int(natives.size()), 0);
+      const std::vector<Item> emptyItems;
+      const auto emptyRes = resolveRaceMenuSelection(false, prevMissing, emptyItems, natives.data(),
+                                                     int(natives.size()), 0);
+      check(entered.selected == 0 && !entered.raceFocusPreserved &&
+                preserved.selected == 2 && preserved.raceFocusPreserved &&
+                fallback.selected == 0 && !fallback.raceFocusPreserved &&
+                emptyRes.selected == -1 && !emptyRes.raceFocusPreserved &&
+                !shouldResetFrameInputs(true, preserved.raceFocusPreserved, false) &&
+                shouldResetFrameInputs(true, entered.raceFocusPreserved, false) &&
+                shouldResetFrameInputs(true, preserved.raceFocusPreserved, true),
+            "raceMenu preserves matching native item and finishHold without interrupting dynamic layout changes");
+    }
+
+    // Bug #5: pedalsArmed neutral threshold.
+    check(pedalNeutralThreshold(0.f) == 30 &&
+              pedalNeutralThreshold(0.05f) == 30 &&
+              pedalNeutralThreshold(0.15f) == 38 &&
+              pedalsWithinNeutral(30, 15, 0.f) &&
+              !pedalsWithinNeutral(31, 0, 0.f) &&
+              pedalsWithinNeutral(38, 38, 0.15f) &&
+              !pedalsWithinNeutral(39, 0, 0.15f),
+          "pedalsWithinNeutral uses max(30, round(triggerDeadzone * 255)) threshold");
+
+    // Bug #6: quickButtonSupported vs onTrackBase.
+    {
+      const bool base = isOnTrackBase(true, false, false, false, true, false, 1, 0, true, true, false);
+      const bool xinputQuick = isQuickButtonSupported(false, false);
+      const bool psQuick = isQuickButtonSupported(true, knownPlayStationButtonLayout(0x0ce6054c));
+      const bool genericDiQuick = isQuickButtonSupported(true, knownPlayStationButtonLayout(0x046dc29a));
+      check(base && xinputQuick && psQuick && !genericDiQuick &&
+                !isOnTrackBase(true, true, false, false, true, false, 1, 0, true, true, false) &&
+                !isOnTrackBase(true, false, false, false, false, false, 1, 0, true, true, false),
+            "non-PlayStation DirectInput pads allow onTrackBase shortcuts without enabling Quick Hub");
+    }
+
+    // Bug #9: profilesHaveUnsavedChanges guard.
+    {
+      PlayerProfiles saved;
+      saved.slots[0].used = true;
+      PlayerProfiles browsed = saved;
+      PlayerInputSettings tmp = browsed.slots[0].input;
+      browsed.select(1, tmp);
+      browsed.select(-1, tmp);
+      check(browsed.enabled && browsed.slots[1].used && browsed.active == 0 &&
+                !profilesHaveUnsavedChanges(browsed, saved),
+            "browsing unused profile slots and returning to original slot is not dirty");
+
+      PlayerProfiles editedUnused = browsed;
+      editedUnused.slots[1].input.rumbleStrength = 80;
+      check(profilesHaveUnsavedChanges(editedUnused, saved),
+            "editing an unused slot before returning marks profiles dirty");
+
+      PlayerProfiles namedUnused = browsed;
+      namedUnused.slots[1].name = L"Drift";
+      check(profilesHaveUnsavedChanges(namedUnused, saved),
+            "naming an unused slot before returning marks profiles dirty");
+
+      PlayerProfiles differentSlot = saved;
+      tmp = differentSlot.slots[0].input;
+      differentSlot.select(1, tmp);
+      check(profilesHaveUnsavedChanges(differentSlot, saved),
+            "staying on a different profile slot marks profiles dirty");
+
+      PlayerProfiles mappedCar = browsed;
+      mappedCar.setCarProfile("XRT", 1);
+      check(profilesHaveUnsavedChanges(mappedCar, saved),
+            "mapping a car to a slot marks profiles dirty");
+    }
+
+    // Bug #12: safeUpdateExit guard.
+    {
+      const bool ctxMenu = isSafeUpdateContext(true, false, 0, false, false, false, false, false, false, false);
+      const bool ctxOnTrack = isSafeUpdateContext(false, false, 1, false, false, false, false, false, false, false);
+      const bool ctxFlag1 = isSafeUpdateContext(true, false, 1, false, false, false, false, false, false, false);
+      check(ctxMenu && !ctxOnTrack && !ctxFlag1 &&
+                !isSafeUpdateExit(false, ctxMenu, false, false, false, false, false) &&
+                !isSafeUpdateExit(true, ctxOnTrack, false, false, false, false, false) &&
+                !isSafeUpdateExit(true, ctxMenu, true, false, false, false, false) &&
+                !isSafeUpdateExit(true, ctxMenu, false, true, false, false, false) &&
+                !isSafeUpdateExit(true, ctxMenu, false, false, true, false, false) &&
+                !isSafeUpdateExit(true, ctxMenu, false, false, false, true, false) &&
+                !isSafeUpdateExit(true, ctxMenu, false, false, false, false, true) &&
+                isSafeUpdateExit(true, ctxMenu, false, false, false, false, false),
+            "safeUpdateExit requires sim.known, safeUpdateContext, and neither raceMenu nor garage");
+    }
   }
 
   std::cout << checks << " checks passed\n";

@@ -242,6 +242,11 @@ static void drawMeterAxis(float x, float y, float width, const char *name,
 }
 void drawControllerCheck(float l, float t, float w, const ControllerCheck &check,
                                 const XINPUT_GAMEPAD &pad, bool connected, ControllerId slot) {
+  const auto screen = ImGui::GetIO().DisplaySize;
+  if (screen.x > 0 && screen.y > 0) {
+    ImGui::GetForegroundDrawList()->AddRectFilled({0, 0}, screen, IM_COL32(0, 0, 0, 120));
+    nextOverlayShield = hitRect({0, 0}, screen);
+  }
   panel(l, t, l + w, t + settingsHeight);
   label(l + 22, t + 16, text("Kontrolcümü test et", "Test my controller"));
   char xinput[20]{};

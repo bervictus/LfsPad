@@ -712,4 +712,204 @@ inline bool hookVtableSlot(void **slot, Fn hook, Fn &original,
   return patchSlot(slot, hookPtr, reinterpret_cast<void **>(&original)) &&
          original != nullptr && reinterpret_cast<void *>(original) != hookPtr;
 }
+
+struct FallbackListResult {
+  bool found = false;
+  bool isGrid = false;
+  int first = 0, visible = 0, total = 0, columns = 1;
+  std::vector<int> itemIndices;
+};
+
+template <typename NativeT>
+inline FallbackListResult detectFallbackScrollbarList(
+    const NativeT *native, int count, std::uintptr_t modal,
+    const std::vector<Item> &items) {
+  FallbackListResult result;
+  if (!native || count <= 0 || !modal || items.empty())
+    return result;
+  struct CandidateGroup {
+    unsigned callback = 0;
+    float w = 0.f, h = 0.f;
+    std::vector<int> indices;
+  };
+  bool hasBest = false;
+  int bestDiff = 0;
+  float bestWidth = 0.f;
+  std::size_t bestCount = 0;
+  int bestFirst = 0, bestVisible = 0, bestTotal = 0;
+  std::vector<int> bestIndices;
+
+  for (int i = 0; i < count; ++i) {
+    const auto &bar = native[i];
+    if (bar.type != 42 || bar.owner != modal || bar.callback ||
+        bar.text >= bar.extra || bar.extra > bar.style ||
+        bar.style > 100000 || !validMenuRect(bar.rect))
+      continue;
+    const int visibleCount = int(bar.extra - bar.text);
+    std::vector<CandidateGroup> groups;
+    for (int idx = 0; idx < int(items.size()); ++idx) {
+      const int id = items[idx].id;
+      if (id < 0 || id >= count)
+        continue;
+      const auto &n = native[id];
+      if (n.owner != modal || n.type != 0 || !n.callback)
+        continue;
+      if (n.rect.r > bar.rect.l + 0.02f ||
+          n.rect.t < bar.rect.t - 0.08f ||
+          n.rect.b > bar.rect.b + 0.08f)
+        continue;
+      const float w = n.rect.r - n.rect.l;
+      const float h = n.rect.b - n.rect.t;
+      bool grouped = false;
+      for (auto &group : groups) {
+        if (group.callback == n.callback &&
+            std::abs(w - group.w) <= 0.015f &&
+            std::abs(h - group.h) <= 0.015f) {
+          group.indices.push_back(idx);
+          grouped = true;
+          break;
+        }
+      }
+      if (!grouped) {
+        CandidateGroup group;
+        group.callback = n.callback;
+        group.w = w;
+        group.h = h;
+        group.indices.push_back(idx);
+        groups.push_back(std::move(group));
+      }
+    }
+    for (auto &group : groups) {
+      const bool minCountOk = group.indices.size() >= 2 ||
+                              (group.indices.size() >= 1 && visibleCount == 1);
+      if (!minCountOk || group.indices.size() > std::size_t(visibleCount))
+        continue;
+      const int diff = visibleCount - int(group.indices.size());
+      const bool better =
+          !hasBest || diff < bestDiff ||
+          (diff == bestDiff &&
+           (group.w > bestWidth + 1e-4f ||
+            (std::abs(group.w - bestWidth) <= 1e-4f &&
+             group.indices.size() > bestCount)));
+      if (better) {
+        hasBest = true;
+        bestDiff = diff;
+        bestWidth = group.w;
+        bestCount = group.indices.size();
+        bestFirst = int(bar.text);
+        bestVisible = visibleCount;
+        bestTotal = int(bar.style);
+        bestIndices = std::move(group.indices);
+      }
+    }
+  }
+  if (hasBest) {
+    result.found = true;
+    result.itemIndices = std::move(bestIndices);
+    const auto top = items[result.itemIndices.front()].rect.y();
+    result.columns = std::max(1, int(std::count_if(
+        result.itemIndices.begin(), result.itemIndices.end(),
+        [&](int idx) { return std::abs(items[idx].rect.y() - top) < .002f; })));
+    result.isGrid = result.columns > 1;
+    result.first = bestFirst;
+    result.visible = bestVisible;
+    result.total = bestTotal;
+  }
+  return result;
+}
+
+inline bool shouldRestoreListFocus(bool menu, bool inList, bool scrolling,
+                                   bool newList, bool layoutChanged,
+                                   bool wasSelectionInList, int selected,
+                                   int itemCount) {
+  if (!menu || !inList || scrolling || (!newList && !layoutChanged))
+    return false;
+  return newList || wasSelectionInList || selected < 0 || selected >= itemCount;
+}
+
+struct NativeItemIdentity {
+  unsigned owner = 0;
+  unsigned callback = 0;
+  unsigned char type = 0;
+  unsigned value = 0;
+  bool valid = false;
+};
+
+struct RaceMenuSelectionResult {
+  int selected = -1;
+  bool raceFocusPreserved = false;
+};
+
+template <typename NativeT>
+inline RaceMenuSelectionResult resolveRaceMenuSelection(
+    bool enteredRaceMenu, const NativeItemIdentity &prevSelection,
+    const std::vector<Item> &items, const NativeT *nativeTable,
+    int nativeCount, int raceResumeItem) {
+  if (enteredRaceMenu) {
+    const int fallback = items.empty() ? -1 : (raceResumeItem >= 0 ? raceResumeItem : 0);
+    return {fallback, false};
+  }
+  if (prevSelection.valid && nativeTable && nativeCount > 0) {
+    for (int i = 0; i < int(items.size()); ++i) {
+      const int id = items[i].id;
+      if (id < 0 || id >= nativeCount)
+        continue;
+      const auto &n = nativeTable[id];
+      if (n.owner == prevSelection.owner &&
+          n.callback == prevSelection.callback &&
+          n.type == prevSelection.type &&
+          n.value == prevSelection.value) {
+        return {i, true};
+      }
+    }
+  }
+  const int fallback = items.empty() ? -1 : (raceResumeItem >= 0 ? raceResumeItem : 0);
+  return {fallback, false};
+}
+
+inline bool shouldResetFrameInputs(bool screenChanged, bool raceFocusPreserved,
+                                   bool contextChanged) {
+  return (screenChanged && !raceFocusPreserved) || contextChanged;
+}
+
+inline int pedalNeutralThreshold(float triggerDeadzone) {
+  return std::max(30, int(std::lround(triggerDeadzone * 255.f)));
+}
+
+inline bool pedalsWithinNeutral(unsigned leftTrigger, unsigned rightTrigger,
+                                float triggerDeadzone) {
+  const int threshold = pedalNeutralThreshold(triggerDeadzone);
+  return int(leftTrigger) <= threshold && int(rightTrigger) <= threshold;
+}
+
+inline bool isOnTrackBase(bool foreground, bool menu, bool playingReplay,
+                          bool recoveryConsumesConfirm, bool simKnown,
+                          bool replayActive, unsigned short simFlags,
+                          unsigned simMode, bool connected, bool singlePad,
+                          bool diagnostics) {
+  return foreground && !menu && !playingReplay && !recoveryConsumesConfirm &&
+         simKnown && !replayActive && (simFlags & 1) &&
+         !(simFlags & (8 | 16 | 256 | 32768)) && simMode == 0 &&
+         ((connected && singlePad) || diagnostics);
+}
+
+inline bool isQuickButtonSupported(bool native, bool playStationLayout) {
+  return !native || playStationLayout;
+}
+
+inline bool isSafeUpdateContext(bool menu, bool nativeText, unsigned short simFlags,
+                                bool settings, bool keyboard, bool rfsCursor,
+                                bool cursorMode, bool adjustingSlider,
+                                bool nativeButtonAssignment, bool pedalCalibration) {
+  return menu && !nativeText && !(simFlags & (1 | 2 | 512)) &&
+         !settings && !keyboard && !rfsCursor && !cursorMode && !adjustingSlider &&
+         !nativeButtonAssignment && !pedalCalibration;
+}
+
+inline bool isSafeUpdateExit(bool simKnown, bool safeUpdateContext, bool raceMenu,
+                             bool garageRoot, bool garageViewer, bool garageSkins,
+                             bool garageModal) {
+  return simKnown && safeUpdateContext && !raceMenu &&
+         !garageRoot && !garageViewer && !garageSkins && !garageModal;
+}
 } // namespace pad

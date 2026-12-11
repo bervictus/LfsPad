@@ -227,7 +227,15 @@ try {
         if ($dllFree) { break }
         Start-Sleep -Milliseconds 150
     }
-    & "$PSScriptRoot\install.ps1" -GameDirectory $root -DllPath $dll -Update -WorkerSource $stage `
+    $stageCommon=Join-Path $stage 'install-common.ps1'
+    $stageInstall=Join-Path $stage 'install.ps1'
+    Assert-SafePath $stage -Directory
+    Assert-SafePath $stageCommon
+    Assert-SafePath $stageInstall
+    if (![IO.File]::Exists($stageCommon) -or ![IO.File]::Exists($stageInstall)) {
+        throw 'Staged installer scripts are missing.'
+    }
+    & $stageInstall -GameDirectory $root -DllPath $dll -Update -WorkerSource $stage `
         -ExpectedCurrentHash $installation.CurrentHash -ExpectedNewHash $dllHash -ManualApproval:(!$Automatic) | Out-Null
     $outcome='installed'
 } catch {

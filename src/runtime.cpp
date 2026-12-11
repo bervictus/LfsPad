@@ -191,6 +191,7 @@ BindingCapture bindingCapture;
 Repeat repeat[4];
 static double previousTime = 0;
 static bool wasMenu = false, wasForeground = false, wasConnected = false;
+static bool wasSelectionInList = false;
 bool stickArmed = false;
 static unsigned ticks = 0;
 int inputSlot = -1;
@@ -229,7 +230,10 @@ struct ScreenSelectionInfo {
   bool inList = false;
   bool screenChanged = false;
   bool enteredRaceMenu = false;
+  bool raceFocusPreserved = false;
 };
+
+NativeItemIdentity prevNativeSelection;
 
 struct FrameInputs {
   std::uint16_t buttons = 0, pressed = 0, held = 0;
@@ -327,7 +331,7 @@ bool computeSettingsDirty() {
     return true;
   PlayerProfiles currentProfiles = profiles;
   currentProfiles.current().input = cfg;
-  return currentProfiles != savedProfilesSnapshot;
+  return profilesHaveUnsavedChanges(currentProfiles, savedProfilesSnapshot);
 }
 
 bool commitSettingsSave() {
@@ -453,8 +457,20 @@ ScreenSelectionInfo updateScreenSelection(const LfsBuildProfile *profile, bool m
       selected = mainMenuInitial;
     if (optionsInitial >= 0)
       selected = optionsInitial;
-    if (out.enteredRaceMenu && raceResumeItem >= 0)
+    if (raceMenu && !out.enteredRaceMenu) {
+      const int nativeCount = (profile && profile->buttonTable && profile->buttonCount)
+          ? *reinterpret_cast<const int *>(imageBase + profile->buttonCount)
+          : 0;
+      const auto *nativeTable = (profile && profile->buttonTable)
+          ? reinterpret_cast<const NativeItem *>(imageBase + profile->buttonTable)
+          : nullptr;
+      const auto res = resolveRaceMenuSelection(
+          false, prevNativeSelection, items, nativeTable, nativeCount, raceResumeItem);
+      selected = res.selected;
+      out.raceFocusPreserved = res.raceFocusPreserved;
+    } else if (out.enteredRaceMenu && raceResumeItem >= 0) {
       selected = raceResumeItem;
+    }
     if (profile && (garageRoot || garageSkins)) {
       const int entry = garageRoot && wasGarageViewer && garageViewerItem >= 0
                             ? garageViewerItem : garageEntryFocus(*profile);
@@ -470,7 +486,9 @@ ScreenSelectionInfo updateScreenSelection(const LfsBuildProfile *profile, bool m
   if (out.newList || !foreground || !menu) {
     cancelListScroll();
   }
-  if (menu && out.inList && scrollTarget < 0 && (out.newList || out.layoutChanged)) {
+  if (shouldRestoreListFocus(menu, out.inList, scrollTarget >= 0, out.newList,
+                             out.layoutChanged, wasSelectionInList, selected,
+                             int(items.size()))) {
     const int restored = restoreList();
     if (restored >= 0)
       selected = list.entries[restored].item;
@@ -557,7 +575,9 @@ FrameInputs readFrameInputs(const ControllerPoll &ctrl, bool foreground, bool me
   const bool pedalSource = foreground && ctrl.connected && ctrl.singlePad;
   if (!pedalSource || lostAssignmentFocus || activeSlot != ctrl.oldSlot)
     pedalsArmed = false;
-  if (pedalSource && !ctrl.state.Gamepad.bLeftTrigger && !ctrl.state.Gamepad.bRightTrigger)
+  if (pedalSource &&
+      pedalsWithinNeutral(ctrl.state.Gamepad.bLeftTrigger,
+                          ctrl.state.Gamepad.bRightTrigger, cfg.triggerDeadzone))
     pedalsArmed = true;
   pedalSlot.store(pedalSource && pedalsArmed && !ctrl.native ? int(activeSlot) : -1);
   const auto pedals = (std::uint64_t(ctrl.state.Gamepad.bRightTrigger) << 40) |
@@ -575,16 +595,17 @@ void updateQuickHubAndDrivingShortcuts(
     float quickX, float quickY, bool settingsChordDraining,
     unsigned &quickHubCapture, unsigned &quickFilter, bool &quickAllowedOut) {
   const auto &pad = ctrl.state.Gamepad;
-  const bool onTrackReady = foreground && !menu && !playingReplay && !recoveryConsumesConfirm &&
-      sim.known && !replay.active && (sim.flags & 1) &&
-      !(sim.flags & (8 | 16 | 256 | 32768)) && sim.mode == 0 &&
-      (!ctrl.native || knownPlayStationButtonLayout(ctrl.nativeVidPid)) &&
-      ((ctrl.connected && ctrl.singlePad) || cfg.diagnostics);
-  const bool quickAllowed = onTrackReady && cfg.quickButton &&
+  const bool onTrackBase = isOnTrackBase(
+      foreground, menu, playingReplay, recoveryConsumesConfirm,
+      sim.known, replay.active, sim.flags, sim.mode,
+      ctrl.connected, ctrl.singlePad, cfg.diagnostics);
+  const bool quickButtonSupported = isQuickButtonSupported(
+      ctrl.native, knownPlayStationButtonLayout(ctrl.nativeVidPid));
+  const bool quickAllowed = onTrackBase && quickButtonSupported && cfg.quickButton &&
       quickMasks[cfg.quickButton] != binding(Menu);
   const bool drivingShortcutAllowed =
-      onTrackReady && cfg.drivingShortcutsMode != DrivingShortcutMode::Off;
-  if (!onTrackReady)
+      onTrackBase && cfg.drivingShortcutsMode != DrivingShortcutMode::Off;
+  if (!onTrackBase)
     clearDrivingToast();
   const auto quickMask = quickMasks[cfg.quickButton];
   if (!quickAllowed || contextChanged || in.menuPressed) {
@@ -2151,7 +2172,12 @@ void frame(IDXGISwapChain *swap) {
   if (settings != nativeSettings) {
     if (!nativeSettings) {
       const bool discardedByLeave = settingsDirty;
-      loadConfig();
+      if (discardedByLeave) {
+        loadConfig();
+        drivingState.lastCarCode.clear();
+      } else {
+        profiles = savedProfilesSnapshot;
+      }
       settingsDirty = settingsUnsavedPrompt = false;
       settingsUnsavedChoice = 0;
       if (discardedByLeave)
@@ -2211,12 +2237,13 @@ void frame(IDXGISwapChain *swap) {
   const auto clicked = foreground ? pendingClick : OverlayClick::None;
   nextOverlayTargets = {};
   nextOverlayShield = {};
-  const bool safeUpdateContext = menu && !nativeText && !(sim.flags & (1 | 2 | 512)) &&
-      !settings && !keyboard && !rfsCursor && !cursorMode && !adjustingSlider &&
-      !nativeButtonAssignment && !pedalCalibration;
+  const bool safeUpdateContext = isSafeUpdateContext(
+      menu, nativeText, sim.flags, settings, keyboard, rfsCursor, cursorMode,
+      adjustingSlider, nativeButtonAssignment, pedalCalibration);
   const bool safeUpdateMenu = safeUpdateContext && mainMenuInitial >= 0;
-  const bool safeUpdateExit = (safeUpdateContext && !raceMenu && !garageRoot &&
-      !garageViewer && !garageSkins && !garageModal) || sim.mode == 0;
+  const bool safeUpdateExit = isSafeUpdateExit(
+      sim.known, safeUpdateContext, raceMenu,
+      garageRoot, garageViewer, garageSkins, garageModal);
   pollUpdate(safeUpdateExit, GetTickCount64());
   const bool updateOfferPrompt = safeUpdateMenu && updateView == UpdateView::Offer;
   const bool updateModal = foreground && menu && !nativeText &&
@@ -2245,7 +2272,7 @@ void frame(IDXGISwapChain *swap) {
       menu != wasMenu || playingReplay != wasReplay ||
       foreground != wasForeground || ctrl.connected != wasConnected ||
       ctrl.oldSlot != activeSlot;
-  const bool reset = scr.screenChanged || contextChanged;
+  const bool reset = shouldResetFrameInputs(scr.screenChanged, scr.raceFocusPreserved, contextChanged);
   const bool lostAssignmentFocus = assignmentFocusLost.exchange(false);
   FrameInputs in = readFrameInputs(ctrl, foreground, menu, lostAssignmentFocus, reset, time);
 
@@ -2855,6 +2882,22 @@ void frame(IDXGISwapChain *swap) {
   wasRecoveryCapture = recoveryCapture;
   wasReplay = playingReplay;
   previousList = list.kind;
+  wasSelectionInList = menu && list.kind != ListKind::None && listSlot(selected) >= 0;
+  if (menu && profile && profile->buttonTable && profile->buttonCount &&
+      selected >= 0 && selected < int(items.size())) {
+    const int nativeCount = *reinterpret_cast<const int *>(imageBase + profile->buttonCount);
+    const int id = items[selected].id;
+    if (id >= 0 && id < nativeCount) {
+      const auto *nativeTable =
+          reinterpret_cast<const NativeItem *>(imageBase + profile->buttonTable);
+      const auto &n = nativeTable[id];
+      prevNativeSelection = {n.owner, n.callback, n.type, n.value, true};
+    } else {
+      prevNativeSelection = {};
+    }
+  } else {
+    prevNativeSelection = {};
+  }
   wasForeground = foreground;
   wasConnected = ctrl.connected;
   {

@@ -6,6 +6,46 @@
 
 ---
 
+## [v1.0.4.1] — 2026-12-11
+
+### English
+- **AoB discovery & list navigation fixes (`src/lfs_scanner.hpp`, `src/menu_nav.cpp`, `src/runtime.cpp`):**
+  - Added structural scrollbar (`type == 42`) fallback list detection for single-column and grid lists even when list callbacks are absent, plus optional AoB anchors for `modsListCallback`, `replaysListCallback`, `serversListCallback`, `controlsTabCallback`, `controlsAssignCallback`, `nativeTextDialog`, `modsSearchClearCallback`, `autoClutchCallback`, and `garage*` callbacks.
+  - Stopped `layoutChanged` from hijacking focus back into a list when focus was moved outside the list (such as Search, Refresh, or Back).
+  - Aligned `positionListPointer()` with `ClientToScreen` + `SetCursorPos` and tracked actual OS-snapped cursor positions with DPI-safe tolerance so synthetic `WM_MOUSEMOVE` events on mixed-DPI displays never trigger false Mouse/Keyboard mode switches.
+  - Preserved focus on the same native control across dynamic `raceMenu` updates without cancelling `finishHold` or resetting `ButtonGate`.
+- **Input, profile state & HUD overlay fixes (`src/runtime.cpp`, `src/hud.cpp`, `src/player_profiles.hpp`):**
+  - Armed split pedals (`pedalsArmed`) within the trigger deadzone threshold (`max(30, round(triggerDeadzone * 255))`) instead of requiring exact zero.
+  - Separated `onTrackBase` from `quickButtonSupported` so non-PlayStation DirectInput controllers can use direct D-pad driving shortcuts without enabling Quick Hub chords.
+  - Cleared `lastCarCode` after discarding settings and restored `savedProfilesSnapshot` when no changes were made so `AutoCarProfile` immediately re-applies cleanly on Settings close.
+  - Added a screen-covering dim backdrop and `nextOverlayShield` to `drawControllerCheck()` to block click-through to underlying LFS Options controls.
+  - Added `profilesHaveUnsavedChanges()` so preview-browsing unused Player Profile slots and returning to the original slot no longer triggers a spurious "Unsaved changes" prompt.
+- **Updater, installer & diagnostics fixes (`src/runtime.cpp`, `tools/update.ps1`, `tools/install-common.ps1`, `tools/setup/LfsPadInstaller.cs`):**
+  - Removed the `sim.mode == 0` bypass in `safeUpdateExit` so in-game updates never exit LFS mid-race.
+  - Updated `tools/update.ps1` to validate and invoke the staged `$stage\install.ps1` instead of the older installed copy.
+  - Staged worker scripts via raw byte reads/writes (`[IO.File]::WriteAllBytes`) in `Add-UpdateWorkerChanges` so ZIP-extracted scripts never inherit `Zone.Identifier` ADS under `-ExecutionPolicy RemoteSigned`.
+  - Tracked `outSimNeedsRepair` (`OutSim Mode 0` in `cfg.txt`) inside `LfsPadInstaller.Diagnose()` and included it in `report.CanRepair`.
+
+### Türkçe
+- **AoB tarama ve liste gezinimi düzeltmeleri (`src/lfs_scanner.hpp`, `src/menu_nav.cpp`, `src/runtime.cpp`):**
+  - Liste geri çağrıları bulunamadığında bile tek sütunlu ve ızgara listeleri algılayan yapısal kaydırma çubuğu (`type == 42`) yedeği ile `modsListCallback`, `replaysListCallback`, `serversListCallback`, `controlsTabCallback`, `controlsAssignCallback`, `nativeTextDialog`, `modsSearchClearCallback`, `autoClutchCallback` ve `garage*` geri çağrıları için isteğe bağlı AoB imzaları eklendi.
+  - Odak liste dışındayken (Ara, Yenile, Geri gibi butonlarda) `layoutChanged` olayının odağı tekrar liste içine çekmesi engellendi.
+  - `positionListPointer()` işlevi `ClientToScreen` + `SetCursorPos` ile hizalanıp DPI toleranslı gerçek imleç konumu takibi eklendi; karma DPI çoklu monitörlerde sentetik `WM_MOUSEMOVE` olaylarının yanlışlıkla Klavye/Fare moduna geçmesi önlendi.
+  - Dinamik `raceMenu` düzen değişikliklerinde aynı yerel öğede odak korunarak `finishHold` iptalinin ve `ButtonGate` sıfırlamasının önüne geçildi.
+- **Giriş, profil durumu ve HUD katmanı düzeltmeleri (`src/runtime.cpp`, `src/hud.cpp`, `src/player_profiles.hpp`):**
+  - Ayrık pedal kilidi (`pedalsArmed`), tetikler tam `0` olmak yerine ölü bölge eşiği (`max(30, round(triggerDeadzone * 255))`) içindeyken devreye girecek şekilde güncellendi.
+  - `onTrackBase` ve `quickButtonSupported` ayrılarak PlayStation dışı DirectInput kontrolcülerde de Hızlı Menü çakışması olmadan doğrudan D-pad sürüş kısayollarının çalışması sağlandı.
+  - Ayarlar kapatıldığında iptalde `lastCarCode` sıfırlanıp değişiklik yoksa `savedProfilesSnapshot` geri yüklenerek `AutoCarProfile` etkin araç profilinin anında yeniden uygulanması sağlandı.
+  - `drawControllerCheck()` penceresine tam ekran karartma ve `nextOverlayShield` eklenerek alttaki yerel LFS Seçenekler öğelerine tıklama sızması engellendi.
+  - Kullanılmayan Oyuncu Profili yuvalarına yalnızca önizleme amaçlı bakıp eski yuvaya dönüldüğünde oluşan sahte *"Kaydedilmemiş değişiklikler"* uyarısı `profilesHaveUnsavedChanges()` ile giderildi.
+- **Güncelleyici, kurulum ve tanılama düzeltmeleri (`src/runtime.cpp`, `tools/update.ps1`, `tools/install-common.ps1`, `tools/setup/LfsPadInstaller.cs`):**
+  - `safeUpdateExit` içindeki `sim.mode == 0` istisnası kaldırılarak oyun içi güncellemenin yarış ortasında LFS'yi kapatması önlendi.
+  - `tools/update.ps1`, eski kurulu kopya yerine doğrulanmış aşamalı `$stage\install.ps1` betiğini çalıştıracak şekilde güncellendi.
+  - `Add-UpdateWorkerChanges` içinde ham bayt kopyalama (`[IO.File]::WriteAllBytes`) kullanılarak ZIP'ten çıkan worker betiklerinin `-ExecutionPolicy RemoteSigned` altında `Zone.Identifier` ADS engeline takılması önlendi.
+  - `LfsPadInstaller.Diagnose()` içinde `cfg.txt` dosyasındaki `OutSim Mode 0` durumu `outSimNeedsRepair` ile izlenip `report.CanRepair` koşuluna eklendi.
+
+---
+
 ## [v1.0.4] — 2026-12-11
 
 ### English
