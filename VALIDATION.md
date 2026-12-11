@@ -4,6 +4,10 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 1.0.4
+
+- **Live for Speed `0.8C45` & Bakım Doğrulaması:** `0.8C45` (32-bit, `69708C8E191CCA1DA7C6EBD437BF90BE2659A48D9123A2243B02ACDF9ED14385`) için tam 51-RVA profili doğrulandı, `LfsPad.ini` varsayılan şablonu güncel tüm ayar anahtarlarıyla tamamlandı ve Tanılama / Onarım penceresine açık oyun koruması eklendi. `core_tests.exe` (**1942** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (gerçek yerel `C:\LFS\LFS.exe` `0.8C45` üzerinde **103** kontrol ve CI modunda **26** kontrol) geçti.
+
 ## LfsPad 1.0.3
 
 - **Güvenlik Sertleştirmeleri & Bakım Doğrulaması:** `v1.0.3` derlemesi ve imzalanmamış yerel kurulum/güncelleyici sertleştirmeleri doğrulandı: `core_tests.exe` (**1906** kontrol; ön sürüm kanalı kısıtlamaları dahil), `ctest` (**2/2**: `core`, `controllers`), `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (hem yerel `C:\LFS\LFS.exe` modunda **103** kontrol hem CI modunda **26** kontrol; büyük `LfsPad.log` kuyruk okuma ve 1 MB üstü INI reddi dahil) geçti.

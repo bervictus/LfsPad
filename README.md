@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg?v=1.0.3" alt="LfsPad - Native gamepad support for Live for Speed" width="100%" />
+<img src="docs/assets/banner.svg?v=1.0.4" alt="LfsPad - Native gamepad support for Live for Speed" width="100%" />
 
 **English** · [Türkçe](#türkçe) · [Controls (EN)](CONTROLS.md) · [Kontroller (TR)](KONTROLLER.md)
 
@@ -14,7 +14,7 @@
   <a href="https://github.com/bervictus/LfsPad/actions/workflows/ci.yml">
     <img src="https://github.com/bervictus/LfsPad/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
-  <img src="https://img.shields.io/badge/LFS-0.8C38%E2%80%930.8C43-D26220?labelColor=0D1520" alt="LFS 0.8C38-0.8C43" />
+  <img src="https://img.shields.io/badge/LFS-0.8C38%E2%80%930.8C45-D26220?labelColor=0D1520" alt="LFS 0.8C38-0.8C45" />
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/bervictus/LfsPad?label=License&color=68A8FF&labelColor=0D1520" alt="MIT License" />
   </a>
@@ -24,7 +24,7 @@
 
 # LfsPad
 
-LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`0.8C43`), covering every menu, the garage, Mods/Servers browsers, text input, and on-track driving. It loads directly with the game via `dxgi.dll`, adds a native **Options → LfsPad** settings page inside LFS, and automatically steps out of the way whenever you touch your mouse or keyboard.
+LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`0.8C45`), covering every menu, the garage, Mods/Servers browsers, text input, and on-track driving. It loads directly with the game via `dxgi.dll`, adds a native **Options → LfsPad** settings page inside LFS, and automatically steps out of the way whenever you touch your mouse or keyboard.
 
 ---
 
@@ -57,7 +57,7 @@ LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`
 
 ## Installation
 
-1. **Close LFS**, then download `LfsPad-1.0.3-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) and run it.
+1. **Close LFS**, then download `LfsPad-1.0.4-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) and run it.
 2. Pick **EN** or **TR** in the top-right corner if needed, and confirm your LFS folder (the one containing `LFS.exe`).
 3. Click **Install** (or **Update** if upgrading) and launch LFS. Your bindings, profiles, and `LfsPad.ini` are preserved, and `OutSim` in `cfg.txt` is enabled automatically if off.
 
@@ -111,7 +111,7 @@ Build outputs and the setup `.exe` are written to `artifacts/`.
 
 | LFS Build | Status | Notes |
 |---|---|---|
-| **0.8C38 – 0.8C41, 0.8C43** | Full support | Verified offsets for menus, garage, lists, native Options, and auto-clutch |
+| **0.8C38 – 0.8C41, 0.8C43, 0.8C45** | Full support | Verified offsets for menus, garage, lists, native Options, and auto-clutch |
 | **Other / newer builds** | AoB fallback | Signature scan locates native Options; safely disables hooks if unmatched while driving & pointer stay active |
 
 | Controller | Notes |
@@ -147,7 +147,7 @@ See **[CONTROLS.md](CONTROLS.md)** for profiles, custom bindings, telemetry HUD,
 
 ## Türkçe
 
-**LfsPad**, Live for Speed (`0.8C38`–`0.8C43`) için oyun içi gamepad katmanıdır. Oyunla birlikte `dxgi.dll` üzerinden otomatik yüklenir; oyunun kendi **Seçenekler** menüsüne **LfsPad** sayfasını ekler ve fareye ya da klavyeye dokunduğun anda kendiliğinden geri çekilir.
+**LfsPad**, Live for Speed (`0.8C38`–`0.8C45`) için oyun içi gamepad katmanıdır. Oyunla birlikte `dxgi.dll` üzerinden otomatik yüklenir; oyunun kendi **Seçenekler** menüsüne **LfsPad** sayfasını ekler ve fareye ya da klavyeye dokunduğun anda kendiliğinden geri çekilir.
 
 ### Neler Sunuyor?
 
@@ -161,7 +161,7 @@ See **[CONTROLS.md](CONTROLS.md)** for profiles, custom bindings, telemetry HUD,
 
 ### Kurulum
 
-1. **LFS'yi kapat** ve [Son Sürüm sayfasından](https://github.com/bervictus/LfsPad/releases/latest) `LfsPad-1.0.3-setup.exe` dosyasını indirip çalıştır.
+1. **LFS'yi kapat** ve [Son Sürüm sayfasından](https://github.com/bervictus/LfsPad/releases/latest) `LfsPad-1.0.4-setup.exe` dosyasını indirip çalıştır.
 2. İstersen sağ üstten **TR** / **EN** dilini seç ve otomatik bulunan `LFS.exe` klasörünü doğrula.
 3. **Kur** (zaten yüklüyse **Güncelle**) butonuna basıp oyunu başlat. Tuş atamaların ve `LfsPad.ini` ayarların korunur; `cfg.txt` içindeki `OutSim` kapalıysa otomatik açılır.
 

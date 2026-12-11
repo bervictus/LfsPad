@@ -1040,7 +1040,10 @@ namespace LfsPadSetup
             byte[] dllBytes = GetResourceBytes("dxgi.dll");
             DiagnosticReport report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
 
+            bool diagRunning = IsGameRunning(root);
             using (var boxFont = new Font("Consolas", 8.75f))
+            using (var runningFont = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold))
+            using (var diagPoll = new System.Windows.Forms.Timer { Interval = 1500 })
             using (var dialog = new Form
             {
                 Text = Ui.T("LfsPad Tanılama ve Onarım", "LfsPad Diagnostics & Repair"),
@@ -1054,6 +1057,18 @@ namespace LfsPadSetup
                 Icon = this.Icon
             })
             {
+                var runningBanner = new Label
+                {
+                    Text = Ui.T("Live for Speed şu an açık — Onar ve Yedekten Yükle için oyunu kapatın.",
+                                "Live for Speed is running — close it to repair or restore config."),
+                    Dock = DockStyle.Top,
+                    Height = 26,
+                    Padding = new Padding(12, 5, 12, 0),
+                    Font = runningFont,
+                    ForeColor = Color.FromArgb(180, 32, 32),
+                    BackColor = SystemColors.Control,
+                    Visible = diagRunning
+                };
                 var textHost = new Panel
                 {
                     Dock = DockStyle.Fill,
@@ -1083,7 +1098,7 @@ namespace LfsPadSetup
                     Text = Ui.T("Kurulumu Onar", "Repair Installation"),
                     Size = new Size(134, 26),
                     Location = new Point(12, 10),
-                    Enabled = report.CanRepair,
+                    Enabled = report.CanRepair && !diagRunning,
                     UseVisualStyleBackColor = true
                 };
                 var backupBtn = new Button
@@ -1099,6 +1114,7 @@ namespace LfsPadSetup
                     Text = Ui.T("Yedekten Yükle", "Restore Config"),
                     Size = new Size(122, 26),
                     Location = new Point(284, 10),
+                    Enabled = !diagRunning,
                     UseVisualStyleBackColor = true
                 };
                 var logBtn = new Button
@@ -1115,16 +1131,42 @@ namespace LfsPadSetup
                     Location = new Point(640, 10),
                     UseVisualStyleBackColor = true
                 };
+                Action syncDiagButtons = delegate
+                {
+                    runningBanner.Visible = diagRunning;
+                    repairBtn.Enabled = report.CanRepair && !diagRunning;
+                    restoreBtn.Enabled = !diagRunning;
+                    backupBtn.Enabled = File.Exists(Path.Combine(root, "LfsPad.ini"));
+                    logBtn.Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder");
+                };
+                diagPoll.Tick += delegate
+                {
+                    bool nowRunning = IsGameRunning(root);
+                    if (nowRunning != diagRunning)
+                    {
+                        diagRunning = nowRunning;
+                        syncDiagButtons();
+                    }
+                };
+                dialog.FormClosed += delegate { diagPoll.Stop(); };
+                diagPoll.Start();
                 repairBtn.Click += delegate
                 {
+                    if (IsGameRunning(root))
+                    {
+                        diagRunning = true;
+                        syncDiagButtons();
+                        MessageBox.Show(dialog, Ui.T("Live for Speed açık. Oyunu kapatıp tekrar deneyin.", "Close Live for Speed before continuing."),
+                            dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
                     try
                     {
                         InstallResult res = LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.English, true);
                         report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
                         box.Text = report.FormatSummary(Ui.English);
-                        repairBtn.Enabled = report.CanRepair;
-                        backupBtn.Enabled = File.Exists(Path.Combine(root, "LfsPad.ini"));
-                        logBtn.Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder");
+                        diagRunning = IsGameRunning(root);
+                        syncDiagButtons();
                         RefreshActions();
                         MessageBox.Show(dialog, res.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
@@ -1159,6 +1201,14 @@ namespace LfsPadSetup
                 };
                 restoreBtn.Click += delegate
                 {
+                    if (IsGameRunning(root))
+                    {
+                        diagRunning = true;
+                        syncDiagButtons();
+                        MessageBox.Show(dialog, Ui.T("Live for Speed açık. Oyunu kapatıp tekrar deneyin.", "Close Live for Speed before continuing."),
+                            dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
                     using (var ofd = new OpenFileDialog
                     {
                         Title = Ui.T("LfsPad Ayar Yedeğini Seç", "Select LfsPad Configuration Backup"),
@@ -1173,7 +1223,8 @@ namespace LfsPadSetup
                                 string msg = LfsPadInstaller.ImportConfig(root, ofd.FileName, Ui.English);
                                 report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
                                 box.Text = report.FormatSummary(Ui.English);
-                                backupBtn.Enabled = File.Exists(Path.Combine(root, "LfsPad.ini"));
+                                diagRunning = IsGameRunning(root);
+                                syncDiagButtons();
                                 MessageBox.Show(dialog, msg, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                             }
                             catch (Exception ex)
@@ -1216,6 +1267,7 @@ namespace LfsPadSetup
                 dialog.AcceptButton = close;
                 dialog.CancelButton = close;
                 dialog.Controls.Add(textHost);
+                dialog.Controls.Add(runningBanner);
                 dialog.Controls.Add(bottom);
                 dialog.ShowDialog(this);
             }

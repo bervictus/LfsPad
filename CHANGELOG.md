@@ -6,6 +6,20 @@
 
 ---
 
+## [v1.0.4] — 2026-12-11
+
+### English
+- **Live for Speed `0.8C45` (32-bit) support (`src/lfs_profile.hpp`, `tools/install-common.ps1`, `tests/core_tests.cpp`):** Added the full verified build profile (SHA-256 and all 51 menu, garage, list, native Options, and auto-clutch RVAs) for Live for Speed `0.8C45` so both `LfsPadSetup.exe` and the PowerShell installer recognize and install cleanly without falling back to AoB scan.
+- **Complete `LfsPad.ini` default template (`LfsPad.ini`):** Documented all current `[General]` and `[Input]` settings (`AutoCarProfile`, `SteeringDeadzonePercent`, `RumbleMode`, `ThrottleCurve`, `BrakeCurve`, `TriggerDeadzonePercent`, `BrakeAssist`, `TriggerFeedback`, `GamepadLed`, `GyroSteering`) and updated the `InputMonitor` (`0..3`) and `SpeedSteering` (`0..3`) comments.
+- **Running-game guard in Diagnostics (`tools/setup/LfsPadSetup.cs`):** Setup's **Diagnostics & Repair** dialog now polls `LFS.exe` live, displays a clear notice while the game is running, and disables **Repair Installation** and **Restore Config** until LFS closes.
+
+### Türkçe
+- **Live for Speed `0.8C45` (32-bit) desteği (`src/lfs_profile.hpp`, `tools/install-common.ps1`, `tests/core_tests.cpp`):** Live for Speed `0.8C45` için SHA-256 imzası ve tüm 51 menü, garaj, liste, yerel Seçenekler ve otomatik debriyaj RVA adreslerini içeren doğrulanmış sürüm profili eklendi; kurulum aracı `0.8C45` üzerinde doğrudan doğrulanmış kurulum ve profil modunda çalışır.
+- **Güncel `LfsPad.ini` varsayılan şablonu (`LfsPad.ini`):** Tüm yeni ayar anahtarları (`AutoCarProfile`, `SteeringDeadzonePercent`, `RumbleMode`, `ThrottleCurve`, `BrakeCurve`, `TriggerDeadzonePercent`, `BrakeAssist`, `TriggerFeedback`, `GamepadLed`, `GyroSteering`) varsayılan değerleriyle eklendi ve `InputMonitor` (`0..3`) ile `SpeedSteering` (`0..3`) açıklamaları güncellendi.
+- **Tanılama ekranında açık oyun koruması (`tools/setup/LfsPadSetup.cs`):** Kurulumdaki **Tanılama ve Onarım** penceresi `LFS.exe` çalışırken uyarı gösterir ve oyun kapanana kadar **Kurulumu Onar** ile **Yedekten Yükle** butonlarını devre dışı bırakır.
+
+---
+
 ## [v1.0.3] — 2026-12-07
 
 ### English

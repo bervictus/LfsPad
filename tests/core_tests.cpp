@@ -1189,6 +1189,28 @@ int main() {
             matched08C43->paletteBlack == 0x43c3d8 &&
             matched08C43->garageViewerSlider == 0x0b37e0,
         "central build profile resolves all verified 0.8C43 RVAs");
+  const auto *matched08C45 = findLfsProfile(lfsProfiles[5].sha256);
+  check(matched08C45 == &lfsProfiles[5] &&
+            std::string(matched08C45->version) == "0.8C45" &&
+            matched08C45->buttonCount == 0x28ea34 &&
+            matched08C45->buttonTable == 0x28eac0 &&
+            matched08C45->modal == 0x49e34c &&
+            matched08C45->exitFlag == 0x49eee8 &&
+            matched08C45->nativeTextDialog == 0x960d10 &&
+            matched08C45->optionsWindow == 0x493350 &&
+            matched08C45->optionsRender == 0x111a60 &&
+            matched08C45->optionsRenderOperand == 0x1119d2 &&
+            matched08C45->optionsSelect == 0x111fd0 &&
+            matched08C45->optionsSelectOperand == 0x111abe &&
+            matched08C45->windowClose == 0x1295b0 &&
+            matched08C45->windowAttachChild == 0x1294a0 &&
+            matched08C45->mainMenuCallback == 0x085040 &&
+            matched08C45->raceMenuCallback == 0x08ec00 &&
+            matched08C45->autoClutchValue == 0x2825e4 &&
+            matched08C45->paletteBlack == 0x43d3e0 &&
+            matched08C45->modsSearchClearCallback == 0x04ca30 &&
+            matched08C45->garageViewerSlider == 0x0b37e0,
+        "central build profile resolves all verified 0.8C45 RVAs");
   auto wrongDigest = lfsProfiles[0].sha256;
   wrongDigest[0] ^= 0xff;
   check(findLfsProfile(wrongDigest) == nullptr,
