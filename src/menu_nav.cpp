@@ -37,11 +37,6 @@ double mouseRelease = 0;
 bool hasCallback(const NativeItem &item, uintptr_t rva) {
   return rva && item.callback == uintptr_t(imageBase) + rva;
 }
-bool validMenuRect(const Rect &r) {
-  return std::isfinite(r.l) && std::isfinite(r.t) && std::isfinite(r.r) &&
-         std::isfinite(r.b) && r.r - r.l >= .001f && r.b - r.t >= .001f &&
-         r.l >= -1.01f && r.r <= 1.01f && r.t >= -1.01f && r.b <= 1.01f;
-}
 struct GatherCache {
   bool valid = false;
   int count = 0;
@@ -107,7 +102,10 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
   resetGatheredFields();
   labelCache.clear();
   bool raceMenu = false;
-  const auto raceMenuCallback = profile.raceMenuCallback ? uintptr_t(imageBase + profile.raceMenuCallback) : 0;
+  uintptr_t raceMenuCallback =
+      profile.raceMenuCallback ? uintptr_t(imageBase + profile.raceMenuCallback) : 0;
+  if (!raceMenuCallback && modal)
+    raceMenuCallback = inferRaceMenuCallback(native, count, modal);
   bool viewerLight = false, viewerLod = false;
   for (int i = 0; modal && i < count; ++i) {
     const auto &n = native[i];

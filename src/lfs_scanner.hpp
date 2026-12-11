@@ -305,11 +305,49 @@ inline bool discoverLfsProfileFromImage(const unsigned char *image, std::size_t 
   if (exitConflict)
     exitFlag = 0;
 
+  // Anchor 5 (optional): raceMenuCallback (in-race ESC / pause menu)
+  static constexpr int patRaceMenu[] = {
+      0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x88, 0x00, 0x00, 0x00, 0x56,
+      0x0F, 0xB6, 0x35, -1,   -1,   -1,   -1,   0xC6, 0x05, -1,
+      -1,   -1,   -1,   0x00, 0xE8, -1,   -1,   -1,   -1,   0x8B,
+      0x4D, 0x10, 0x49, 0x83, 0xF9, 0x0D, 0x0F, 0x87, -1,   -1,
+      -1,   -1,   0xFF, 0x24, 0x8D, -1,   -1,   -1,   -1};
+  const auto raceHits =
+      findPatternMatches(text, textSize, patRaceMenu, std::size(patRaceMenu), 2);
+  std::uintptr_t raceMenuCallback = 0;
+  if (raceHits.size() == 1) {
+    std::uintptr_t flagA = 0, flagB = 0, helperTarget = 0;
+    const std::uintptr_t candidate = textRva + raceHits[0];
+    if (vaToRva(readLe32(text + raceHits[0] + 13), flagA) && isDataRva(flagA) &&
+        vaToRva(readLe32(text + raceHits[0] + 19), flagB) && flagB == flagA &&
+        followRel32(candidate + 24, helperTarget))
+      raceMenuCallback = candidate;
+  }
+
+  // Anchor 6 (optional): mainMenuCallback
+  static constexpr int patMainMenu[] = {
+      0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x51, 0x8B, 0x45, 0x10,
+      0x48, 0xC7, 0x05, -1,   -1,   -1,   -1,   0x10, 0x00, 0x00,
+      0x00, 0xC7, 0x05, -1,   -1,   -1,   -1,   0x0C, 0x00, 0x00,
+      0x00, 0x56, 0x83, 0xF8, 0x07, 0x0F, 0x87, -1,   -1,   -1,
+      -1,   0xFF, 0x24, 0x85, -1,   -1,   -1,   -1};
+  const auto mainHits =
+      findPatternMatches(text, textSize, patMainMenu, std::size(patMainMenu), 2);
+  std::uintptr_t mainMenuCallback = 0;
+  if (mainHits.size() == 1) {
+    std::uintptr_t d1 = 0, d2 = 0;
+    if (vaToRva(readLe32(text + mainHits[0] + 13), d1) && isDataRva(d1) &&
+        vaToRva(readLe32(text + mainHits[0] + 23), d2) && isDataRva(d2))
+      mainMenuCallback = textRva + mainHits[0];
+  }
+
   out.version = "auto (AoB)";
   out.buttonCount = buttonCount;
   out.buttonTable = buttonTable;
   out.modal = modal;
   out.exitFlag = exitFlag;
+  out.mainMenuCallback = mainMenuCallback;
+  out.raceMenuCallback = raceMenuCallback;
   out.selectedColour = selectedColour;
   out.optionsWindow = optionsWindow;
   out.optionsRoot = optionsRoot;

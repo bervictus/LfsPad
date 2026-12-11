@@ -149,9 +149,9 @@ static const LfsBuildProfile *detectBuildProfile() {
                                     textMbi.RegionSize - reinterpret_cast<std::uintptr_t>(mod) &&
           discoverLfsProfileFromImage(mod, sizeOfImage, reinterpret_cast<std::uintptr_t>(mod),
                                       aobProfile)) {
-        log("LFS build validation: AoB FALLBACK (optionsRender=0x%zx buttonCount=0x%zx modal=0x%zx exitFlag=0x%zx)",
+        log("LFS build validation: AoB FALLBACK (optionsRender=0x%zx buttonCount=0x%zx modal=0x%zx exitFlag=0x%zx raceMenu=0x%zx mainMenu=0x%zx)",
             aobProfile.optionsRender, aobProfile.buttonCount, aobProfile.modal,
-            aobProfile.exitFlag);
+            aobProfile.exitFlag, aobProfile.raceMenuCallback, aobProfile.mainMenuCallback);
         return &aobProfile;
       }
     }

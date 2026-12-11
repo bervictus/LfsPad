@@ -1787,6 +1787,9 @@ int main() {
     const std::size_t buttonRegister = 0x1D00;
     const std::size_t windowMouse = 0x1E00;
     const std::size_t windowKey = 0x1F00;
+    const std::size_t raceMenuSite = 0x2000;
+    const std::size_t mainMenuSite = 0x2100;
+    const std::size_t raceHelper = 0x2200;
 
     const std::size_t selectedColour = 0x30F4;
     const std::size_t paletteBlack = selectedColour - 4;
@@ -1800,6 +1803,9 @@ int main() {
     const std::size_t buttonTable = 0x3230;
     const std::size_t modal = 0x3240;
     const std::size_t exitFlag = 0x3244;
+    const std::size_t raceFlag = 0x3248;
+    const std::size_t mainData1 = 0x324C;
+    const std::size_t mainData2 = 0x3250;
 
     // Anchor 1: optionsRender
     const unsigned char renderPrologue[] = {
@@ -1880,6 +1886,29 @@ int main() {
     put32(exitSite + 12, baseVa + exitFlag);
     putRel32(exitSite + 20, exitSite + 21, windowClose);
 
+    // Anchor 5: raceMenuCallback
+    const unsigned char raceChunk[] = {
+        0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x88, 0x00, 0x00, 0x00, 0x56,
+        0x0F, 0xB6, 0x35, 0,    0,    0,    0,    0xC6, 0x05, 0,
+        0,    0,    0,    0x00, 0xE8, 0,    0,    0,    0,    0x8B,
+        0x4D, 0x10, 0x49, 0x83, 0xF9, 0x0D, 0x0F, 0x87, 0x95, 0x01,
+        0x00, 0x00, 0xFF, 0x24, 0x8D, 0,    0,    0,    0};
+    std::memcpy(pe.data() + raceMenuSite, raceChunk, sizeof(raceChunk));
+    put32(raceMenuSite + 13, baseVa + raceFlag);
+    put32(raceMenuSite + 19, baseVa + raceFlag);
+    putRel32(raceMenuSite + 24, raceMenuSite + 25, raceHelper);
+
+    // Anchor 6: mainMenuCallback
+    const unsigned char mainChunk[] = {
+        0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x51, 0x8B, 0x45, 0x10,
+        0x48, 0xC7, 0x05, 0,    0,    0,    0,    0x10, 0x00, 0x00,
+        0x00, 0xC7, 0x05, 0,    0,    0,    0,    0x0C, 0x00, 0x00,
+        0x00, 0x56, 0x83, 0xF8, 0x07, 0x0F, 0x87, 0x4C, 0x01, 0x00,
+        0x00, 0xFF, 0x24, 0x85, 0,    0,    0,    0};
+    std::memcpy(pe.data() + mainMenuSite, mainChunk, sizeof(mainChunk));
+    put32(mainMenuSite + 13, baseVa + mainData1);
+    put32(mainMenuSite + 23, baseVa + mainData2);
+
     LfsBuildProfile scanned;
     check(discoverLfsProfileFromImage(pe.data(), pe.size(), baseVa, scanned) &&
               std::string(scanned.version) == "auto (AoB)" &&
@@ -1904,15 +1933,44 @@ int main() {
               scanned.paletteNormal == paletteNormal &&
               scanned.paletteHeader == paletteHeader &&
               scanned.modal == modal &&
-              scanned.exitFlag == exitFlag,
-          "AoB PE32 scanner extracts all 22 native Options & exitFlag RVAs accurately");
+              scanned.exitFlag == exitFlag &&
+              scanned.raceMenuCallback == raceMenuSite &&
+              scanned.mainMenuCallback == mainMenuSite,
+          "AoB PE32 scanner extracts all 22 native Options, exitFlag, raceMenuCallback, and mainMenuCallback RVAs accurately");
 
-    // Missing exitFlag still succeeds cleanly with exitFlag == 0.
+    // Missing optional anchors (exitFlag, raceMenuCallback, mainMenuCallback) still succeed cleanly.
     pe[exitSite] = 0x90;
+    pe[raceMenuSite] = 0x90;
+    pe[mainMenuSite] = 0x90;
     LfsBuildProfile noExitScanned;
     check(discoverLfsProfileFromImage(pe.data(), pe.size(), baseVa, noExitScanned) &&
-              noExitScanned.exitFlag == 0 && noExitScanned.optionsRender == optionsRender,
-          "AoB PE32 scanner allows missing exitFlag while preserving core RVAs");
+              noExitScanned.exitFlag == 0 && noExitScanned.raceMenuCallback == 0 &&
+              noExitScanned.mainMenuCallback == 0 &&
+              noExitScanned.optionsRender == optionsRender,
+          "AoB PE32 scanner allows missing optional anchors while preserving core RVAs");
+
+    // Structural pause-menu fallback inference tests
+    struct TestNativeItem {
+      Rect rect;
+      unsigned value = 0;
+      unsigned char type = 0;
+      unsigned owner = 0, callback = 0;
+    };
+    const std::uintptr_t fakeModal = 0x770000;
+    const TestNativeItem pauseItems[] = {
+        {{-0.2f, -0.3f, 0.2f, -0.2f}, 0, 5, unsigned(fakeModal), 0x48ec00u},
+        {{-0.2f, -0.1f, 0.2f,  0.0f}, 1, 5, unsigned(fakeModal), 0x48ec00u},
+        {{-0.2f,  0.1f, 0.2f,  0.2f}, 5, 3, unsigned(fakeModal), 0x48ec00u},
+    };
+    const TestNativeItem unrelatedItems[] = {
+        {{-0.2f, -0.3f, 0.2f, -0.2f}, 0, 0, unsigned(fakeModal), 0x481000u},
+        {{-0.2f, -0.1f, 0.2f,  0.0f}, 1, 0, unsigned(fakeModal), 0x481000u},
+        {{-0.2f,  0.1f, 0.2f,  0.2f}, 0, 5, unsigned(fakeModal), 0x482000u},
+    };
+    check(inferRaceMenuCallback(pauseItems, 3, fakeModal) == 0x48ec00u &&
+              inferRaceMenuCallback(unrelatedItems, 3, fakeModal) == 0 &&
+              inferRaceMenuCallback(pauseItems, 3, 0) == 0,
+          "inferRaceMenuCallback identifies pause menu modal structurally without false positives");
 
     // Corrupted palette stride rejected cleanly.
     put32(catOff + 11, baseVa + paletteNormal + 4);

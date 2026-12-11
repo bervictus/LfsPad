@@ -471,6 +471,36 @@ struct SettingsTriggerChord {
     return true;
   }
 };
+inline bool validMenuRect(const Rect &r) {
+  return std::isfinite(r.l) && std::isfinite(r.t) && std::isfinite(r.r) &&
+         std::isfinite(r.b) && r.r - r.l >= .001f && r.b - r.t >= .001f &&
+         r.l >= -1.01f && r.r <= 1.01f && r.t >= -1.01f && r.b <= 1.01f;
+}
+// Identifies the in-race pause menu callback structurally when AoB cannot
+// locate raceMenuCallback directly (requires Resume type 5/val 0 plus another
+// pause-menu action sharing the same modal-owned callback).
+template <typename ItemT>
+inline std::uintptr_t inferRaceMenuCallback(const ItemT *items, int count, std::uintptr_t modal) {
+  if (!items || count <= 0 || !modal)
+    return 0;
+  for (int i = 0; i < count; ++i) {
+    const auto &resume = items[i];
+    if (resume.owner != modal || !resume.callback || resume.type != 5 || resume.value != 0 ||
+        !validMenuRect(resume.rect))
+      continue;
+    for (int j = 0; j < count; ++j) {
+      if (j == i)
+        continue;
+      const auto &other = items[j];
+      if (other.owner != modal || other.callback != resume.callback ||
+          !validMenuRect(other.rect))
+        continue;
+      if ((other.type == 5 && other.value != 0) || (other.type == 3 && other.value == 5))
+        return static_cast<std::uintptr_t>(resume.callback);
+    }
+  }
+  return 0;
+}
 inline bool menuCapture(bool stateKnown, std::uint16_t flags, unsigned mode,
                         bool nativeMenu) {
   return nativeMenu ||
