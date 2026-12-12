@@ -1173,6 +1173,9 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, void *) {
     pad::pedalSlot.store(-1);
     pad::nativePedals.store(0);
     pad::steeringAssist.store(0);
+    pad::steeringDeadzone.store(0);
+    pad::pedalConfig.store(0);
+    pad::gyroSteeringAxis.store(0);
   }
   return TRUE;
 }

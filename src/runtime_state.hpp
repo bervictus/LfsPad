@@ -44,6 +44,8 @@ enum class OverlayClick {
   UnsavedSave,
   UnsavedDiscard,
   UnsavedStay,
+  CtrlCheckBack,
+  CtrlCheckRestart,
   KeyboardFirst
 };
 struct OverlayTarget {
@@ -298,6 +300,7 @@ bool validMenuRect(const Rect &r);
 void clearGatheredState();
 bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode);
 void recordSyntheticPointer(int screenX, int screenY);
+void moveSyntheticCursor(int screenX, int screenY);
 bool isRecentSyntheticPointer(int screenX, int screenY, ULONGLONG now);
 int itemAtPoint(float clientX, float clientY, float width, float height);
 int nearestItemToPoint(float clientX, float clientY, float width, float height);

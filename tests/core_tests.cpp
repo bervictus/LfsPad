@@ -1283,6 +1283,11 @@ int main() {
             matched08C45->modsSearchClearCallback == 0x04ca30 &&
             matched08C45->garageViewerSlider == 0x0b37e0,
         "central build profile resolves all verified 0.8C45 RVAs");
+  const auto *matched08D = findLfsProfile(lfsProfiles[6].sha256);
+  check(matched08D == &lfsProfiles[6] && std::string(matched08D->version) == "0.8D" &&
+            matched08D->buttonCount == 0x28ea34 && matched08D->autoClutchValue == 0x2825e4 &&
+            matched08D->modsListCallback == 0x0f4a80,
+        "central build profile resolves verified 0.8D RVAs");
   auto wrongDigest = lfsProfiles[0].sha256;
   wrongDigest[0] ^= 0xff;
   check(findLfsProfile(wrongDigest) == nullptr,
@@ -2656,8 +2661,8 @@ int main() {
               check(discoverLfsProfileFromImage(mapped.data(), mapped.size(), 0, liveDiscovered),
                     "read-only PE-mapped C:\\LFS\\LFS.exe AoB discovery succeeds");
               const auto digest = sha256Digest(raw.data(), raw.size());
-              if (digest == lfsProfiles[5].sha256) {
-                const auto &ref = lfsProfiles[5];
+              if (const auto *refPtr = findLfsProfile(digest)) {
+                 const auto &ref = *refPtr;
                 check(liveDiscovered.buttonCount == ref.buttonCount &&
                           liveDiscovered.buttonTable == ref.buttonTable &&
                           liveDiscovered.modal == ref.modal &&
@@ -2686,6 +2691,8 @@ int main() {
                           liveDiscovered.controlsTabCallback == ref.controlsTabCallback &&
                           liveDiscovered.controlsAssignCallback == ref.controlsAssignCallback &&
                           liveDiscovered.autoClutchCallback == ref.autoClutchCallback &&
+                           liveDiscovered.autoClutchValue == ref.autoClutchValue &&
+                           liveDiscovered.autoClutchValue == ref.autoClutchValue &&
                           liveDiscovered.garageOkCallback == ref.garageOkCallback &&
                           liveDiscovered.garageTabCallback == ref.garageTabCallback &&
                           liveDiscovered.garageViewerCallback == ref.garageViewerCallback &&
@@ -2706,7 +2713,7 @@ int main() {
                           liveDiscovered.replaysListCallback == ref.replaysListCallback &&
                           liveDiscovered.serversListCallback == ref.serversListCallback &&
                           liveDiscovered.modsListCallback == ref.modsListCallback,
-                      "read-only C:\\LFS\\LFS.exe (0.8C45) AoB matches lfsProfiles[5] RVAs");
+                      "read-only C:\\LFS\\LFS.exe AoB matches its lfsProfiles RVAs");
               }
             }
           }
@@ -2774,6 +2781,23 @@ int main() {
       check(fb.found && fb.isGrid && fb.columns == 2 && fb.first == 4 && fb.visible == 4 &&
                 fb.total == 24 && fb.itemIndices.size() == 4,
             "fallback scrollbar detects multi-column grid and computes columns automatically");
+    }
+    // 1b-2. Row-indexed grid: scrollbar visible count is rows, not cells (3 cols x 4 rows).
+    {
+      std::vector<TestNative> natives;
+      std::vector<Item> gridItems;
+      natives.push_back({{0.60f, -0.30f, 0.64f, 0.30f}, 0, 0, 4, 20, 42, unsigned(listModal), 0});
+      for (int row = 0; row < 4; ++row) {
+        for (int col = 0; col < 3; ++col) {
+          const float l = -0.60f + col * 0.30f;
+          const float t = -0.30f + row * 0.15f;
+          pushNativeItem(natives, gridItems, {l, t, l + 0.25f, t + 0.12f}, unsigned(row * 3 + col), 0,
+                         unsigned(listModal), 0x5555u);
+        }
+      }
+      const auto fb = detectFallbackScrollbarList(natives.data(), int(natives.size()), listModal, gridItems);
+      check(fb.found && fb.isGrid && fb.columns == 3 && fb.itemIndices.size() == 12,
+            "fallback scrollbar accepts row-indexed multi-column grids");
     }
     // 1c. Rejects non-uniform items / zero valid bars cleanly.
     {
@@ -2898,7 +2922,9 @@ int main() {
                 !isSafeUpdateExit(true, ctxMenu, false, false, true, false, false) &&
                 !isSafeUpdateExit(true, ctxMenu, false, false, false, true, false) &&
                 !isSafeUpdateExit(true, ctxMenu, false, false, false, false, true) &&
-                isSafeUpdateExit(true, ctxMenu, false, false, false, false, false),
+                isSafeUpdateExit(true, ctxMenu, false, false, false, false, false) &&
+                isSafeUpdateExit(false, ctxMenu, false, false, false, false, false, true) &&
+                !isSafeUpdateExit(false, ctxMenu, true, false, false, false, false, true),
             "safeUpdateExit requires sim.known, safeUpdateContext, and neither raceMenu nor garage");
     }
   }

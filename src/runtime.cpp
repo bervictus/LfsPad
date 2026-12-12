@@ -42,13 +42,21 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     nativeOptions::closeForExit();
   if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK || message == WM_LBUTTONUP) {
     const POINT p{short(LOWORD(l)), short(HIWORD(l))};
-    if (!syntheticMsg && message != WM_LBUTTONUP) {
+    std::lock_guard<std::mutex> lock(overlayMutex);
+    bool overlayConsumed = false;
+    if (message != WM_LBUTTONUP) {
+      for (const auto &target : overlayTargets)
+        if (target.action != OverlayClick::None && PtInRect(&target.rect, p))
+          overlayConsumed = true;
+      if (!overlayConsumed && PtInRect(&overlayShield, p))
+        overlayConsumed = true;
+    }
+    if (!syntheticMsg && message != WM_LBUTTONUP && !overlayConsumed) {
       physicalMouseClientX.store(p.x);
       physicalMouseClientY.store(p.y);
       physicalMouseHasPos.store(true);
       physicalKeyOrClick.store(true);
     }
-    std::lock_guard<std::mutex> lock(overlayMutex);
     if (message == WM_LBUTTONUP && overlayOwnsLeft) {
       if (overlayPress != OverlayClick::None)
         for (const auto &target : overlayTargets)
@@ -1377,8 +1385,7 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
         if (colourMoved) {
           releaseMouse();
         } else {
-          recordSyntheticPointer(colourDestination.x, colourDestination.y);
-          SetCursorPos(colourDestination.x, colourDestination.y);
+          moveSyntheticCursor(colourDestination.x, colourDestination.y);
           colourMoved = true;
           colourDragTime = time + .025;
         }
@@ -1991,7 +1998,7 @@ static void shutdownRuntime() {
     steeringDeadzone.store(0);
     pedalConfig.store(0);
     gyroSteeringAxis.store(0);
-    stopAllTriggerFeedback();
+    stopAllTriggerFeedback(true);
     drivingState.lastTriggerController = -1;
     drivingState.triggerFeedbackActive = false;
 #ifdef LFSPAD_DEV_DIAGNOSTICS
@@ -2243,7 +2250,7 @@ void frame(IDXGISwapChain *swap) {
   const bool safeUpdateMenu = safeUpdateContext && mainMenuInitial >= 0;
   const bool safeUpdateExit = isSafeUpdateExit(
       sim.known, safeUpdateContext, raceMenu,
-      garageRoot, garageViewer, garageSkins, garageModal);
+      garageRoot, garageViewer, garageSkins, garageModal, mainMenuInitial >= 0);
   pollUpdate(safeUpdateExit, GetTickCount64());
   const bool updateOfferPrompt = safeUpdateMenu && updateView == UpdateView::Offer;
   const bool updateModal = foreground && menu && !nativeText &&
@@ -2580,7 +2587,8 @@ void frame(IDXGISwapChain *swap) {
       if (updateOfferPrompt) {
         if (in.nav[2] || in.nav[3])
           updateAccept = in.nav[2];
-        if (in.back || in.menuPressed || clicked == OverlayClick::UpdateLater ||
+        if (in.back || in.menuPressed || nativeAction == nativeOptions::Cancel ||
+            clicked == OverlayClick::UpdateLater ||
             (in.confirm && !updateAccept)) {
           updateView = UpdateView::Idle;
           blockMenuInput();
@@ -2591,18 +2599,21 @@ void frame(IDXGISwapChain *swap) {
           }
           blockMenuInput();
         }
-      } else if (in.confirm || in.back || in.menuPressed || clicked == OverlayClick::UpdateAccept) {
+      } else if (in.confirm || in.back || in.menuPressed ||
+                 nativeAction == nativeOptions::Cancel || clicked == OverlayClick::UpdateAccept) {
         updateAutomatic = true;
         blockMenuInput();
       }
     } else if ((updateView == UpdateView::Failed || updateView == UpdateView::Current) &&
-               (in.confirm || in.back || in.menuPressed || clicked == OverlayClick::UpdateAccept)) {
+               (in.confirm || in.back || in.menuPressed ||
+                nativeAction == nativeOptions::Cancel || clicked == OverlayClick::UpdateAccept)) {
       updateView = UpdateView::Idle;
       blockMenuInput();
     }
   } else if (bindingCapture.active()) {
     if (!settings || !foreground || lostAssignmentFocus || !ctrl.connected ||
         activeSlot != ctrl.oldSlot || (pad.bLeftTrigger > 160 && pad.bRightTrigger > 160) ||
+        nativeAction == nativeOptions::Cancel || nativeAction == nativeOptions::BackToMain ||
         in.diagnosticSettings) {
       bindingCapture.cancel();
     } else {
@@ -2742,7 +2753,7 @@ void frame(IDXGISwapChain *swap) {
         if (activeIn.back)
           closeGameKeyboard(false);
       } else if (settings && profileNaming) {
-        if (activeIn.back) {
+        if (activeIn.back || nativeAction == nativeOptions::Cancel) {
           finishProfileName(false);
         } else {
           moveKeyboard(profileKeys, activeIn.nav, activeIn.diagnosticNext);
@@ -2756,11 +2767,12 @@ void frame(IDXGISwapChain *swap) {
           }
         }
       } else if (settings && ctrlCheck.open) {
-        if (activeIn.back) {
+        if (activeIn.back || nativeAction == nativeOptions::Cancel ||
+            clicked == OverlayClick::CtrlCheckBack) {
           ctrlCheck.open = false;
           blockMenuInput();
         } else if (ctrlCheck.check.interrupted || ctrlCheck.check.complete()) {
-          if (activeIn.confirm && ctrl.connected)
+          if ((activeIn.confirm || clicked == OverlayClick::CtrlCheckRestart) && ctrl.connected)
             ctrlCheck.begin(ctrl.connected, modal);
         } else {
           ctrlCheck.check.update(in.buttons & dpad, pad.bLeftTrigger, pad.bRightTrigger,
@@ -2770,7 +2782,8 @@ void frame(IDXGISwapChain *swap) {
       } else if (settings && settingsUnsavedPrompt) {
         if (activeIn.nav[2] != activeIn.nav[3])
           settingsUnsavedChoice = (settingsUnsavedChoice + (activeIn.nav[2] ? 2 : 1)) % 3;
-        if (activeIn.back || clicked == OverlayClick::UnsavedStay ||
+        if (activeIn.back || nativeAction == nativeOptions::Cancel ||
+            clicked == OverlayClick::UnsavedStay ||
             (activeIn.confirm && settingsUnsavedChoice == 2)) {
           settingsUnsavedPrompt = false;
           blockMenuInput();

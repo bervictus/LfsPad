@@ -532,6 +532,10 @@ inline bool discoverLfsProfileFromImage(const unsigned char *image, std::size_t 
   const int patAutoClutch[] = {
       0x68, -1,   -1,   -1,   -1,   0x68, LFS_PAT_LE32(paletteBlackVa),
       0x6A, 0x17, 0xFF, 0x75, 0x14, 0x50, 0xFF, 0x75, 0x10, 0x51, 0x8B, 0xCF};
+  static constexpr int patAutoClutchValue[] = {0x88, 0x46, 0x0b, 0xa0, -1, -1, -1, -1, 0x88, 0x46, 0x0c, 0xa0, -1, -1, -1, -1, 0x88, 0x46, 0x0d, 0xa0, -1, -1, -1, -1, 0x88, 0x46, 0x0e};
+  const std::uintptr_t autoClutchValue =
+      findUniqueImm32Rva(patAutoClutchValue, std::size(patAutoClutchValue), 12, true);
+
   const std::uintptr_t autoClutchCallback =
       findUniqueImm32Rva(patAutoClutch, std::size(patAutoClutch), 1, false);
 
@@ -548,6 +552,7 @@ inline bool discoverLfsProfileFromImage(const unsigned char *image, std::size_t 
   out.controlsTabCallback = controlsTabCallback;
   out.controlsAssignCallback = controlsAssignCallback;
   out.autoClutchCallback = autoClutchCallback;
+  out.autoClutchValue = autoClutchValue;
   out.garageOkCallback = garageOkCallback;
   out.garageTabCallback = garageTabCallback;
   out.garageViewerCallback = garageViewerCallback;

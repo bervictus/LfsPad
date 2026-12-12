@@ -167,7 +167,7 @@ SimState pollSim() {
       last = now;
     }
     unsigned char datagram[4096];
-    for (int reads = 0; reads < 8; ++reads) {
+    for (int reads = 0; reads < 64; ++reads) {
       const int bytes = recv(socketFd, reinterpret_cast<char *>(datagram), sizeof(datagram), 0);
       if (bytes < 0) {
         const int error = WSAGetLastError();

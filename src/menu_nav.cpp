@@ -325,7 +325,7 @@ void recordSyntheticPointer(int screenX, int screenY) {
   synthPointerTick.store(GetTickCount64());
 }
 
-static void moveSyntheticCursor(int screenX, int screenY) {
+void moveSyntheticCursor(int screenX, int screenY) {
   recordSyntheticPointer(screenX, screenY);
   SetCursorPos(screenX, screenY);
   POINT actual{};

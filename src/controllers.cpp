@@ -690,7 +690,7 @@ void setControllerTriggerFeedback(ControllerId controller,
   }
 }
 
-void stopAllTriggerFeedback() {
+void stopAllTriggerFeedback(bool blocking) {
   {
     std::lock_guard<std::mutex> wgiLock(wgiMutex);
     const auto now = GetTickCount64();
@@ -699,7 +699,11 @@ void stopAllTriggerFeedback() {
         writeWgiVibrationLocked(slot, 0, 0, 0, 0, now);
     }
   }
-  std::unique_lock<std::mutex> lock(controllerMutex, std::try_to_lock);
+  std::unique_lock<std::mutex> lock(controllerMutex, std::defer_lock);
+  if (blocking)
+    lock.lock();
+  else
+    lock.try_lock();
   if (!lock.owns_lock())
     return;
   for (auto &entry : controllers) {

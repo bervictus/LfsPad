@@ -12,6 +12,7 @@ $license="$projectRoot\.tools\imgui-1.91.9b\LICENSE.txt"
 if (!(Test-Path -LiteralPath $license)) { throw 'Dear ImGui license missing.' }
 $sdlLicense="$projectRoot\.tools\SDL3-3.4.20\LICENSE.txt"
 $hidapiLicense="$projectRoot\.tools\SDL3-3.4.20\src\hidapi\LICENSE-bsd.txt"
+foreach ($stale in @($packageRoot,$sourceRoot)) { if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force } }
 New-Item -ItemType Directory -Path "$packageRoot\tools","$sourceRoot\src","$sourceRoot\tools\setup","$sourceRoot\tests" -Force | Out-Null
 $documents=@('README.md','README.en.md','KONTROLLER.md','CONTROLS.md','ARCHITECTURE.md','CHANGELOG.md','SECURITY.md','LICENSE','LfsPad.ini')
 foreach ($file in $documents) {

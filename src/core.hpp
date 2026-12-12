@@ -782,9 +782,18 @@ inline FallbackListResult detectFallbackScrollbarList(
     for (auto &group : groups) {
       const bool minCountOk = group.indices.size() >= 2 ||
                               (group.indices.size() >= 1 && visibleCount == 1);
-      if (!minCountOk || group.indices.size() > std::size_t(visibleCount))
+      const float groupTop = items[group.indices.front()].rect.y();
+      const int cols = std::max(1, int(std::count_if(
+          group.indices.begin(), group.indices.end(),
+          [&](int idx) { return std::abs(items[idx].rect.y() - groupTop) < .002f; })));
+      const std::size_t maxEntries = std::size_t(visibleCount) * std::size_t(cols);
+      if (!minCountOk || group.indices.size() > maxEntries)
         continue;
-      const int diff = visibleCount - int(group.indices.size());
+      const int effectiveCount =
+          (cols > 1 && group.indices.size() > std::size_t(visibleCount))
+              ? int((group.indices.size() + std::size_t(cols) - 1) / std::size_t(cols))
+              : int(group.indices.size());
+      const int diff = std::abs(visibleCount - effectiveCount);
       const bool better =
           !hasBest || diff < bestDiff ||
           (diff == bestDiff &&
@@ -908,8 +917,8 @@ inline bool isSafeUpdateContext(bool menu, bool nativeText, unsigned short simFl
 
 inline bool isSafeUpdateExit(bool simKnown, bool safeUpdateContext, bool raceMenu,
                              bool garageRoot, bool garageViewer, bool garageSkins,
-                             bool garageModal) {
-  return simKnown && safeUpdateContext && !raceMenu &&
+                             bool garageModal, bool onMainMenu = false) {
+  return (simKnown || onMainMenu) && safeUpdateContext && !raceMenu &&
          !garageRoot && !garageViewer && !garageSkins && !garageModal;
 }
 } // namespace pad

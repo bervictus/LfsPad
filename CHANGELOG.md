@@ -6,6 +6,29 @@
 
 ---
 
+## [v1.0.5] — 2026-12-12
+
+### English
+- **Live for Speed `0.8D` (32-bit) support (`src/lfs_profile.hpp`, `tools/install-common.ps1`, `src/lfs_scanner.hpp`):** Added the verified build profile (SHA-256 `B6C35684…D9994A`; all 51 RVAs identical to `0.8C45`). The AoB scanner now also discovers `autoClutchValue`.
+- **Controller Check:** added clickable `Back` / `Restart` buttons and Esc/Cancel handling so the dialog can no longer soft-lock.
+- **On-screen keyboard:** mouse clicks on the overlay no longer count as physical input that closes it.
+- **Updater:** safe-exit detection works from the Main Menu even when InSim is disconnected (no more 45 s wait).
+- **Esc / Cancel** now works in binding capture, profile naming, unsaved-changes prompt and update dialogs.
+- **Multi-column lists:** row-indexed scrollbar grids are detected correctly.
+- **Colour slider drag** uses the synthetic cursor helper; **InSim** UDP drain raised to 64 reads per frame.
+- **Shutdown:** steering/pedal state and trigger feedback are fully reset on unload; packaging cleans stale folders.
+
+### Türkçe
+- **Live for Speed `0.8D` (32-bit) desteği:** Doğrulanmış yapı profili eklendi (SHA-256 `B6C35684…D9994A`; 51 RVA'nın tamamı `0.8C45` ile aynı). AoB tarayıcı artık `autoClutchValue` değerini de buluyor.
+- **Kontrolcü testi:** Tıklanabilir `Geri` / `Yeniden başlat` düğmeleri ve Esc/İptal desteği eklendi; pencere artık kilitlenmiyor.
+- **Ekran klavyesi:** Overlay üzerindeki fare tıklamaları klavyeyi kapatmıyor.
+- **Güncelleyici:** InSim bağlı değilken Ana Menü'de güvenli çıkış algılanıyor (45 sn bekleme kalktı).
+- **Esc / İptal:** Tuş atama, profil adı, kaydedilmemiş değişiklik ve güncelleme pencerelerinde çalışıyor.
+- **Çok sütunlu listeler:** Satır indeksli kaydırma çubuğu ızgaraları doğru algılanıyor.
+- **Renk kaydırıcısı** sentetik imleç yardımcısını kullanıyor; **InSim** UDP okuma sınırı 64'e çıkarıldı.
+- **Kapanış:** Direksiyon/pedal durumu ve tetik geri bildirimi tamamen sıfırlanıyor; paketleme eski klasörleri temizliyor.
+
+---
 ## [v1.0.4.1] — 2026-12-11
 
 ### English

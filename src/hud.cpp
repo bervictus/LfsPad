@@ -319,6 +319,16 @@ void drawControllerCheck(float l, float t, float w, const ControllerCheck &check
   else
     std::snprintf(footer, sizeof(footer), text("%s Geri", "%s Back"), buttonCaption(PadB));
   label(l + 22, t + 377, footer, meterMuted);
+  const auto drawButton = [&](int slot, float x, const char *caption, OverlayClick action) {
+    const ImVec2 a{x, t + 370}, b{x + 122, t + 402};
+    nextOverlayTargets[slot] = {hitRect(a, b), action};
+    auto *draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(a, b, IM_COL32(47, 55, 65, 255), 4);
+    label(x + (122 - ImGui::CalcTextSize(caption).x) / 2, t + 376, caption);
+  };
+  drawButton(0, l + w - 144, text("Geri", "Back"), OverlayClick::CtrlCheckBack);
+  if ((check.complete() || check.interrupted) && connected)
+    drawButton(1, l + w - 278, text("Yeniden başlat", "Restart"), OverlayClick::CtrlCheckRestart);
 }
 
 static void drawMeterButtons(float x, float y, float width,
