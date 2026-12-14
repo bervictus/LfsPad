@@ -4,6 +4,10 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 1.0.5.1
+
+- **Live for Speed `0.8D` & Bakım Doğrulaması:** `C:\LFS\LFS.exe` (32-bit `0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde salt okunur PE-haritalı AoB eşleşmesi ve tüm RVA kontrolleri yinelendi. Ekran klavyesi `WM_MOUSEMOVE` overlay koruması (`shouldRecordPhysicalMouseMove`), `findAutoClutchItemIndex()` AoB yedeği ve `1.0.5.1` sürüm doğrulaması için yeni birim testleriyle `core_tests.exe` (**2001** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **122** kontrol, CI modunda **43** kontrol) geçti.
+
 ## LfsPad 1.0.5
 
 - **Live for Speed `0.8D` Doğrulaması:** `C:\LFS\LFS.exe` (32-bit, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) salt okunur olarak PE-haritalanıp AoB keşfi profildeki tüm RVA'larla (`autoClutchValue` dahil) eşleştirildi; `core_tests.exe` (**1996** kontrol), `ctest` (**2/2**), `tests/install_tests.ps1` (varsayılan ve `-VerifiedGameExe ''` modları) ve 10 hata düzeltmesi için birim testleri doğrulandı.

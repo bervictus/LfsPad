@@ -2691,8 +2691,7 @@ int main() {
                           liveDiscovered.controlsTabCallback == ref.controlsTabCallback &&
                           liveDiscovered.controlsAssignCallback == ref.controlsAssignCallback &&
                           liveDiscovered.autoClutchCallback == ref.autoClutchCallback &&
-                           liveDiscovered.autoClutchValue == ref.autoClutchValue &&
-                           liveDiscovered.autoClutchValue == ref.autoClutchValue &&
+                          liveDiscovered.autoClutchValue == ref.autoClutchValue &&
                           liveDiscovered.garageOkCallback == ref.garageOkCallback &&
                           liveDiscovered.garageTabCallback == ref.garageTabCallback &&
                           liveDiscovered.garageViewerCallback == ref.garageViewerCallback &&
@@ -2927,6 +2926,52 @@ int main() {
                 !isSafeUpdateExit(false, ctxMenu, true, false, false, false, false, true),
             "safeUpdateExit requires sim.known, safeUpdateContext, and neither raceMenu nor garage");
     }
+  }
+
+  // Milestone E (1.0.5.1) regression tests:
+  {
+    check(!shouldRecordPhysicalMouseMove(false, false, true) &&
+              !shouldRecordPhysicalMouseMove(true, false, false) &&
+              !shouldRecordPhysicalMouseMove(false, true, false) &&
+              shouldRecordPhysicalMouseMove(false, false, false),
+          "overlay mouse moves inside virtual keyboard do not trigger KeyboardMouse switch");
+
+    struct TestClutchNative {
+      unsigned owner = 0;
+      unsigned char type = 0;
+      unsigned callback = 0;
+      unsigned value = 0;
+    };
+    const std::uintptr_t fakeBase = 0x00400000u;
+    const std::uintptr_t clutchCbRva = 0x000c9860u;
+    const std::uintptr_t clutchValRva = 0x002825e4u;
+    const std::uintptr_t modal = 0x00893350u;
+    const std::vector<TestClutchNative> clutchNatives{
+        {unsigned(modal), 0, unsigned(fakeBase + clutchCbRva), unsigned(fakeBase + clutchValRva)},
+        {unsigned(modal), 23, unsigned(fakeBase + clutchCbRva), unsigned(fakeBase + 0x1111u)},
+        {unsigned(modal + 4), 23, unsigned(fakeBase + clutchCbRva), unsigned(fakeBase + clutchValRva)},
+        {unsigned(modal), 23, unsigned(fakeBase + clutchCbRva), unsigned(fakeBase + clutchValRva)},
+    };
+    std::vector<Item> clutchItems(4);
+    for (int i = 0; i < 4; ++i)
+      clutchItems[i].id = i;
+
+    check(findAutoClutchItemIndex(clutchNatives.data(), int(clutchNatives.size()), clutchItems,
+                                  modal, fakeBase, clutchCbRva, clutchValRva) == 3,
+          "findAutoClutchItemIndex matches exact owner/type/callback/value when value RVA is known");
+    check(findAutoClutchItemIndex(clutchNatives.data(), int(clutchNatives.size()), clutchItems,
+                                  modal, fakeBase, clutchCbRva, 0) == 1,
+          "findAutoClutchItemIndex falls back to owner/type/callback when value RVA is zero");
+    check(findAutoClutchItemIndex(clutchNatives.data(), int(clutchNatives.size()), clutchItems,
+                                  modal, fakeBase, 0, clutchValRva) == -1,
+          "findAutoClutchItemIndex returns -1 when callback RVA is missing");
+
+    ParsedVersion v1051{}, v105{};
+    check(validUpdateVersion("1.0.5.1") &&
+              parseComparableVersion("1.0.5.1", v1051) &&
+              parseComparableVersion("1.0.5", v105) &&
+              compareVersions(v1051, v105) > 0,
+          "1.0.5.1 4-part hotfix version validates cleanly and sorts newer than 1.0.5");
   }
 
   std::cout << checks << " checks passed\n";

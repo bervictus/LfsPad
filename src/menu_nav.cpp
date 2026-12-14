@@ -729,12 +729,17 @@ static constexpr ShortcutTarget axesTab{L"axes", axesLabel, &LfsBuildProfile::co
 static constexpr ShortcutTarget driverTab{L"driver", {"Sürücü", "Driver"}, &LfsBuildProfile::optionsNativeSelect, 4, 6};
 
 int nativeClutchItem(const LfsBuildProfile &profile, uintptr_t modal) {
-  if (!profile.autoClutchCallback || !profile.autoClutchValue)
+  if (!profile.autoClutchCallback || !profile.buttonTable)
     return -1;
-  // Verified builds expose this toggle only when the current car and gearbox support it.
-  const ShortcutTarget toggle{L"auto-clutch", clutchLabel, &LfsBuildProfile::autoClutchCallback, 23,
-                              unsigned(uintptr_t(imageBase) + profile.autoClutchValue)};
-  return findShortcutItem(profile, toggle, modal);
+  if (profile.autoClutchValue) {
+    // Verified builds expose this toggle only when the current car and gearbox support it.
+    const ShortcutTarget toggle{L"auto-clutch", clutchLabel, &LfsBuildProfile::autoClutchCallback, 23,
+                                unsigned(uintptr_t(imageBase) + profile.autoClutchValue)};
+    return findShortcutItem(profile, toggle, modal);
+  }
+  const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
+  return findAutoClutchItemIndex(native, 1024, items, modal, uintptr_t(imageBase),
+                                 profile.autoClutchCallback, 0);
 }
 
 static bool editableGarageColourSelected() {

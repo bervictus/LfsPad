@@ -6,6 +6,20 @@
 
 ---
 
+## [v1.0.5.1] — 2026-12-14
+
+### English
+- **On-screen keyboard mouse-move guard (`src/core.hpp`, `src/runtime.cpp`):** `WM_MOUSEMOVE` inside `overlayTargets` / `overlayShield` no longer triggers a switch to `KeyboardMouse` mode, preventing cursor movement across keys from closing the auto-opened virtual keyboard.
+- **Auto-clutch AoB fallback (`src/core.hpp`, `src/menu_nav.cpp`):** Added `findAutoClutchItemIndex()` so `nativeClutchItem()` still locates the native Auto-clutch checkbox (`type == 23` + `autoClutchCallback`) on future LFS builds even if `autoClutchValue` is `0`.
+- **Tests & `0.8D` verification (`tests/core_tests.cpp`):** Added regression checks for overlay mouse moves, `findAutoClutchItemIndex()`, and `1.0.5.1` versioning, and removed a duplicate assertion line. Full LFS `0.8D` (`B6C35684…D9994A`) support remains active.
+
+### Türkçe
+- **Ekran klavyesi fare hareketi koruması (`src/core.hpp`, `src/runtime.cpp`):** `overlayTargets` / `overlayShield` alanları içindeki `WM_MOUSEMOVE` olayları artık `KeyboardMouse` moduna geçişi tetiklemiyor; böylece sanal klavyede tuşlar arasında imleç gezdirirken otomatik klavye kapanmıyor.
+- **Otomatik debriyaj AoB yedeği (`src/core.hpp`, `src/menu_nav.cpp`):** `findAutoClutchItemIndex()` eklendi; böylece gelecekteki LFS sürümlerinde `autoClutchValue` `0` olsa bile `nativeClutchItem()` yerel Otomatik debriyaj öğesini (`type == 23` + `autoClutchCallback`) bulmaya devam eder.
+- **Testler ve `0.8D` doğrulaması (`tests/core_tests.cpp`):** Overlay fare hareketi, `findAutoClutchItemIndex()` ve `1.0.5.1` sürüm doğrulaması için birim testleri eklendi; yinelenen kontrol satırı temizlendi. Tam LFS `0.8D` (`B6C35684…D9994A`) desteği korunmaktadır.
+
+---
+
 ## [v1.0.5] — 2026-12-12
 
 ### English

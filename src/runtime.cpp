@@ -93,7 +93,20 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     const int cy = short(HIWORD(l));
     POINT sp{cx, cy};
     ClientToScreen(h, &sp);
-    if (!isRecentSyntheticPointer(sp.x, sp.y, GetTickCount64())) {
+    const bool recentSynth = isRecentSyntheticPointer(sp.x, sp.y, GetTickCount64());
+    bool overOverlay = false;
+    if (!recentSynth) {
+      const POINT cp{cx, cy};
+      std::lock_guard<std::mutex> lock(overlayMutex);
+      for (const auto &target : overlayTargets)
+        if (target.action != OverlayClick::None && PtInRect(&target.rect, cp)) {
+          overOverlay = true;
+          break;
+        }
+      if (!overOverlay && PtInRect(&overlayShield, cp))
+        overOverlay = true;
+    }
+    if (shouldRecordPhysicalMouseMove(syntheticMsg, recentSynth, overOverlay)) {
       physicalMouseClientX.store(cx);
       physicalMouseClientY.store(cy);
       physicalMouseHasPos.store(true);

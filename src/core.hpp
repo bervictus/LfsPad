@@ -921,4 +921,37 @@ inline bool isSafeUpdateExit(bool simKnown, bool safeUpdateContext, bool raceMen
   return (simKnown || onMainMenu) && safeUpdateContext && !raceMenu &&
          !garageRoot && !garageViewer && !garageSkins && !garageModal;
 }
+
+inline bool shouldRecordPhysicalMouseMove(bool syntheticMsg,
+                                          bool recentSyntheticPointer,
+                                          bool overOverlay) {
+  return !syntheticMsg && !recentSyntheticPointer && !overOverlay;
+}
+
+template <typename NativeT>
+inline int findAutoClutchItemIndex(const NativeT *native, int count,
+                                   const std::vector<Item> &items,
+                                   std::uintptr_t modal,
+                                   std::uintptr_t imageBaseAddr,
+                                   std::uintptr_t autoClutchCallbackRva,
+                                   std::uintptr_t autoClutchValueRva) {
+  if (!native || count <= 0 || !modal || !autoClutchCallbackRva)
+    return -1;
+  const std::uintptr_t expectedCallback = imageBaseAddr + autoClutchCallbackRva;
+  const std::uintptr_t expectedValue =
+      autoClutchValueRva ? imageBaseAddr + autoClutchValueRva : 0u;
+  for (int i = 0; i < int(items.size()); ++i) {
+    const int id = items[i].id;
+    if (id < 0 || id >= count)
+      continue;
+    const auto &n = native[id];
+    if (n.owner != modal || n.type != 23 ||
+        std::uintptr_t(n.callback) != expectedCallback)
+      continue;
+    if (autoClutchValueRva && std::uintptr_t(n.value) != expectedValue)
+      continue;
+    return i;
+  }
+  return -1;
+}
 } // namespace pad
