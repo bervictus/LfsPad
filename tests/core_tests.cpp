@@ -1,16 +1,13 @@
 #include "core.hpp"
 #include "car_specs.hpp"
-#include "controller_check.hpp"
 #include "driving_presets.hpp"
 #include "driving_shortcuts.hpp"
 #include "lfs_profile.hpp"
-#include "player_profiles.hpp"
 #include "insim_packets.hpp"
 #include "lfs_scanner.hpp"
 #include <limits>
 #include "rumble.hpp"
 #include "steering_help.hpp"
-#include "shortcuts.hpp"
 #include "update_check.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -119,130 +116,6 @@ int main() {
         "a newly pressed driving button does not extend a menu drain");
   releaseDrain.update(true, true, rightStickMask);
   check(!releaseDrain.update(false, false, rightStickMask), "disconnect or blur drops old capture");
-  PlayerProfiles profiles;
-  PlayerInputSettings input;
-  check(input.steeringHelp == SteeringHelp::Balanced, "new and legacy profiles default to balanced");
-  input.bindings[0] = 9;
-  input.deadzone = .32f;
-  input.cursorSpeed = 1100.f;
-  input.rumbleStrength = 60;
-  input.steeringCurve = SteeringCurve::Soft;
-  input.controllerIcons = false;
-  input.inputMonitor = HudMonitorMode::Both;
-  input.quickButton = 2;
-  input.shortcutSequential = true;
-  input.shortcuts[0] = {1, 6, 3, 4};
-  profiles.select(1, input);
-  check(profiles.enabled && profiles.active == 1 && profiles.current().used &&
-            input.bindings[0] == 9 && input.deadzone == .32f && input.cursorSpeed == 1100.f &&
-            input.rumbleStrength == 60 && input.steeringCurve == SteeringCurve::Soft &&
-            !input.controllerIcons && input.inputMonitor == HudMonitorMode::Both &&
-            input.quickButton == 2 && input.shortcutSequential && input.shortcuts[0][1] == 6,
-        "new profiles copy the player's current settings and shortcuts");
-  profiles.current().name = L"Çağrı";
-  input.rumbleStrength = 10;
-  input.steeringCurve = SteeringCurve::ExtraSoft;
-  input.steeringHelp = SteeringHelp::Strong;
-  input.controllerIcons = true;
-  input.bindings[0] = 8;
-  profiles.select(-1, input);
-  check(profiles.active == 0 && input.rumbleStrength == 60 &&
-            input.steeringCurve == SteeringCurve::Soft && input.steeringHelp == SteeringHelp::Balanced &&
-            !input.controllerIcons &&
-            input.bindings[0] == 9 && profiles.current().name.empty(),
-        "switching back restores the first profile independently");
-  profiles.select(1, input);
-  check(input.rumbleStrength == 10 && input.steeringCurve == SteeringCurve::ExtraSoft &&
-            input.steeringHelp == SteeringHelp::Strong &&
-            input.controllerIcons && input.bindings[0] == 8 &&
-            profiles.current().name == L"Çağrı", "switching preserves unsaved edits to each profile");
-  profiles.select(1, input);
-  profiles.select(1, input);
-  check(profiles.active == 0 && profiles.slots[2].input.rumbleStrength == 10,
-        "the last slot wraps to the first");
-  check(decodeProfileName(encodeProfileName(L"Çağrı ŞİĞÖÜ")) == L"Çağrı ŞİĞÖÜ",
-        "profile names retain Turkish letters across ANSI INI code pages");
-  check(normalizeProfileName(L"  Oyuncu 2  ") == L"Oyuncu 2" &&
-            normalizeProfileName(L"   ").empty() &&
-            normalizeProfileName(std::wstring(profileNameLimit + 1, L'x')).empty(),
-        "profile names are trimmed and bounded");
-  check(decodeProfileName(L"12").empty() && decodeProfileName(L"QQQQ").empty() &&
-            decodeProfileName(L"005B").empty() && normalizeProfileName(L"one\ntwo").empty(),
-        "invalid stored names and control characters fall back to the default");
-  ControllerCheck controllerCheck;
-  controllerCheck.update(1, 0, 0, false, false, 0);
-  check(controllerCheck.step == CheckStep::Up, "controller test ignores input held at entry");
-  controllerCheck.update(0, 0, 0, false, false, 0);
-  controllerCheck.update(5, 0, 0, false, false, 0);
-  controllerCheck.update(1, 0, 0, false, false, 0);
-  check(controllerCheck.step == CheckStep::Up, "a diagonal cannot become a single direction without release");
-  for (unsigned i = 0; i < 4; ++i) {
-    controllerCheck.update(0, 0, 0, false, false, 0);
-    controllerCheck.update(1u << i, 0, 0, false, false, 0);
-    check(controllerCheck.results[i] == CheckResult::Passed, "each D-pad direction is measured");
-  }
-  controllerCheck.update(0, 0, 0, false, false, 0);
-  controllerCheck.update(0, 255, 255, false, false, 0);
-  controllerCheck.update(0, 255, 0, false, false, 0);
-  check(controllerCheck.step == CheckStep::LT, "both triggers together cannot pass the individual test");
-  controllerCheck.update(0, 0, 0, false, false, 0);
-  controllerCheck.update(0, 180, 0, false, false, 0);
-  check(controllerCheck.step == CheckStep::LT, "partial trigger reports live without passing full-scale check");
-  controllerCheck.update(0, 255, 0, false, false, 0);
-  controllerCheck.update(0, 0, 255, false, false, 0);
-  check(controllerCheck.step == CheckStep::RT, "RT waits for both triggers to return to neutral");
-  controllerCheck.update(0, 0, 0, false, false, 0);
-  controllerCheck.update(0, 0, 255, false, false, 0);
-  check(controllerCheck.step == CheckStep::LowMotor && controllerCheck.motor == MotorPhase::Ready,
-        "first motor waits for a confirm press");
-  controllerCheck.update(0, 0, 0, true, false, 1);
-  controllerCheck.motorReply(MotorReply::Accepted);
-  check(controllerCheck.motor == MotorPhase::Pulsing, "accepted command starts a bounded pulse");
-  controllerCheck.update(0, 0, 0, false, false, 1.4);
-  check(controllerCheck.motor == MotorPhase::Feedback &&
-            controllerCheck.results[std::size_t(CheckStep::LowMotor)] == CheckResult::Pending,
-        "driver success does not pass the test without player feedback");
-  controllerCheck.update(0, 0, 0, false, true, 1.5);
-  check(controllerCheck.results[std::size_t(CheckStep::LowMotor)] == CheckResult::NotFelt &&
-            controllerCheck.step == CheckStep::HighMotor, "not felt is recorded separately from command failure");
-  controllerCheck.update(0, 0, 0, true, false, 2);
-  controllerCheck.motorReply(MotorReply::Rejected);
-  check(controllerCheck.complete() &&
-            controllerCheck.results[std::size_t(CheckStep::HighMotor)] == CheckResult::NoOutput,
-        "rejected command takes the summary path without asking for feedback");
-  ControllerCheck interruptedCheck;
-  for (unsigned i = 0; i < 6; ++i)
-    interruptedCheck.update(0, 0, 0, false, true, 0);
-  check(interruptedCheck.results[0] == CheckResult::Skipped &&
-            interruptedCheck.step == CheckStep::LowMotor, "skip leaves an untested result");
-  interruptedCheck.update(0, 0, 0, true, false, 1);
-  interruptedCheck.motorReply(MotorReply::Busy);
-  interruptedCheck.update(0, 0, 0, false, false, 1.4);
-  check(interruptedCheck.step == CheckStep::HighMotor &&
-            interruptedCheck.results[std::size_t(CheckStep::LowMotor)] == CheckResult::NoOutput,
-        "a perpetually busy driver reaches a bounded command failure");
-  interruptedCheck.update(0, 0, 0, true, false, 2);
-  interruptedCheck.interrupt();
-  interruptedCheck.update(0, 0, 0, true, false, 2.1);
-  check(interruptedCheck.interrupted && interruptedCheck.motor == MotorPhase::Ready &&
-            interruptedCheck.step == CheckStep::HighMotor,
-        "device or focus loss disarms the pulse and requires restart");
-  ControllerCheck confirmedMotor;
-  for (unsigned i = 0; i < 6; ++i)
-    confirmedMotor.update(0, 0, 0, false, true, 0);
-  confirmedMotor.update(0, 0, 0, true, false, 1);
-  confirmedMotor.motorReply(MotorReply::Accepted);
-  confirmedMotor.update(0, 0, 0, true, false, 1.4);
-  check(confirmedMotor.motor == MotorPhase::Feedback &&
-            confirmedMotor.results[std::size_t(CheckStep::LowMotor)] == CheckResult::Pending,
-        "confirm on the frame when the pulse ends does not also answer the prompt");
-  confirmedMotor.update(0, 0, 0, true, false, 1.6);
-  check(confirmedMotor.results[std::size_t(CheckStep::LowMotor)] == CheckResult::Passed,
-        "a separate confirm records that the player felt the vibration");
-  for (const auto &menu : shortcutMenus)
-    for (int i = 0; i < menu.count; ++i)
-      check(menu.targets[i].label.english && menu.targets[i].label.turkish,
-            "shortcut labels available in both languages");
   const unsigned char stateDatagram[28]{7, 5, 1};
   const unsigned char batchedDatagram[]{1, 3, 1, 0, 2, 64, 1, 0, 3, 0, 0, 0};
   const unsigned char zeroPacket[]{0, 0, 0, 0};
@@ -269,148 +142,6 @@ int main() {
         "suppressed pedals return the released endpoint");
   check(pedalAxis(255, INT32_MIN, INT32_MAX, false) == INT32_MAX,
         "pedal conversion uses a wide intermediate");
-  constexpr std::array<std::wstring_view, 5> defaults{{
-      L"solo,options,replays,online", L"garage,go,track,driver",
-      L"setups,ok,colours,viewer", L"controls,ok,display,graphics",
-      L"resume,pit,options,replay",
-  }};
-  ShortcutMappings mappings;
-  for (std::size_t i = 0; i < shortcutMenus.size(); ++i) {
-    const auto &menu = shortcutMenus[i];
-    mappings[i] = parseShortcutDirections(menu, L"");
-    check(formatShortcutDirections(menu, mappings[i]) == defaults[i],
-          "missing game config uses the 0.2.9 directions for this menu");
-    check(parseShortcutDirections(menu, defaults[i]) == mappings[i],
-          "default direction records round-trip in every menu");
-  }
-  const auto garage = std::size_t(ShortcutScreen::Garage);
-  const auto &garageMenu = shortcutMenus[garage];
-  assignShortcut(mappings[garage], int(Direction::Right), 5);
-  check(formatShortcutDirections(garageMenu, mappings[garage]) ==
-            L"setups,ok,colours,skins" && mappings[0] == defaultShortcutDirections,
-        "assigning a garage target leaves main menu directions alone");
-  assignShortcut(mappings[garage], int(Direction::Up), 5);
-  check(mappings[garage] == ShortcutDirections{5, 2, 3, 1},
-        "assigning an occupied target swaps the direction pair");
-  assignShortcut(mappings[garage], int(Direction::Down), 0);
-  assignShortcut(mappings[garage], int(Direction::Left), 0);
-  const auto garageRecord = formatShortcutDirections(garageMenu, mappings[garage]);
-  check(garageRecord == L"skins,off,off,setups" &&
-            parseShortcutDirections(garageMenu, garageRecord) == mappings[garage],
-        "disabled directions persist independently");
-  for (const auto *invalid : {L"skins,off,off", L"skins,off,off,off,off",
-                              L"skins,,off,off", L"skins,off,off,skins",
-                              L"training,off,off,off", L"skins,off,off,off,"})
-    check(parseShortcutDirections(garageMenu, invalid) == defaultShortcutDirections,
-          "invalid config record falls back for its own menu");
-  const auto resolved = resolveShortcuts(garageMenu, mappings[garage],
-      [](const ShortcutTarget &target) { return target.callback ? -1 : 23; });
-  check(resolved[0].item == -1 && resolved[0].label &&
-            resolved[1].item == -1 && !resolved[1].label && resolved[3].item == 23,
-        "missing geometry retains a disabled label and never retargets a direction");
-  const auto allDisabled = resolveShortcuts(garageMenu, {0, 0, 0, 0},
-      [](const ShortcutTarget &) { return 23; });
-  check(std::all_of(allDisabled.begin(), allDisabled.end(),
-                    [](const ResolvedShortcut &slot) { return !slot.label && slot.item == -1; }),
-        "four disabled directions do not create live targets");
-  const auto &main = shortcutMenus[std::size_t(ShortcutScreen::Main)];
-  const auto &race = shortcutMenus[std::size_t(ShortcutScreen::Race)];
-  for (const auto *menu : {&main, &race}) {
-    const auto directions = parseShortcutDirections(*menu, L"off,axes-ff,off,off");
-    const auto favorites = resolveShortcuts(*menu, directions,
-        [](const ShortcutTarget &) { return -1; });
-    check(formatShortcutDirections(*menu, directions) == L"off,axes-ff,off,off" &&
-              favorites[1].favorite == Favorite::Axes && favorites[1].item < 0 &&
-              favorites[1].label,
-          "axes favorite persists and is disabled when its first step is missing");
-  }
-  const auto skinDirections = parseShortcutDirections(garageMenu, L"skins,skin-list,off,off");
-  check(formatShortcutDirections(garageMenu, skinDirections) == L"skins,skin-list,off,off",
-        "local skin button and cross-tab favorite remain separate assignments");
-
-  ShortcutGesture gesture;
-  check(gesture.update(true, false, true, true, false, false) &&
-            !gesture.update(true, false, false, false, false, false),
-        "legacy hold closes on release");
-  check(gesture.update(true, true, true, true, false, false) &&
-            gesture.update(true, true, false, false, false, false) && gesture.waiting &&
-            gesture.update(true, true, false, false, false, false),
-        "sequential mode waits for a direction after a lone modifier press");
-  check(!gesture.update(true, true, true, true, false, false) &&
-            !gesture.update(true, true, true, false, false, false) &&
-            !gesture.update(true, true, false, false, false, false),
-        "second press dismisses the panel through release");
-  gesture.update(true, true, true, true, false, false);
-  gesture.update(true, true, true, false, true, false);
-  check(!gesture.update(true, true, false, false, false, false),
-        "using the held chord does not open a sequential panel after release");
-  gesture.update(true, true, true, true, false, false);
-  gesture.update(true, true, false, false, false, false);
-  check(!gesture.update(true, true, false, false, true, true) && !gesture.waiting,
-        "cancel leaves no armed shortcut");
-  gesture.update(true, true, true, true, false, false);
-  gesture.update(true, true, false, false, false, false);
-  check(!gesture.update(false, true, false, false, false, false) &&
-            !gesture.update(true, true, false, false, false, false),
-        "screen or device loss clears a sequential panel");
-
-  using Page = FavoritePage;
-  bool failed = false;
-  FavoriteRoute route;
-  route.begin(Favorite::Axes, Page::Entry, 0);
-  check(route.update(Page::Entry, true, .01, failed) == Page::Options &&
-            route.update(Page::Entry, true, .02, failed) == Page::Other && !failed &&
-            route.update(Page::Transition, false, .03, failed) == Page::Other && !failed,
-        "a native step runs once while waiting for the destination");
-  check(route.update(Page::Options, false, .1, failed) == Page::Other &&
-            route.update(Page::Options, true, .15, failed) == Page::Controls &&
-            route.update(Page::Controls, true, .3, failed) == Page::Axes &&
-            route.update(Page::Axes, false, .4, failed) == Page::Other && !failed &&
-            route.favorite == Favorite::None,
-        "axes route waits for available input and ends on the active axes page");
-  route.begin(Favorite::Axes, Page::Entry, 0);
-  route.update(Page::Entry, true, .01, failed);
-  check(route.update(Page::Controls, true, .2, failed) == Page::Axes,
-        "axes route accepts the control tab already open");
-  route.begin(Favorite::Skins, Page::Garage, 0);
-  check(route.update(Page::Garage, true, .01, failed) == Page::Colours &&
-            route.update(Page::Colours, true, .2, failed) == Page::Skins &&
-            route.update(Page::Skins, false, .4, failed) == Page::Other && !failed &&
-            route.favorite == Favorite::None, "skin route opens the native list from another tab");
-  route.begin(Favorite::Skins, Page::Colours, 0);
-  check(route.update(Page::Colours, false, 1., failed) == Page::Other && failed &&
-            route.favorite == Favorite::None, "missing native item expires the route");
-  route.begin(Favorite::Skins, Page::Garage, 0);
-  route.update(Page::Garage, true, .01, failed);
-  check(route.update(Page::Other, false, .1, failed) == Page::Other && failed &&
-            route.favorite == Favorite::None, "unexpected modal aborts remaining clicks");
-  route.begin(Favorite::Axes, Page::Entry, 0);
-  route.cancel();
-  check(route.update(Page::Entry, true, .1, failed) == Page::Other && !failed,
-        "cancelled route cannot reactivate when its button becomes available");
-  route.begin(Favorite::Clutch, Page::Entry, 0);
-  check(route.update(Page::Entry, true, .01, failed) == Page::Options &&
-            route.update(Page::Options, true, .2, failed) == Page::Driver &&
-            route.update(Page::Driver, false, .4, failed) == Page::Other && !failed &&
-            route.favorite == Favorite::None,
-        "clutch route opens Driver without activating a setting");
-  route.begin(Favorite::Clutch, Page::Entry, 0);
-  route.update(Page::Entry, true, .01, failed);
-  check(route.update(Page::Driver, false, .2, failed) == Page::Other && !failed &&
-            route.favorite == Favorite::None,
-        "the clutch route can finish when LFS remembers the Driver category");
-  ShortcutInputDrain shortcutInput;
-  shortcutInput.update(true, false, true, 3u);
-  shortcutInput.update(false, false, true, 2u);
-  check(shortcutInput.stickHeld && shortcutInput.buttonsHeld == 2,
-        "shortcut editor holds consumed stick and remaining buttons through screen exit");
-  shortcutInput.update(false, false, false, 0u);
-  shortcutInput.update(false, false, true, 3u);
-  check(!shortcutInput.stickHeld && !shortcutInput.buttonsHeld,
-        "fresh driving input passes through after release");
-  shortcutInput.update(false, true, true, 1u);
-  check(shortcutInput.stickHeld && !shortcutInput.buttonsHeld,
-        "holding the shortcut panel captures stick without borrowing settings buttons");
   SettingsTriggerChord settingsChord;
   check(!settingsChord.update(255, 255, 0, false) &&
             !settingsChord.update(255, 255, 1, true) &&
@@ -1105,7 +836,7 @@ int main() {
   check(sliderArrow(slider, 1, -1) == 0, "decrease correct slider");
   check(sliderArrow(slider, 1, 1) == 2, "increase correct slider");
   check(sliderArrow(slider, 0, 1) == -1, "button is not slider");
-  std::array<int, 9> bindings{0, 1, 2, 3, 4, 5, 6, 7, 8};
+  std::array<int, 8> bindings{0, 1, 2, 3, 4, 5, 6, 8};
   rebind(bindings, 0, 1);
   check(bindings[0] == 1 && bindings[1] == 0, "swapped confirm preserves back");
   rebind(bindings, 3, 9);
@@ -1294,36 +1025,26 @@ int main() {
         "unrecognized executable digest returns no profile");
   check(resolveProfileRva(lfsProfiles[0], nullptr) == 0,
         "null profile member resolves to zero");
-  for (const auto &profile : lfsProfiles) {
-    for (const auto &menu : shortcutMenus) {
-      check(!menu.ownerRva || resolveProfileRva(profile, menu.ownerRva) != 0,
-            "shortcut menu owner member resolves to a non-zero RVA");
-      for (int i = 0; i < menu.count; ++i)
-        check(!menu.targets[i].callback ||
-                  resolveProfileRva(profile, menu.targets[i].callback) != 0,
-              "shortcut target callback member resolves to a non-zero RVA");
-    }
-  }
   SettingsNavigation nav;
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 18 && nav.rightCount() == 10,
+            nav.leftRow == 0 && nav.leftCount() == 13 && nav.rightCount() == 6,
         "settings navigation initializes cleanly on main left column");
   nav.moveVertical(-1);
-  check(nav.leftRow == 17, "moving up from top main left row wraps to bottom");
+  check(nav.leftRow == 12, "moving up from top main left row wraps to bottom");
   nav.moveVertical(1);
   check(nav.leftRow == 0, "moving down from bottom main left row wraps to top");
   check(nav.moveHorizontal(1, true) && nav.column == SettingsColumn::Left,
         "horizontal input on an adjustable left row triggers adjustment");
-  nav.leftRow = 17;
+  nav.leftRow = 12;
   check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 0,
         "pressing right on version row moves focus to right action column");
   nav.moveVertical(-1);
-  check(nav.rightRow == 9, "right column wraps upward onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 8,
+  check(nav.rightRow == 5, "right column wraps upward onto cancel");
+  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 4,
         "pressing left on cancel moves onto save");
-  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 9,
+  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 5,
         "pressing right on save moves onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 8,
+  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 4,
         "moving back left from cancel reaches save");
   check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
         "pressing left on save returns focus to left column");
@@ -1332,10 +1053,10 @@ int main() {
   nav.leftRow = 5;
   nav.openBindings();
   check(nav.view == SettingsView::Bindings && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 9 && nav.rightCount() == 4,
+            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 4,
         "openBindings enters bindings view with clean focus");
   nav.moveVertical(-1);
-  check(nav.leftRow == 8, "bindings left column wraps across all 9 actions");
+  check(nav.leftRow == 7, "bindings left column wraps across all 8 actions");
   nav.switchColumn();
   nav.rightRow = 2;
   check(!nav.moveHorizontal(1, false) && nav.rightRow == 3,
@@ -1344,7 +1065,7 @@ int main() {
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
             nav.rightRow == 0 && nav.leftRow == 5,
         "backToMain restores saved main left row and focuses bindings button");
-  nav.leftRow = 10;
+  nav.leftRow = 9;
   nav.openDrivingShortcuts();
   check(nav.view == SettingsView::DrivingShortcuts && nav.column == SettingsColumn::Left &&
             nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 4,
@@ -1353,30 +1074,19 @@ int main() {
   check(nav.leftRow == 7, "driving shortcuts left column wraps across all 8 slots");
   nav.backToMain();
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
-            nav.rightRow == 2 && nav.leftRow == 10,
+            nav.rightRow == 1 && nav.leftRow == 9,
         "backToMain from driving shortcuts returns focus to driving shortcuts button");
-  nav.leftRow = 15;
-  nav.openMenuShortcuts();
-  check(nav.view == SettingsView::MenuShortcuts && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 5 && nav.rightCount() == 4,
-        "openMenuShortcuts enters native menu shortcuts view cleanly");
-  nav.moveVertical(-1);
-  check(nav.leftRow == 4, "menu shortcuts left column wraps across all 5 rows");
-  nav.backToMain();
-  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
-            nav.rightRow == 1 && nav.leftRow == 15,
-        "backToMain from menu shortcuts restores main focus cleanly");
   nav.leftRow = 7;
   nav.openDrivingFeel();
   check(nav.view == SettingsView::DrivingFeel && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 7 && nav.rightCount() == 7,
-        "openDrivingFeel enters pedals & haptics view cleanly");
+            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 7,
+        "openDrivingFeel enters driving feel & haptics view cleanly");
   nav.moveVertical(-1);
-  check(nav.leftRow == 6, "driving feel left column wraps across all 7 rows");
+  check(nav.leftRow == 7, "driving feel left column wraps across all 8 rows");
   nav.backToMain();
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
-            nav.rightRow == 3 && nav.leftRow == 7,
-        "backToMain from driving feel restores focus onto pedals & haptics button");
+            nav.rightRow == 2 && nav.leftRow == 7,
+        "backToMain from driving feel restores focus onto driving feel button");
 
   int totalCatCount = 0;
   for (std::size_t c = 0; c < drivingShortcutCategories.size(); ++c) {
@@ -1385,9 +1095,9 @@ int main() {
           "driving shortcut categories are contiguous");
     totalCatCount += drivingShortcutCategories[c].count;
   }
-  check(totalCatCount == int(drivingShortcuts.size()) && drivingShortcuts.size() == 50 &&
-            drivingShortcutCategories.size() == 4,
-        "driving shortcut catalog covers all 50 commands cleanly");
+  check(totalCatCount == int(drivingShortcuts.size()) && drivingShortcuts.size() == 22 &&
+            drivingShortcutCategories.size() == 3,
+        "driving shortcut catalog covers all 22 commands cleanly");
   for (int i = 0; i < int(drivingShortcuts.size()); ++i) {
     const auto &sc = drivingShortcuts[i];
     const std::string_view cmd = sc.command;
@@ -1406,20 +1116,23 @@ int main() {
   const auto formattedSlots = formatDrivingShortcutSlots(customSlots);
   check(parseDrivingShortcutSlots(formattedSlots) == customSlots,
         "driving shortcut slots round-trip cleanly including off and race actions");
+  const auto legacyParsed = parseDrivingShortcutSlots(
+      L"head_toggle,msg_f1,ind_left,head_cycle,head_flash,head_beam,fog_front,fog_rear");
   check(parseDrivingShortcutSlots(L"bad,tokens") == defaultDrivingShortcutSlots &&
-            parseDrivingShortcutSlots(L"ind_left,unknown,ind_right,ind_off,a,b,c,d") ==
-                defaultDrivingShortcutSlots,
-        "invalid driving shortcut configuration falls back to defaults");
+            legacyParsed[0] == 4 && legacyParsed[1] == drivingShortcutNone &&
+            legacyParsed[2] == 0 && legacyParsed[3] == drivingShortcutNone &&
+            legacyParsed[4] == shortcutIndexHeadFlash,
+        "invalid records fall back while legacy removed shortcut keys turn Off gracefully");
   check(cycleDrivingShortcut(drivingShortcutNone, -1) == int(drivingShortcuts.size()) - 1 &&
             cycleDrivingShortcut(int(drivingShortcuts.size()) - 1, 1) == drivingShortcutNone &&
             cycleDrivingShortcut(0, 1) == 1,
-        "cycleDrivingShortcut wraps smoothly across Off and all 50 actions");
+        "cycleDrivingShortcut wraps smoothly across Off and all 22 actions");
   check(drivingShortcutsUseDirectDpad(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots) &&
             !drivingShortcutsUseDirectDpad(DrivingShortcutMode::ChordOnly, defaultDrivingShortcutSlots) &&
             !drivingShortcutsUseDirectDpad(DrivingShortcutMode::DirectDpad,
                                            {drivingShortcutNone, drivingShortcutNone,
                                             drivingShortcutNone, drivingShortcutNone,
-                                            5, 6, 7, 8}),
+                                            8, 5, 6, 7}),
         "direct D-pad POV filtering only triggers when bare D-pad slots are active");
   check(resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
                                       false, 4u, 4u) == 0 && // Left -> ind_left
@@ -1430,15 +1143,15 @@ int main() {
             resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
                                           false, 2u, 2u) == 2 && // Down -> ind_hazard
             resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
-                                          true, 1u, 1u) == 5 &&  // Chord+Up -> head_cycle
+                                          true, 1u, 1u) == shortcutIndexHeadFlash && // Chord+Up -> head_flash
             resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
-                                          true, 4u, 4u) == 7 &&  // Chord+Left -> fog_front
+                                          true, 4u, 4u) == 6 &&  // Chord+Left -> fog_front
             resolveDrivingShortcutTrigger(DrivingShortcutMode::DirectDpad, defaultDrivingShortcutSlots,
                                           false, 5u, 1u) == drivingShortcutNone && // Diagonal ignored
             resolveDrivingShortcutTrigger(DrivingShortcutMode::ChordOnly, defaultDrivingShortcutSlots,
                                           false, 4u, 4u) == drivingShortcutNone &&
             resolveDrivingShortcutTrigger(DrivingShortcutMode::ChordOnly, defaultDrivingShortcutSlots,
-                                          true, 2u, 2u) == 6 &&
+                                          true, 2u, 2u) == 5 &&
             resolveDrivingShortcutTrigger(DrivingShortcutMode::Off, defaultDrivingShortcutSlots,
                                           true, 1u, 1u) == drivingShortcutNone,
         "driving shortcut resolver handles direct, chord, diagonal, chord-only and off modes");
@@ -1450,35 +1163,17 @@ int main() {
   check(hub.tab == 1 && hub.activeShortcutIndex() == 0,
         "switching to Lights tab highlights first light shortcut");
   hub.moveRow(-1);
-  check(hub.activeShortcutIndex() == 11, "Lights tab wraps upward to last light shortcut (head_flash)");
+  check(hub.activeShortcutIndex() == 8, "Lights tab wraps upward to last light shortcut (head_flash)");
   hub.switchTab(1);
-  check(hub.tab == 2 && hub.activeShortcutIndex() == 12,
+  check(hub.tab == 2 && hub.activeShortcutIndex() == 9,
         "View/HUD tab begins at first view shortcut");
   hub.switchTab(1);
-  check(hub.tab == 3 && hub.activeShortcutIndex() == 29,
-        "Race tab begins at first race shortcut");
-  hub.switchTab(1);
-  check(hub.tab == 4 && hub.activeShortcutIndex() == 42,
-        "Quick Messages tab begins at msg_f1");
+  check(hub.tab == 3 && hub.activeShortcutIndex() == 15,
+        "Race tab begins at first race shortcut (pit_limiter)");
   hub.moveRow(-1);
-  check(hub.activeShortcutIndex() == 49, "Quick Messages tab wraps upward to msg_f8");
+  check(hub.activeShortcutIndex() == 21, "Race tab wraps upward to vote_restart");
   hub.reset();
   check(hub.tab == 0, "reset returns hub to Quick tab while preserving category cursor positions");
-
-  PlayerProfiles profileShortcuts;
-  profileShortcuts.slots[0].used = true;
-  profileShortcuts.slots[0].input.drivingShortcutsMode = DrivingShortcutMode::ChordOnly;
-  profileShortcuts.slots[0].input.drivingShortcuts[0] = 17;
-  auto currentInput = profileShortcuts.slots[0].input;
-  profileShortcuts.select(1, currentInput);
-  currentInput.drivingShortcutsMode = DrivingShortcutMode::Off;
-  currentInput.drivingShortcuts[0] = 30;
-  profileShortcuts.select(-1, currentInput);
-  check(profileShortcuts.slots[0].input.drivingShortcutsMode == DrivingShortcutMode::ChordOnly &&
-            profileShortcuts.slots[0].input.drivingShortcuts[0] == 17 &&
-            profileShortcuts.slots[1].input.drivingShortcutsMode == DrivingShortcutMode::Off &&
-            profileShortcuts.slots[1].input.drivingShortcuts[0] == 30,
-        "player profiles store driving shortcuts mode and slots independently");
 
   std::string offerVersion, offerHash;
   const std::string sampleHash(64, 'a');
@@ -1741,24 +1436,6 @@ int main() {
               carWheelbase("A1B2C3") == defaultCarWheelbase,
           "decodeCarCode and carWheelbase resolve official cars, mod IDs, and fallbacks");
 
-    PlayerProfiles carMap;
-    carMap.slots[0].used = true;
-    carMap.slots[1].used = true;
-    carMap.slots[0].input.steeringHelp = SteeringHelp::Balanced;
-    carMap.slots[1].input.steeringHelp = SteeringHelp::Drift;
-    carMap.setCarProfile("XRT", 1);
-    carMap.setCarProfile("BF1", 0);
-    PlayerInputSettings activeCfg = carMap.slots[0].input;
-    check(carMap.profileForCar("XRT") == 1 &&
-              carMap.profileForCar("BF1") == 0 &&
-              carMap.profileForCar("XFG") == -1 &&
-              carMap.selectSlot(1, activeCfg) &&
-              activeCfg.steeringHelp == SteeringHelp::Drift &&
-              carMap.active == 1 &&
-              !carMap.selectSlot(1, activeCfg) &&
-              !carMap.selectSlot(2, activeCfg),
-          "PlayerProfiles maps cars to used profiles and switches cleanly");
-
     RumbleSample driftCar;
     driftCar.gear = 2;
     driftCar.hasWheels = true;
@@ -1820,7 +1497,7 @@ int main() {
           "steeringDeadzoneRequest isolates XInput and VID/PID native controllers");
   }
 
-  // Package 2: AoB PE32 scanner + PlayerInputSettings / PlayerProfiles equality (unsaved guard).
+  // Package 2: AoB PE32 scanner + InputSettings equality (unsaved guard).
   {
     std::vector<unsigned char> pe(0x8000, 0xCC);
     auto put16 = [&](std::size_t off, std::uint16_t v) { std::memcpy(pe.data() + off, &v, 2); };
@@ -2270,19 +1947,18 @@ int main() {
     check(!discoverLfsProfileFromImage(pe.data(), pe.size(), baseVa, scanned),
           "AoB PE32 scanner rejects broken paletteNormal stride invariant");
 
-    // PlayerInputSettings / PlayerProfiles equality (settings unsaved-changes guard).
-    PlayerProfiles pA, pB;
-    pA.slots[0].used = pB.slots[0].used = true;
-    check(pA == pB, "identical PlayerProfiles compare equal");
-    pA.slots[0].input.deadzone = .25f;
-    check(pA != pB, "editing deadzone marks PlayerProfiles dirty");
-    pA.slots[0].input.deadzone = .24f;
-    check(pA == pB, "reverting deadzone clears PlayerProfiles dirty state");
-    pA.slots[0].input.steeringDeadzone = .05f;
-    check(pA != pB, "editing steeringDeadzone marks PlayerProfiles dirty");
-    pA.slots[0].input.steeringDeadzone = 0.f;
-    pA.setCarProfile("XRT", 0);
-    check(pA != pB, "adding a car profile mapping marks PlayerProfiles dirty");
+    // InputSettings equality (settings unsaved-changes guard).
+    InputSettings pA, pB;
+    check(pA == pB, "identical InputSettings compare equal");
+    pA.deadzone = .25f;
+    check(pA != pB, "editing deadzone marks InputSettings dirty");
+    pA.deadzone = .24f;
+    check(pA == pB, "reverting deadzone clears InputSettings dirty state");
+    pA.steeringDeadzone = .05f;
+    check(pA != pB, "editing steeringDeadzone marks InputSettings dirty");
+    pA.steeringDeadzone = 0.f;
+    pA.telemetryHud = true;
+    check(pA != pB, "toggling telemetryHud marks InputSettings dirty");
 
     // DirectInput DIDFT_ANYINSTANCE button resolution (c_dfDIJoystick2 compatibility).
     constexpr unsigned anyInstanceButton = 0x80FFFF0Cu;
@@ -2333,12 +2009,6 @@ int main() {
               std::string(ind.commandForShortcut(0, 1.4)) == "/press 7",
           "explicit indicators-off clears tracked indicator state");
     ind.reset();
-    ind.commandForShortcut(2, 1.0);
-    check(std::string(ind.commandForShortcut(10, 1.2)) == "/light all off" &&
-              ind.state == IndicatorState::Off &&
-              std::string(ind.commandForShortcut(2, 1.4)) == "/press 9",
-          "lights-all-off clears tracked indicator state");
-    ind.reset();
     ind.commandForShortcut(0, 10.0); // Left ON
     ind.observeShowLights(IndicatorToggleTracker::dlSignalL, 10.4);
     ind.observeShowLights(0, 11.2); // Blink OFF phase (< 1.5s hold)
@@ -2357,14 +2027,13 @@ int main() {
               std::string(ind.commandForShortcut(1, 14.2)) == "/press 0",
           "external keyboard indicator activation allows immediate gamepad toggle OFF");
 
-    // Category jumping across Off -> Lights -> View -> Race -> Messages.
+    // Category jumping across Off -> Lights -> View/HUD -> Race & Pit.
     check(jumpDrivingShortcutCategory(drivingShortcutNone, 1) == 0 &&
-              jumpDrivingShortcutCategory(4, 1) == 12 &&
-              jumpDrivingShortcutCategory(20, 1) == 29 &&
-              jumpDrivingShortcutCategory(39, 1) == 42 &&
-              jumpDrivingShortcutCategory(45, 1) == drivingShortcutNone &&
-              jumpDrivingShortcutCategory(drivingShortcutNone, -1) == 42,
-          "jumpDrivingShortcutCategory steps cleanly across Off and all 4 categories");
+              jumpDrivingShortcutCategory(4, 1) == 9 &&
+              jumpDrivingShortcutCategory(12, 1) == 15 &&
+              jumpDrivingShortcutCategory(18, 1) == drivingShortcutNone &&
+              jumpDrivingShortcutCategory(drivingShortcutNone, -1) == 15,
+          "jumpDrivingShortcutCategory steps cleanly across Off and all 3 categories");
 
     // Headlight flash state machine (pulse & restore).
     HeadlightFlashState flash;
@@ -2389,9 +2058,8 @@ int main() {
     check(enterPitsIdx >= 0 && resetCarIdx >= 0 && pitLimIdx == shortcutIndexPitLimiter &&
               findDrivingShortcutByKey(L"head_flash") == shortcutIndexHeadFlash &&
               findDrivingShortcutByKey(L"ignition") >= 0 &&
-              findDrivingShortcutByKey(L"msg_f1") == 42 &&
-              findDrivingShortcutByKey(L"msg_f8") == 49,
-          "all new driving shortcuts resolve cleanly by key");
+              findDrivingShortcutByKey(L"msg_f1") == -2,
+          "core driving shortcuts resolve and removed shortcuts return unknown cleanly");
     check(guard.checkOrArm(pitLimIdx, 1.0) &&
               !guard.checkOrArm(enterPitsIdx, 1.0) &&
               guard.checkOrArm(enterPitsIdx, 2.0) &&
@@ -2405,10 +2073,9 @@ int main() {
               !drivingShortcutLiveActive(1, dlSignalL, IndicatorState::Left) &&
               drivingShortcutLiveActive(2, dlSignalL | dlSignalR, IndicatorState::Hazard) &&
               drivingShortcutLiveActive(4, dlDipped, IndicatorState::Off) &&
-              drivingShortcutLiveActive(5, dlSidelights, IndicatorState::Off) &&
-              drivingShortcutLiveActive(6, dlFullBeam, IndicatorState::Off) &&
-              drivingShortcutLiveActive(7, dlFogFront, IndicatorState::Off) &&
-              drivingShortcutLiveActive(8, dlFogRear, IndicatorState::Off) &&
+              drivingShortcutLiveActive(5, dlFullBeam, IndicatorState::Off) &&
+              drivingShortcutLiveActive(6, dlFogFront, IndicatorState::Off) &&
+              drivingShortcutLiveActive(7, dlFogRear, IndicatorState::Off) &&
               drivingShortcutLiveActive(shortcutIndexPitLimiter, dlPitSpeed, IndicatorState::Off),
           "drivingShortcutLiveActive reports live ShowLights and indicator status accurately");
 
@@ -2442,12 +2109,7 @@ int main() {
     check(!softAbs.active && softAbs.cap > 0.98f,
           "Soft-ABS recovers cleanly once front tyres regain grip");
 
-    // Package B: Gyro steering, Trigger haptics, DualSense effects, RGB Shift LED.
-    GyroSteeringState gyro;
-    const float g1 = gyro.update(1.5f, .05f, false);
-    const float g2 = gyro.update(1.5f, .05f, false);
-    check(g2 < g1 && g2 < 0.f && gyro.update(0.f, .05f, true) == 0.f,
-          "GyroSteeringState integrates angular rate smoothly and recenters cleanly");
+    // Package B: Trigger haptics, DualSense effects, RGB Shift LED.
     const auto trigHap = computeTriggerHaptics(0.75f, 0.50f, 80);
     check(trigHap.left > 0 && trigHap.right > 0 && trigHap.leftPulse &&
               computeTriggerHaptics(0.75f, 0.50f, 0).left == 0,
@@ -2464,8 +2126,8 @@ int main() {
               computeGamepadLed(true, true, 1u, 650.f, true) == LedColor{255, 24, 24},
           "computeGamepadLed maps off/menu/pit/shift/ABS states to distinct RGB colors");
 
-    // Package C: Driving presets & PlayerInputSettings dirty checks for new fields.
-    PlayerInputSettings presetCfg;
+    // Package C: Driving presets & InputSettings dirty checks.
+    InputSettings presetCfg;
     applyDrivingPreset(DrivingPreset::Formula, presetCfg);
     check(presetCfg.steeringHelp == SteeringHelp::Strong &&
               presetCfg.steeringCurve == SteeringCurve::ExtraSoft &&
@@ -2477,33 +2139,14 @@ int main() {
               presetCfg.throttleCurve == PedalCurve::Linear &&
               presetCfg.brakeCurve == PedalCurve::Linear && !presetCfg.brakeAssist,
           "Raw driving preset resets curves and assists to linear/off");
-    PlayerProfiles dirtyCheckA, dirtyCheckB;
-    dirtyCheckA.slots[0].used = dirtyCheckB.slots[0].used = true;
-    dirtyCheckA.slots[0].input.triggerDeadzone = 0.08f;
-    check(dirtyCheckA != dirtyCheckB, "editing triggerDeadzone marks PlayerProfiles dirty");
-    dirtyCheckA.slots[0].input.triggerDeadzone = 0.f;
-    dirtyCheckA.slots[0].input.gyroSteering = true;
-    check(dirtyCheckA != dirtyCheckB, "editing gyroSteering marks PlayerProfiles dirty");
+    InputSettings dirtyA, dirtyB;
+    dirtyA.triggerDeadzone = 0.08f;
+    check(dirtyA != dirtyB, "editing triggerDeadzone marks InputSettings dirty");
+    dirtyA.triggerDeadzone = 0.f;
+    dirtyA.telemetryHud = true;
+    check(dirtyA != dirtyB, "editing telemetryHud marks InputSettings dirty");
 
-    // v0.12.1 fixes: device-isolated gyro request, dynamic L3/R3 gyro recenter mask,
-    // per-car redline RPM & LED scaling.
-    const auto gyroX = gyroSteeringRequest(345, true, 0);
-    const auto gyroXNeg = gyroSteeringRequest(-620, true, 0);
-    const auto gyroNative = gyroSteeringRequest(250, false, 0x0ce6054c);
-    check(gyroSteeringRequest(0, true, 0) == 0 &&
-              requestedGyroSteering(gyroX, true, 0) == 345 &&
-              requestedGyroSteering(gyroX, false, 0x0ce6054c) == 0 &&
-              requestedGyroSteering(gyroXNeg, true, 0) == -620 &&
-              requestedGyroSteering(gyroNative, false, 0x0ce6054c) == 250 &&
-              requestedGyroSteering(gyroNative, false, 0x05c4054c) == 0 &&
-              requestedGyroSteering(gyroSteeringRequest(1500, true, 0), true, 0) == 1000 &&
-              requestedGyroSteering(gyroSteeringRequest(-1500, true, 0), true, 0) == -1000,
-          "gyroSteeringRequest isolates devices and encodes signed steering cleanly");
-    check(gyroRecenterButtonMask(0) == 0x0040u &&
-              gyroRecenterButtonMask(1) == 0x0040u &&
-              gyroRecenterButtonMask(2) == 0x0080u &&
-              gyroRecenterButtonMask(3) == 0x0040u,
-          "gyroRecenterButtonMask switches to R3 when QuickButton uses L3");
+    // v0.12.1: per-car redline RPM & LED scaling.
     const float bf1Redline = float(carRedlineRadPerSec("BF1"));
     const float xfgRedline = float(carRedlineRadPerSec("XFG"));
     check(bf1Redline > 1900.f && xfgRedline >= 800.f &&
@@ -2874,40 +2517,6 @@ int main() {
             "non-PlayStation DirectInput pads allow onTrackBase shortcuts without enabling Quick Hub");
     }
 
-    // Bug #9: profilesHaveUnsavedChanges guard.
-    {
-      PlayerProfiles saved;
-      saved.slots[0].used = true;
-      PlayerProfiles browsed = saved;
-      PlayerInputSettings tmp = browsed.slots[0].input;
-      browsed.select(1, tmp);
-      browsed.select(-1, tmp);
-      check(browsed.enabled && browsed.slots[1].used && browsed.active == 0 &&
-                !profilesHaveUnsavedChanges(browsed, saved),
-            "browsing unused profile slots and returning to original slot is not dirty");
-
-      PlayerProfiles editedUnused = browsed;
-      editedUnused.slots[1].input.rumbleStrength = 80;
-      check(profilesHaveUnsavedChanges(editedUnused, saved),
-            "editing an unused slot before returning marks profiles dirty");
-
-      PlayerProfiles namedUnused = browsed;
-      namedUnused.slots[1].name = L"Drift";
-      check(profilesHaveUnsavedChanges(namedUnused, saved),
-            "naming an unused slot before returning marks profiles dirty");
-
-      PlayerProfiles differentSlot = saved;
-      tmp = differentSlot.slots[0].input;
-      differentSlot.select(1, tmp);
-      check(profilesHaveUnsavedChanges(differentSlot, saved),
-            "staying on a different profile slot marks profiles dirty");
-
-      PlayerProfiles mappedCar = browsed;
-      mappedCar.setCarProfile("XRT", 1);
-      check(profilesHaveUnsavedChanges(mappedCar, saved),
-            "mapping a car to a slot marks profiles dirty");
-    }
-
     // Bug #12: safeUpdateExit guard.
     {
       const bool ctxMenu = isSafeUpdateContext(true, false, 0, false, false, false, false, false, false, false);
@@ -2935,36 +2544,6 @@ int main() {
               !shouldRecordPhysicalMouseMove(false, true, false) &&
               shouldRecordPhysicalMouseMove(false, false, false),
           "overlay mouse moves inside virtual keyboard do not trigger KeyboardMouse switch");
-
-    struct TestClutchNative {
-      unsigned owner = 0;
-      unsigned char type = 0;
-      unsigned callback = 0;
-      unsigned value = 0;
-    };
-    const std::uintptr_t fakeBase = 0x00400000u;
-    const std::uintptr_t clutchCbRva = 0x000c9860u;
-    const std::uintptr_t clutchValRva = 0x002825e4u;
-    const std::uintptr_t modal = 0x00893350u;
-    const std::vector<TestClutchNative> clutchNatives{
-        {unsigned(modal), 0, unsigned(fakeBase + clutchCbRva), unsigned(fakeBase + clutchValRva)},
-        {unsigned(modal), 23, unsigned(fakeBase + clutchCbRva), unsigned(fakeBase + 0x1111u)},
-        {unsigned(modal + 4), 23, unsigned(fakeBase + clutchCbRva), unsigned(fakeBase + clutchValRva)},
-        {unsigned(modal), 23, unsigned(fakeBase + clutchCbRva), unsigned(fakeBase + clutchValRva)},
-    };
-    std::vector<Item> clutchItems(4);
-    for (int i = 0; i < 4; ++i)
-      clutchItems[i].id = i;
-
-    check(findAutoClutchItemIndex(clutchNatives.data(), int(clutchNatives.size()), clutchItems,
-                                  modal, fakeBase, clutchCbRva, clutchValRva) == 3,
-          "findAutoClutchItemIndex matches exact owner/type/callback/value when value RVA is known");
-    check(findAutoClutchItemIndex(clutchNatives.data(), int(clutchNatives.size()), clutchItems,
-                                  modal, fakeBase, clutchCbRva, 0) == 1,
-          "findAutoClutchItemIndex falls back to owner/type/callback when value RVA is zero");
-    check(findAutoClutchItemIndex(clutchNatives.data(), int(clutchNatives.size()), clutchItems,
-                                  modal, fakeBase, 0, clutchValRva) == -1,
-          "findAutoClutchItemIndex returns -1 when callback RVA is missing");
 
     ParsedVersion v1051{}, v105{};
     check(validUpdateVersion("1.0.5.1") &&

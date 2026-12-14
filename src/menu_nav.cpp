@@ -685,154 +685,23 @@ int garageEntryFocus(const LfsBuildProfile &profile) {
       return row.item;
   return -1;
 }
-int findShortcutItem(const LfsBuildProfile &profile, const ShortcutTarget &target,
-                            uintptr_t owner) {
-  if (!target.callback) {
-    const auto &setups = garageList(ListKind::Setups).entries;
-    const auto active = std::find_if(setups.begin(), setups.end(),
-                                    [](const ListItem &row) { return items[row.item].active; });
-    return active != setups.end() ? active->item
-           : setups.empty() ? -1 : setups.front().item;
-  }
-  const auto callbackRva = resolveProfileRva(profile, target.callback);
-  if (!callbackRva || !profile.buttonTable)
+int findOptionsButton(const LfsBuildProfile &profile, bool raceMenu, uintptr_t modal) {
+  if (!modal || !profile.buttonTable)
     return -1;
+  const auto callbackRva = raceMenu ? profile.raceMenuCallback
+      : (mainMenuInitial >= 0 ? profile.mainMenuCallback : 0);
+  if (!callbackRva)
+    return -1;
+  const unsigned expectedType = raceMenu ? 5u : 9u;
+  const unsigned expectedValue = raceMenu ? 1u : 3u;
   const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
   for (int i = 0; i < int(items.size()); ++i) {
     const auto &n = native[items[i].id];
-    if (n.owner == owner && hasCallback(n, callbackRva) &&
-        n.type == target.type && n.value == target.value)
+    if (n.owner == modal && hasCallback(n, callbackRva) &&
+        n.type == expectedType && n.value == expectedValue)
       return i;
   }
   return -1;
-}
-const ShortcutMenu &shortcutMenu(ShortcutScreen screen) {
-  return shortcutMenus[std::size_t(screen)];
-}
-ShortcutScreen findShortcutScreen(const LfsBuildProfile &profile, uintptr_t modal,
-                                         bool raceMenu) {
-  if (!modal)
-    return ShortcutScreen::None;
-  if (mainMenuInitial >= 0)
-    return ShortcutScreen::Main;
-  if (raceMenu)
-    return ShortcutScreen::Race;
-  if (optionsInitial >= 0)
-    return ShortcutScreen::Options;
-  if (garageRoot)
-    return ShortcutScreen::Garage;
-  const auto &garage = shortcutMenu(ShortcutScreen::SinglePlayer).targets[1];
-  return findShortcutItem(profile, garage, modal) >= 0 ? ShortcutScreen::SinglePlayer
-                                                       : ShortcutScreen::None;
-}
-static constexpr ShortcutTarget axesTab{L"axes", axesLabel, &LfsBuildProfile::controlsTabCallback, 0, 5};
-static constexpr ShortcutTarget driverTab{L"driver", {"Sürücü", "Driver"}, &LfsBuildProfile::optionsNativeSelect, 4, 6};
-
-int nativeClutchItem(const LfsBuildProfile &profile, uintptr_t modal) {
-  if (!profile.autoClutchCallback || !profile.buttonTable)
-    return -1;
-  if (profile.autoClutchValue) {
-    // Verified builds expose this toggle only when the current car and gearbox support it.
-    const ShortcutTarget toggle{L"auto-clutch", clutchLabel, &LfsBuildProfile::autoClutchCallback, 23,
-                                unsigned(uintptr_t(imageBase) + profile.autoClutchValue)};
-    return findShortcutItem(profile, toggle, modal);
-  }
-  const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
-  return findAutoClutchItemIndex(native, 1024, items, modal, uintptr_t(imageBase),
-                                 profile.autoClutchCallback, 0);
-}
-
-static bool editableGarageColourSelected() {
-  const auto &colours = garageList(ListKind::Colours).entries;
-  return std::any_of(colours.begin(), colours.end(),
-                     [](const ListItem &colour) { return items[colour.item].active; });
-}
-
-int favoriteItem(const LfsBuildProfile &profile, FavoritePage destination,
-                        ShortcutScreen source, uintptr_t modal) {
-  switch (destination) {
-  case FavoritePage::Options:
-    if (source == ShortcutScreen::Main)
-      return findShortcutItem(profile, shortcutMenu(source).targets[2], modal);
-    if (source == ShortcutScreen::Race)
-      return findShortcutItem(profile, shortcutMenu(source).targets[3], modal);
-    break;
-  case FavoritePage::Controls: {
-    const auto &menu = shortcutMenu(ShortcutScreen::Options);
-    const auto ownerRva = resolveProfileRva(profile, menu.ownerRva);
-    return ownerRva ? findShortcutItem(profile, menu.targets[1], uintptr_t(imageBase) + ownerRva) : -1;
-  }
-  case FavoritePage::Driver: {
-    const auto ownerRva = resolveProfileRva(profile, shortcutMenu(ShortcutScreen::Options).ownerRva);
-    return ownerRva ? findShortcutItem(profile, driverTab, uintptr_t(imageBase) + ownerRva) : -1;
-  }
-  case FavoritePage::Axes:
-    return findShortcutItem(profile, axesTab, modal);
-  case FavoritePage::Colours:
-    if (editableGarageColourSelected())
-      return findShortcutItem(profile, shortcutMenu(ShortcutScreen::Garage).targets[3], modal);
-    break;
-  case FavoritePage::Skins:
-    if (editableGarageColourSelected())
-      return findShortcutItem(profile, shortcutMenu(ShortcutScreen::Garage).targets[5], modal);
-    break;
-  default:
-    break;
-  }
-  return -1;
-}
-
-FavoritePage favoritePage(const LfsBuildProfile &profile, Favorite favorite,
-                                 ShortcutScreen source, uintptr_t sourceOwner,
-                                 ShortcutScreen screen, uintptr_t modal) {
-  if (items.empty())
-    return FavoritePage::Transition;
-  if (favorite == Favorite::Skins) {
-    if (garageSkins)
-      return FavoritePage::Skins;
-    if (screen != ShortcutScreen::Garage || modal != sourceOwner)
-      return FavoritePage::Other;
-    const int colours = favoriteItem(profile, FavoritePage::Colours, source, modal);
-    return colours >= 0 && items[colours].active ? FavoritePage::Colours
-                                                 : FavoritePage::Garage;
-  }
-  if (screen == source && screen != ShortcutScreen::Options && modal == sourceOwner)
-    return FavoritePage::Entry;
-  // Options draws the current page before its fixed-owner category bar. The
-  // modal points to the page itself and changes when a category is selected.
-  if (screen != ShortcutScreen::Options || optionsInitial < 0 ||
-      !items[optionsInitial].active || !profile.buttonTable)
-    return FavoritePage::Other;
-  const auto *native = reinterpret_cast<const NativeItem *>(imageBase + profile.buttonTable);
-  const bool ownsPage = std::any_of(items.begin(), items.begin() + optionsInitial,
-      [&](const Item &item) { return native[item.id].owner == modal; });
-  if (!ownsPage)
-    return FavoritePage::Other;
-  if (favorite == Favorite::Clutch) {
-    const int driver = favoriteItem(profile, FavoritePage::Driver, source, modal);
-    return driver >= 0 && items[driver].active ? FavoritePage::Driver : FavoritePage::Options;
-  }
-  const int controls = favoriteItem(profile, FavoritePage::Controls, source, modal);
-  if (controls >= 0 && items[controls].active)
-    return pedalCalibration ? FavoritePage::Axes : FavoritePage::Controls;
-  return FavoritePage::Options;
-}
-
-ResolvedShortcuts findMenuShortcuts(const LfsBuildProfile &profile,
-                                           ShortcutScreen screen, uintptr_t modal) {
-  if (screen == ShortcutScreen::None)
-    return {};
-  const auto index = std::size_t(screen);
-  const auto &menu = shortcutMenus[index];
-  const auto ownerRva = resolveProfileRva(profile, menu.ownerRva);
-  const auto owner = ownerRva ? uintptr_t(imageBase) + ownerRva : modal;
-  return resolveShortcuts(menu, cfg.shortcuts[index], [&](const ShortcutTarget &target) {
-    if (target.favorite != Favorite::None) {
-      const auto page = favoritePage(profile, target.favorite, screen, modal, screen, modal);
-      return favoriteItem(profile, nextFavoritePage(target.favorite, page), screen, modal);
-    }
-    return findShortcutItem(profile, target, owner);
-  });
 }
 void adjustGarageColour(const LfsBuildProfile &profile, const Item &item,
                                int direction, float width, float height) {

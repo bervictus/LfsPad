@@ -172,7 +172,6 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     steeringAssist.store(0);
     steeringDeadzone.store(0);
     pedalConfig.store(0);
-    gyroSteeringAxis.store(0);
     captureQuickInput.store(0);
     monitorInput.store(false);
     pedalSlot.store(-1);
@@ -192,12 +191,10 @@ bool adjustingSlider = false;
 int selected = -1;
 SettingsNavigation settingsNav;
 Rect settingsFocusRect{};
-bool settingsFocusValid = false, settingsConnected = false,
-     settingsClutchAvailable = false, clutchUnavailableNotice = false,
-     rumbleZeroNotice = false;
+bool settingsFocusValid = false, settingsConnected = false, rumbleZeroNotice = false;
 const char *settingsProfileVersion = nullptr;
 std::string settingsCarCode;
-KeyboardSelection gameKeys, profileKeys;
+KeyboardSelection gameKeys;
 bool inlineText = false, activeTextRectValid = false, gameTextEntry = false,
      dismissedText = false;
 Rect activeTextRect{};
@@ -220,13 +217,7 @@ bool missingSlot = false;
 bool settingsSaveFailed = false;
 bool settingsDirty = false, settingsUnsavedPrompt = false;
 int settingsUnsavedChoice = 0;
-int shortcutEditMenu = 0;
-ShortcutMappings savedShortcuts;
-ShortcutDirections directionsBeforeEdit;
-PlayerProfiles profiles;
-bool profileNaming = false;
-std::wstring profileNameDraft;
-Config cfg;
+Config cfg, savedCfg;
 
 static bool isBindingSetting() {
   return settingsNav.view == SettingsView::Bindings &&
@@ -269,32 +260,6 @@ struct FrameInputs {
   bool diagnosticSettings = false;
 };
 
-struct ControllerCheckRuntime {
-  ControllerCheck check;
-  bool open = false, drain = false;
-  ControllerId controller = -1;
-  uintptr_t modal = 0;
-
-  void begin(bool connected, uintptr_t currentModal) {
-    check = {};
-    controller = activeSlot;
-    modal = currentModal;
-    open = true;
-    if (!connected)
-      check.interrupt();
-    blockMenuInput();
-  }
-};
-
-struct FavoriteRuntime {
-  Favorite pending = Favorite::None;
-  Favorite failed = Favorite::None;
-  ShortcutScreen source = ShortcutScreen::None;
-  uintptr_t owner = 0;
-  FavoriteRoute route;
-  double errorUntil = 0;
-};
-
 struct QuickHubRuntime {
   double heldAt = 0;
   bool open = false;
@@ -321,11 +286,9 @@ struct DrivingRuntime {
   ULONGLONG ownDrivingStarted = 0;
   SteeringHelpState steeringHelp;
   SoftAbsState softAbs;
-  GyroSteeringState gyroState;
   unsigned steeringPlayer = 0;
   unsigned steeringGeneration = 0;
   std::string steeringCarCode;
-  std::string lastCarCode;
   std::string redlineCarCode;
   float observedRedline = float(defaultCarRedlineRadPerSec);
   ControllerId lastTriggerController = -1;
@@ -335,24 +298,11 @@ struct DrivingRuntime {
   ControllerId rumblePreviewSlot = -1;
 };
 
-ControllerCheckRuntime ctrlCheck;
-FavoriteRuntime favState;
 QuickHubRuntime quickState;
 DrivingRuntime drivingState;
-Config savedCfgSnapshot;
-PlayerProfiles savedProfilesSnapshot;
 
 bool computeSettingsDirty() {
-  if (cfg.language != savedCfgSnapshot.language ||
-      cfg.slot != savedCfgSnapshot.slot ||
-      cfg.autoUpdate != savedCfgSnapshot.autoUpdate ||
-      cfg.autoCarProfile != savedCfgSnapshot.autoCarProfile ||
-      static_cast<const PlayerInputSettings &>(cfg) !=
-          static_cast<const PlayerInputSettings &>(savedCfgSnapshot))
-    return true;
-  PlayerProfiles currentProfiles = profiles;
-  currentProfiles.current().input = cfg;
-  return profilesHaveUnsavedChanges(currentProfiles, savedProfilesSnapshot);
+  return cfg != savedCfg;
 }
 
 bool commitSettingsSave() {
@@ -362,15 +312,10 @@ bool commitSettingsSave() {
                                candidate) != ERROR_SUCCESS;
   if (missingSlot)
     return false;
-  if (cfg.autoCarProfile && !settingsCarCode.empty()) {
-    profiles.setCarProfile(settingsCarCode, profiles.active);
-    drivingState.lastCarCode = settingsCarCode;
-  }
   settingsSaveFailed = !saveConfig();
   if (settingsSaveFailed)
     return false;
-  savedCfgSnapshot = cfg;
-  savedProfilesSnapshot = profiles;
+  savedCfg = cfg;
   settingsDirty = false;
   settingsUnsavedPrompt = false;
   if (inputSlot != cfg.slot)
@@ -615,7 +560,7 @@ void updateQuickHubAndDrivingShortcuts(
     bool recoveryConsumesConfirm, bool contextChanged, double time,
     float quickX, float quickY, bool settingsChordDraining,
     unsigned &quickHubCapture, unsigned &quickFilter, bool &quickAllowedOut) {
-  const auto &pad = ctrl.state.Gamepad;
+  (void)ctrl;
   const bool onTrackBase = isOnTrackBase(
       foreground, menu, playingReplay, recoveryConsumesConfirm,
       sim.known, replay.active, sim.flags, sim.mode,
@@ -797,20 +742,14 @@ void updateQuickHubAndDrivingShortcuts(
       (quickFilterDirectPov ? drivingPovMask : 0u);
 
   constexpr unsigned quickButtonBits[]{0, 1u << 6, 1u << 8, 1u << 9};
-  const bool checkTriggersHeld = pad.bLeftTrigger > ControllerCheck::neutralTrigger ||
-                                 pad.bRightTrigger > ControllerCheck::neutralTrigger;
-  ctrlCheck.drain = ctrlCheck.open || (ctrlCheck.drain && checkTriggersHeld);
   quickFilter = (quickAllowed ? quickButtonBits[cfg.quickButton] : 0u) |
                 (quickState.drain ? rightStickMask : 0u) |
-                ((settingsChordDraining || ctrlCheck.drain) ? triggerAxisMask : 0u);
+                (settingsChordDraining ? triggerAxisMask : 0u);
   quickAllowedOut = quickAllowed;
 }
 
 void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPoll &ctrl,
-                             const FrameInputs &in, unsigned nativeAction,
-                             ShortcutScreen shortcutScreen, uintptr_t modal,
-                             bool clutchAvailable, FavoritePage clutchPage,
-                             double time, double now) {
+                             const FrameInputs &in, unsigned nativeAction, double time) {
   using namespace nativeOptions;
   (void)profile;
   float sliderVal = 0.f;
@@ -819,37 +758,37 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     settingsNav.view = SettingsView::Main;
     settingsNav.column = SettingsColumn::Left;
     settingsNav.leftRow = deadzoneSetting;
-    missingSlot = clutchUnavailableNotice = false;
+    missingSlot = false;
   }
   if (takeSliderValue(1, sliderVal)) {
     cfg.cursorSpeed = std::clamp(std::round(sliderVal / 10.f) * 10.f, 200.f, 2400.f);
     settingsNav.view = SettingsView::Main;
     settingsNav.column = SettingsColumn::Left;
     settingsNav.leftRow = cursorSpeedSetting;
-    missingSlot = clutchUnavailableNotice = false;
+    missingSlot = false;
   }
   if (takeSliderValue(2, sliderVal)) {
     cfg.rumbleStrength = std::clamp(int(std::lround(sliderVal)), 0, 100);
     settingsNav.view = SettingsView::Main;
     settingsNav.column = SettingsColumn::Left;
     settingsNav.leftRow = rumbleSetting;
-    missingSlot = clutchUnavailableNotice = false;
+    missingSlot = false;
     if (cfg.rumbleStrength > 0)
       rumbleZeroNotice = false;
   }
   if (takeSliderValue(3, sliderVal)) {
     cfg.steeringDeadzone = std::clamp(std::round(sliderVal) / 100.f, 0.f, .25f);
-    settingsNav.view = SettingsView::Main;
+    settingsNav.view = SettingsView::DrivingFeel;
     settingsNav.column = SettingsColumn::Left;
-    settingsNav.leftRow = steeringDeadzoneSetting;
-    missingSlot = clutchUnavailableNotice = false;
+    settingsNav.leftRow = 0;
+    missingSlot = false;
   }
   if (takeSliderValue(4, sliderVal)) {
     cfg.triggerDeadzone = std::clamp(std::round(sliderVal) / 100.f, 0.f, .15f);
     settingsNav.view = SettingsView::DrivingFeel;
     settingsNav.column = SettingsColumn::Left;
-    settingsNav.leftRow = 2;
-    missingSlot = clutchUnavailableNotice = false;
+    settingsNav.leftRow = 3;
+    missingSlot = false;
   }
 
   const bool switchCol =
@@ -859,13 +798,11 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   const int rangeFirst = settingsNav.view == SettingsView::Main ? controllerSetting
       : settingsNav.view == SettingsView::Bindings ? firstBindingSetting
       : settingsNav.view == SettingsView::DrivingShortcuts ? firstDrivingShortcutSetting
-      : settingsNav.view == SettingsView::MenuShortcuts ? firstMenuShortcutSetting
-                                                        : firstDrivingFeelSetting;
+                                                           : firstDrivingFeelSetting;
   const int rangeEnd = settingsNav.view == SettingsView::Main ? firstBindingSetting
       : settingsNav.view == SettingsView::Bindings ? firstDrivingShortcutSetting
-      : settingsNav.view == SettingsView::DrivingShortcuts ? firstMenuShortcutSetting
-      : settingsNav.view == SettingsView::MenuShortcuts ? firstDrivingFeelSetting
-                                                        : settingCount;
+      : settingsNav.view == SettingsView::DrivingShortcuts ? firstDrivingFeelSetting
+                                                           : settingCount;
   const auto inRange = [&](unsigned base) {
     return nativeAction >= base + rangeFirst && nativeAction < base + rangeEnd;
   };
@@ -885,8 +822,6 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
       assign(bindingsRightActions);
     else if (settingsNav.view == SettingsView::DrivingShortcuts)
       assign(drivingRightActions);
-    else if (settingsNav.view == SettingsView::MenuShortcuts)
-      assign(menuShortcutsRightActions);
     else
       assign(drivingFeelRightActions);
   };
@@ -900,20 +835,17 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   const bool onSliderRow = settingsNav.column == SettingsColumn::Left &&
       ((settingsNav.view == SettingsView::Main &&
         (settingsNav.leftRow == deadzoneSetting ||
-         settingsNav.leftRow == steeringDeadzoneSetting ||
          settingsNav.leftRow == cursorSpeedSetting ||
          settingsNav.leftRow == rumbleSetting)) ||
-       (settingsNav.view == SettingsView::DrivingFeel && settingsNav.leftRow == 2));
+       (settingsNav.view == SettingsView::DrivingFeel &&
+        (settingsNav.leftRow == 0 || settingsNav.leftRow == 3)));
 
   unsigned pendingAct = None;
   if (nativeAction != None) {
     if (settingsNav.view != SettingsView::Bindings && inRange(ToggleRow)) {
       const int row = int(nativeAction - ToggleRow);
-      const int nextLeftRow = row - rangeFirst;
-      if (settingsNav.view == SettingsView::MenuShortcuts && nextLeftRow != settingsNav.leftRow)
-        directionsBeforeEdit = cfg.shortcuts[shortcutEditMenu];
       settingsNav.column = SettingsColumn::Left;
-      settingsNav.leftRow = nextLeftRow;
+      settingsNav.leftRow = row - rangeFirst;
       if (settingsNav.view == SettingsView::Main && row == manualUpdateSetting)
         pendingAct = CheckUpdates;
       else
@@ -922,11 +854,8 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     } else if (inRange(Decrease) || inRange(Increase)) {
       const bool dec = inRange(Decrease);
       const int row = int(nativeAction - (dec ? Decrease : Increase));
-      const int nextLeftRow = row - rangeFirst;
-      if (settingsNav.view == SettingsView::MenuShortcuts && nextLeftRow != settingsNav.leftRow)
-        directionsBeforeEdit = cfg.shortcuts[shortcutEditMenu];
       settingsNav.column = SettingsColumn::Left;
-      settingsNav.leftRow = nextLeftRow;
+      settingsNav.leftRow = row - rangeFirst;
       adjustSetting(row, dec ? -1 : 1);
       blockMenuInput();
     } else if (settingsNav.view == SettingsView::Bindings && inRange(Assign)) {
@@ -942,15 +871,13 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   } else if (switchCol) {
     settingsNav.switchColumn();
     vibrationPreviewResult = ERROR_CANCELLED;
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
     blockMenuInput();
   } else if (in.back) {
     pendingAct = settingsNav.view != SettingsView::Main ? BackToMain : Cancel;
   } else if (in.nav[0] != (in.nav[1] || in.diagnosticNext)) {
     settingsNav.moveVertical(in.nav[0] ? -1 : 1);
-    if (settingsNav.view == SettingsView::MenuShortcuts)
-      directionsBeforeEdit = cfg.shortcuts[shortcutEditMenu];
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
   } else if (in.nav[2] != in.nav[3]) {
     const int step = in.nav[2] ? -1 : 1;
     const bool canAdjust = settingsNav.column == SettingsColumn::Left &&
@@ -963,26 +890,22 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
           ? firstBindingSetting + settingsNav.leftRow
           : settingsNav.view == SettingsView::DrivingShortcuts
           ? firstDrivingShortcutSetting + settingsNav.leftRow
-          : settingsNav.view == SettingsView::MenuShortcuts
-          ? firstMenuShortcutSetting + settingsNav.leftRow
           : firstDrivingFeelSetting + settingsNav.leftRow;
       adjustSetting(row, step);
     }
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
   } else if (trigPrev != trigNext && onSliderRow) {
     const int step = (trigPrev ? -1 : 1) * 5;
     const int row = settingsNav.view == SettingsView::Main
         ? settingsNav.leftRow
         : firstDrivingFeelSetting + settingsNav.leftRow;
     adjustSetting(row, step);
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
   } else if (pressX) {
     if (settingsNav.view == SettingsView::Main &&
-        settingsNav.column == SettingsColumn::Left) {
-      if (settingsNav.leftRow == profileSetting)
-        pendingAct = OpenProfileRename;
-      else if (settingsNav.leftRow == rumbleSetting)
-        pendingAct = TestVibration;
+        settingsNav.column == SettingsColumn::Left &&
+        settingsNav.leftRow == rumbleSetting) {
+      pendingAct = TestVibration;
     } else if (settingsNav.view == SettingsView::DrivingShortcuts &&
                settingsNav.column == SettingsColumn::Left) {
       cfg.drivingShortcuts[settingsNav.leftRow] =
@@ -999,15 +922,12 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
         pendingAct = bindingsRightActions[settingsNav.rightRow];
       else if (settingsNav.view == SettingsView::DrivingShortcuts)
         pendingAct = drivingRightActions[settingsNav.rightRow];
-      else if (settingsNav.view == SettingsView::MenuShortcuts)
-        pendingAct = menuShortcutsRightActions[settingsNav.rightRow];
       else
         pendingAct = drivingFeelRightActions[settingsNav.rightRow];
     } else if (settingsNav.view == SettingsView::Main) {
       if (settingsNav.leftRow == manualUpdateSetting)
         pendingAct = CheckUpdates;
       else if (settingsNav.leftRow != deadzoneSetting &&
-               settingsNav.leftRow != steeringDeadzoneSetting &&
                settingsNav.leftRow != cursorSpeedSetting &&
                settingsNav.leftRow != rumbleSetting) {
         adjustSetting(settingsNav.leftRow, 1);
@@ -1016,11 +936,8 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     } else if (settingsNav.view == SettingsView::DrivingShortcuts) {
       adjustSetting(firstDrivingShortcutSetting + settingsNav.leftRow, 1);
       blockMenuInput();
-    } else if (settingsNav.view == SettingsView::MenuShortcuts) {
-      adjustSetting(firstMenuShortcutSetting + settingsNav.leftRow, 1);
-      blockMenuInput();
     } else if (settingsNav.view == SettingsView::DrivingFeel) {
-      if (settingsNav.leftRow != 2) {
+      if (settingsNav.leftRow != 0 && settingsNav.leftRow != 3) {
         adjustSetting(firstDrivingFeelSetting + settingsNav.leftRow, 1);
         blockMenuInput();
       }
@@ -1032,17 +949,17 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   switch (pendingAct) {
   case OpenBindings:
     settingsNav.openBindings();
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
     blockMenuInput();
     break;
   case OpenDrivingShortcuts:
     settingsNav.openDrivingShortcuts();
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
     blockMenuInput();
     break;
   case OpenDrivingFeel:
     settingsNav.openDrivingFeel();
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
     blockMenuInput();
     break;
   case ApplyPresetRoad:
@@ -1055,17 +972,17 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
                                          : DrivingPreset::Raw;
     applyDrivingPreset(preset, cfg);
     syncAllSliders();
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
     blockMenuInput();
     break;
   }
   case BackToMain:
     settingsNav.backToMain();
-    clutchUnavailableNotice = rumbleZeroNotice = false;
+    rumbleZeroNotice = false;
     blockMenuInput();
     break;
   case ResetBindings: {
-    const PlayerInputSettings defaults{};
+    const InputSettings defaults{};
     cfg.bindings = defaults.bindings;
     blockMenuInput();
     break;
@@ -1073,17 +990,6 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   case ResetDrivingShortcuts:
     cfg.drivingShortcuts = defaultDrivingShortcutSlots;
     blockMenuInput();
-    break;
-  case OpenProfileRename:
-    profileNameDraft = profiles.current().name;
-    profileKeys = {};
-    profileKeys.row = 1;
-    profileNaming = true;
-    blockMenuInput();
-    break;
-  case OpenControllerCheck:
-    drivingState.rumblePreviewUntil = 0;
-    ctrlCheck.begin(ctrl.connected, modal);
     break;
   case CheckUpdates:
     if (updateView == UpdateView::Offer) {
@@ -1093,17 +999,6 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
       updateAutomatic = false;
       updateView = UpdateView::Failed;
     }
-    blockMenuInput();
-    break;
-  case OpenShortcuts:
-    shortcutEditMenu = shortcutScreen == ShortcutScreen::None ? 0 : int(shortcutScreen);
-    directionsBeforeEdit = cfg.shortcuts[shortcutEditMenu];
-    settingsNav.openMenuShortcuts();
-    clutchUnavailableNotice = rumbleZeroNotice = false;
-    blockMenuInput();
-    break;
-  case ResetMenuShortcuts:
-    directionsBeforeEdit = cfg.shortcuts[shortcutEditMenu] = defaultShortcutDirections;
     blockMenuInput();
     break;
   case TestVibration: {
@@ -1119,19 +1014,6 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     blockMenuInput();
     break;
   }
-  case OpenAutoClutch:
-    if (!clutchAvailable) {
-      clutchUnavailableNotice = true;
-      blockMenuInput();
-    } else if (commitSettingsSave()) {
-      favState.source = shortcutScreen;
-      favState.owner = modal;
-      favState.errorUntil = 0;
-      favState.route.begin(Favorite::Clutch, clutchPage, now);
-      nativeOptions::leave();
-      blockMenuInput();
-    }
-    break;
   case Save:
     if (commitSettingsSave()) {
       nativeOptions::leave();
@@ -1156,136 +1038,11 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
                           const ControllerPoll &ctrl, const FrameInputs &in,
                           const ScreenSelectionInfo &scr, bool menu, bool raceMenu,
                           bool onTrack, bool reset, bool viewerReady, bool viewerArmed,
-                          bool cancelShortcut, bool &menuShortcutsOpen,
-                          bool &diagnosticMenuShortcuts, ShortcutGesture &shortcutGesture,
-                          ShortcutScreen shortcutScreen, const ResolvedShortcuts &menuShortcuts,
-                          uintptr_t modal, bool clutchSession, float quickX, float quickY,
-                          float width, float height, float dt, double time, double now,
-                          double diagnosticOrbitUntil, bool &finishHint) {
-  (void)diagnosticMenuShortcuts;
+                          float quickX, float quickY, float width, float height,
+                          float dt, double time, double diagnosticOrbitUntil,
+                          bool &finishHint) {
   (void)diagnosticOrbitUntil;
   const auto &pad = ctrl.state.Gamepad;
-  const auto modifier = binding(SettingsModifier);
-  if (profile && favState.route.favorite != Favorite::None) {
-    if (in.back) {
-      releaseMouse();
-      favState.route.cancel();
-    } else {
-      const auto favorite = favState.route.favorite;
-      const auto page = favoritePage(*profile, favorite, favState.source, favState.owner,
-                                     shortcutScreen, modal);
-      const int item = favoriteItem(*profile, nextFavoritePage(favorite, page),
-                                    favState.source, modal);
-      bool failed = false;
-      const auto action = favState.route.update(page, item >= 0 && !mouseDown, now, failed);
-      if (action != FavoritePage::Other) {
-        if (cfg.diagnostics)
-          log("Favorite transition: %u -> %u", unsigned(page), unsigned(action));
-        activate(items[item], width, height);
-      } else if (failed) {
-        releaseMouse();
-        favState.failed = favorite;
-        favState.errorUntil = time + 2.;
-        if (cfg.diagnostics)
-          log("Favorite stopped at page %u", unsigned(page));
-      } else if (favState.route.favorite == Favorite::None) {
-        if (favorite == Favorite::Clutch) {
-          const int clutch = nativeClutchItem(*profile, modal);
-          if (clutch >= 0)
-            selected = clutch;
-          else {
-            favState.failed = favorite;
-            favState.errorUntil = time + 2.;
-          }
-        }
-        if (cfg.diagnostics)
-          log("Favorite reached page %u", unsigned(page));
-      }
-    }
-    blockMenuInput();
-    return;
-  }
-  if (cancelShortcut) {
-    blockMenuInput();
-    return;
-  }
-  if (menuShortcutsOpen) {
-    const auto shortcutDirections = dpad & ~(modifier | binding(Back));
-    auto directionalPress = in.pressed & shortcutDirections;
-    auto directionalHeld = in.buttons & shortcutDirections;
-#ifdef LFSPAD_DEV_DIAGNOSTICS
-    if (diagnosticMenuShortcuts) {
-      directionalPress |= in.diagnostic & dpad;
-      directionalHeld |= in.diagnostic & dpad;
-    }
-#endif
-    if (!(directionalHeld | directionalPress)) {
-      const bool stickDirections[]{in.ly > .55f, in.ly < -.55f, in.lx < -.55f, in.lx > .55f};
-      for (int i = 0; stickArmed && i < 4; ++i)
-        if (stickDirections[i]) {
-          directionalPress |= physical[PadUp + i];
-          directionalHeld |= physical[PadUp + i];
-        }
-    }
-    const int direction = menuShortcutDirection(directionalHeld, directionalPress);
-    if (direction >= 0) {
-      const auto &targetItem = menuShortcuts[direction];
-      favState.pending = Favorite::None;
-      if (targetItem.item >= 0) {
-        if (targetItem.favorite == Favorite::None) {
-          selected = targetItem.item;
-          cancelListScroll();
-        } else {
-          favState.pending = targetItem.favorite;
-          favState.source = shortcutScreen;
-          favState.owner = modal;
-          favState.errorUntil = 0;
-#ifdef LFSPAD_DEV_DIAGNOSTICS
-          diagnosticMenuShortcuts = false;
-#endif
-        }
-        if (shortcutGesture.waiting) {
-          shortcutGesture.waiting = false;
-#ifdef LFSPAD_DEV_DIAGNOSTICS
-          menuShortcutsOpen = diagnosticMenuShortcuts;
-#else
-          menuShortcutsOpen = false;
-#endif
-        }
-      }
-    }
-    // A direction or Confirm held at the end of the chord must not
-    // navigate or activate a second target when the modifier is released.
-    gate.blocked |= in.buttons & (dpad | binding(Confirm)) & ~modifier;
-    stickArmed = false;
-    for (auto &directionRepeat : repeat)
-      directionRepeat = {};
-    return;
-  }
-  if (profile && favState.pending != Favorite::None) {
-    if (in.back || in.confirm) {
-      if (in.confirm && !in.back && !mouseDown) {
-        const auto page = favoritePage(*profile, favState.pending, favState.source,
-                                       favState.owner, shortcutScreen, modal);
-        if (favoriteItem(*profile, nextFavoritePage(favState.pending, page),
-                         favState.source, modal) >= 0)
-          favState.route.begin(favState.pending, page, now);
-        else {
-          favState.failed = favState.pending;
-          favState.errorUntil = time + 2.;
-        }
-      }
-      favState.pending = Favorite::None;
-      blockMenuInput();
-    } else if (std::any_of(std::begin(in.nav), std::end(in.nav), [](bool move) { return move; }) ||
-               (in.pressed & (binding(PreviousTab) | binding(NextTab)))) {
-      favState.pending = Favorite::None;
-      blockMenuInput();
-    }
-    return;
-  }
-
-  (void)clutchSession;
   const bool cursorChanged = (in.pressed & binding(CursorMode)) != 0;
   if (cursorChanged) {
     cursorMode = !cursorMode;
@@ -1485,10 +1242,10 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
 
 void updateDrivingAssistAndRumble(
     const SimState &sim, const ControllerPoll &ctrl, RaceSession session,
-    ShortcutScreen shortcutScreen, bool foreground, bool onTrack, bool menu,
+    bool onOptionsScreen, bool foreground, bool onTrack, bool menu,
     bool playingReplay, bool recoveryConsumesConfirm, bool menuPressed,
     bool lostAssignmentFocus, bool contextChanged, unsigned draining,
-    bool wantTelemetryHud, bool recenterGyro, float dt, double time, ULONGLONG tick,
+    bool wantTelemetryHud, float dt, double time, ULONGLONG tick,
     bool &assistDrivingOut, bool &rumbleDrivingOut) {
   const auto &pad = ctrl.state.Gamepad;
   const bool localDriving = foreground && onTrack && !menu && !settings && !keyboard &&
@@ -1551,7 +1308,7 @@ void updateDrivingAssistAndRumble(
       drivingState.steeringGeneration != sim.localPlayerGeneration ||
       drivingState.steeringCarCode != activeCar ||
       (sim.known && sim.mode == 3) || session == RaceSession::Outside ||
-      shortcutScreen == ShortcutScreen::Options || ctrl.oldSlot != activeSlot ||
+      onOptionsScreen || ctrl.oldSlot != activeSlot ||
       !ctrl.connected || cfg.steeringHelp == SteeringHelp::Off) {
     drivingState.steeringHelp = {};
     drivingState.steeringPlayer = sim.localPlayer;
@@ -1598,21 +1355,6 @@ void updateDrivingAssistAndRumble(
       brakeCap};
   pedalConfig.store(pedalAllowed ? pedalConfigRequest(pedalResp, !ctrl.native, ctrl.nativeVidPid) : 0ull);
 
-  if (localDriving && cfg.gyroSteering && ctrl.connected &&
-      isNativeController(activeSlot) && GetForegroundWindow() == window) {
-    float gyroRate = 0.f;
-    readControllerGyro(activeSlot, true, gyroRate);
-    const float gyroAngle = drivingState.gyroState.update(gyroRate, dt, recenterGyro);
-    const int permille = int(std::clamp(std::lround(gyroAngle * 1000.f), -1000l, 1000l));
-    gyroSteeringAxis.store(gyroSteeringRequest(permille, !ctrl.native, ctrl.nativeVidPid));
-  } else {
-    if (ctrl.connected && isNativeController(activeSlot)) {
-      float unused = 0.f;
-      readControllerGyro(activeSlot, false, unused);
-    }
-    drivingState.gyroState.reset();
-    gyroSteeringAxis.store(0);
-  }
   if (cfg.diagnostics && (previousSteering & 3) != (steering & 3))
     log("Driving steering curve: %u", unsigned(steering & 3));
   if (cfg.diagnostics) {
@@ -1682,16 +1424,7 @@ void updateDrivingAssistAndRumble(
         cfg.rumbleStrength && drivingState.rumblePreviewSlot >= 0 &&
         time < drivingState.rumblePreviewUntil;
     XINPUT_STATE candidate{};
-    if (ctrlCheck.open && ctrlCheck.check.motor == MotorPhase::Pulsing &&
-        foreground && !lostAssignmentFocus && ctrl.connected &&
-        activeSlot == ctrlCheck.controller) {
-      constexpr int strength = 60;
-      const auto motors = ctrlCheck.check.step == CheckStep::LowMotor
-          ? motorLevels(1, 0, strength) : motorLevels(0, 1, strength);
-      const auto result = driveMotors(ctrlCheck.controller, motors, window, cfg.diagnostics);
-      ctrlCheck.check.motorReply(result == ERROR_SUCCESS ? MotorReply::Accepted
-          : result == ERROR_BUSY ? MotorReply::Busy : MotorReply::Rejected);
-    } else if (preview && readController(drivingState.rumblePreviewSlot, candidate) == ERROR_SUCCESS) {
+    if (preview && readController(drivingState.rumblePreviewSlot, candidate) == ERROR_SUCCESS) {
       const bool secondPulse = drivingState.rumblePreviewUntil - time <= .21;
       const auto result = driveMotors(drivingState.rumblePreviewSlot,
           secondPulse ? motorLevels(0, 1, cfg.rumbleStrength)
@@ -1756,45 +1489,18 @@ void updateDrivingAssistAndRumble(
 void drawFrameOverlay(
     const LfsBuildProfile *profile, const SimState &sim, const ReplayState &replay,
     const ControllerPoll &ctrl, RaceSession session, bool foreground, bool onTrack,
-    bool menu, bool raceMenu, bool playingReplay, bool updateModal,
-    bool updateOfferPrompt, bool assigningDrivingButton, bool inList,
-    bool rfsAvailable, bool hasMenuShortcuts, bool menuShortcutsOpen, bool finishHint,
-    bool recoveryConnected, bool canTogglePause, bool assistDriving,
-    bool gamepadMenuActive, const ResolvedShortcuts &menuShortcuts, const PadRecovery &recovery,
-    const ShortcutGesture &shortcutGesture, float width, float height, double time,
-    ULONGLONG tick) {
-  const auto &pad = ctrl.state.Gamepad;
-  const bool wantInputMeter = cfg.inputMonitor == HudMonitorMode::Input ||
-                              cfg.inputMonitor == HudMonitorMode::Both;
-  const bool wantTelemetryHud = cfg.inputMonitor == HudMonitorMode::Telemetry ||
-                                cfg.inputMonitor == HudMonitorMode::Both;
-  const bool settingsVisible = foreground && menu && settings;
-  const bool meterFits = width >= meterColumn * 2 + 4 * meterMargin &&
-                         height >= meterHeight * 2;
-  const bool showMeter = wantInputMeter && foreground && !keyboard && meterFits &&
-      ((!settings && (raceMenu || (onTrack && !menu))) ||
-       (settingsVisible && width > settingsWidth + 2 * (meterColumn + 2 * meterMargin)));
-  const bool showTelemetryHud = wantTelemetryHud && foreground && onTrack && !menu &&
+    bool menu, bool playingReplay, bool assigningDrivingButton, bool inList, bool rfsAvailable,
+    bool finishHint, bool recoveryConnected, bool canTogglePause, bool assistDriving,
+    bool gamepadMenuActive, bool updateModal, bool updateOfferPrompt,
+    const PadRecovery &recovery, float width, float height, double time, ULONGLONG tick) {
+  (void)tick;
+  const bool showTelemetryHud = cfg.telemetryHud && foreground && onTrack && !menu &&
       !settings && !keyboard && !playingReplay && !quickState.open;
-  const float settingsW = std::min(width - 30, settingsWidth);
-  const float settingsX = (width - settingsW) * .5f;
-  const float settingsY = std::max(meterMargin, (height - settingsHeight) * .5f);
-  const bool collectInput = showMeter && ctrl.connected && ctrl.singlePad;
-  static ULONGLONG meterSince = 0;
-  static bool wasCollectingInput = false;
-  if (collectInput && !wasCollectingInput)
-    meterSince = tick;
-  wasCollectingInput = collectInput;
-  monitorInput.store(collectInput || assistDriving || showTelemetryHud);
+  monitorInput.store(assistDriving || showTelemetryHud);
 
   if (foreground && menu) {
     if (updateModal)
       drawUpdate(width, height, updateOfferPrompt);
-    else if (settings && ctrlCheck.open)
-      drawControllerCheck(settingsX, settingsY, settingsW, ctrlCheck.check, pad,
-                          ctrl.connected, activeSlot);
-    else if (settings && profileNaming)
-      drawKeyboard(width, height);
     else if (settings && settingsUnsavedPrompt) {
       drawUnsavedSettingsPrompt(width, height, settingsUnsavedChoice);
       if (gamepadMenuActive && cfg.controllerIcons) {
@@ -1832,12 +1538,6 @@ void drawFrameOverlay(
                 {PadA, text("Seç", "Select")},
                 {PadB, text("Ayarlara dön", "Back to settings")},
                 {PadLB, text("Sütun", "Column"), PadRB}});
-        } else if (settingsNav.view == SettingsView::MenuShortcuts) {
-          drawCornerHints(width, height, false, {
-              {PadA, settingsNav.column == SettingsColumn::Left ? text("Değiştir", "Cycle")
-                                                                : text("Seç", "Select")},
-              {PadB, text("Ayarlara dön", "Back to settings")},
-              {PadLB, text("Sütun", "Column"), PadRB}});
         } else {
           drawCornerHints(width, height, false, {
               {PadA, settingsNav.column == SettingsColumn::Left
@@ -1858,29 +1558,12 @@ void drawFrameOverlay(
             {cfg.bindings[Back], text("İmleci kapat", "Close cursor")}});
       }
     } else {
-      if (gamepadMenuActive && !assigningDrivingButton && !cursorMode && selected >= 0 &&
-          favState.pending == Favorite::None && favState.route.favorite == Favorite::None) {
+      if (gamepadMenuActive && !assigningDrivingButton && !cursorMode && selected >= 0) {
         auto r = items[selected].rect;
         ImGui::GetForegroundDrawList()->AddRect(
             pixel(r.l, r.t), pixel(r.r, r.b), IM_COL32(65, 255, 196, 255), 3, 0, 3);
       }
-      if (menuShortcutsOpen && !assigningDrivingButton)
-        drawMenuShortcuts(width, height, menuShortcuts, selected, favState.pending,
-                          shortcutGesture.waiting);
-      else if (gamepadMenuActive && favState.pending != Favorite::None) {
-        const auto &favLabel = favState.pending == Favorite::Axes ? axesLabel : skinListLabel;
-        drawCornerHints(width, height, false, {{cfg.bindings[Confirm], favLabel.get(cfg.language)}});
-        drawCornerHints(width, height, true, {{cfg.bindings[Back], text("İptal", "Cancel")}});
-      } else if (gamepadMenuActive && favState.route.favorite != Favorite::None) {
-        const auto &favLabel = favState.route.favorite == Favorite::Axes ? axesLabel
-            : favState.route.favorite == Favorite::Clutch ? clutchLabel : skinListLabel;
-        drawCornerHints(width, height, false, {{-1, favLabel.get(cfg.language)}});
-      } else if (gamepadMenuActive && time < favState.errorUntil) {
-        const char *message = favState.failed == Favorite::Clutch
-            ? text("Otomatik debriyaj ayarı kullanılamıyor", "Auto clutch setting unavailable")
-            : text("Favori açılamadı", "Couldn't open favorite");
-        drawCornerHints(width, height, false, {{-1, message}});
-      } else if (assigningDrivingButton) {
+      if (assigningDrivingButton) {
         drawCornerHints(width, height, false, {
             {PadDirections, text("Atamak için bir tuşa ya da yöne bas",
                                  "Press a button or direction to assign")}});
@@ -1908,15 +1591,8 @@ void drawFrameOverlay(
             {cfg.bindings[Confirm], cursorMode ? text("Tıkla", "Click") : text("Seç", "Select")},
             {cfg.bindings[Back], text("Geri", "Back")},
             {cfg.bindings[CursorMode], cursorMode ? text("Seçim", "Selection") : text("İmleç", "Cursor")}});
-        const int modifierButton = cfg.bindings[SettingsModifier];
         const HudHint settingsHint{PadLT, text("Ayarlar için tut", "Hold for settings"), PadRT};
-        if (hasMenuShortcuts && !cursorMode)
-          drawCornerHints(width, height, true, {
-              {modifierButton, cfg.shortcutSequential ? text("Bas, sonra yön seç", "Tap, then choose")
-                                                       : text("Kısayollar", "Shortcuts"),
-               modifierButton >= PadUp ? PadLeftStick : PadDirections},
-              {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}, settingsHint});
-        else if (inList && !cursorMode)
+        if (inList && !cursorMode)
           drawCornerHints(width, height, true, {
               {PadLT, text("Sayfa", "Page"), PadRT},
               {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}, settingsHint});
@@ -1935,11 +1611,6 @@ void drawFrameOverlay(
   }
   if (foreground && playingReplay && replay.active && (ctrl.connected || cfg.diagnostics))
     drawReplay(width, height, replay);
-  if (showMeter) {
-    const float y = std::max(meterMargin, height - meterHeight - (menu ? 110.f : 38.f));
-    drawInputMeter(width, y, pad, ctrl.connected, activeSlot, ctrl.singlePad,
-                   collectInput ? drivingInputSample(meterSince) : DrivingInputSample{});
-  }
   if (foreground && onTrack && recovery.phase != RecoveryPhase::Idle)
     drawRecovery(width, height, recovery.phase, session, recoveryConnected, canTogglePause);
   if (quickState.open)
@@ -2010,7 +1681,6 @@ static void shutdownRuntime() {
     steeringAssist.store(0);
     steeringDeadzone.store(0);
     pedalConfig.store(0);
-    gyroSteeringAxis.store(0);
     stopAllTriggerFeedback(true);
     drivingState.lastTriggerController = -1;
     drivingState.triggerFeedbackActive = false;
@@ -2186,18 +1856,12 @@ void frame(IDXGISwapChain *swap) {
                     menuCapture(sim.known, sim.flags, sim.mode,
                                 nativeText || raceMenu || mainMenuInitial >= 0 || optionsInitial >= 0 ||
                                 garageRoot || garageViewer || garageSkins);
-  const bool menuShortcutsViewOpen =
-      settings && settingsNav.view == SettingsView::MenuShortcuts;
   const bool nativeSettings = nativeOptions::active();
   if (settings != nativeSettings) {
     if (!nativeSettings) {
       const bool discardedByLeave = settingsDirty;
-      if (discardedByLeave) {
+      if (discardedByLeave)
         loadConfig();
-        drivingState.lastCarCode.clear();
-      } else {
-        profiles = savedProfilesSnapshot;
-      }
       settingsDirty = settingsUnsavedPrompt = false;
       settingsUnsavedChoice = 0;
       if (discardedByLeave)
@@ -2209,15 +1873,14 @@ void frame(IDXGISwapChain *swap) {
       settingsNav.reset();
       nativeOptions::resetSliders();
       syncAllSliders();
-      savedCfgSnapshot = cfg;
-      savedProfilesSnapshot = profiles;
+      savedCfg = cfg;
       settingsDirty = settingsUnsavedPrompt = false;
       settingsUnsavedChoice = 0;
-      settingsSaveFailed = missingSlot = clutchUnavailableNotice = rumbleZeroNotice = false;
+      settingsSaveFailed = missingSlot = rumbleZeroNotice = false;
       vibrationPreviewResult = ERROR_CANCELLED;
     }
     settings = nativeSettings;
-    profileNaming = cursorMode = false;
+    cursorMode = false;
     settingsFocusValid = false;
     bindingCapture.cancel();
     releaseMouse();
@@ -2229,23 +1892,6 @@ void frame(IDXGISwapChain *swap) {
     settingsDirty = settingsUnsavedPrompt = false;
   }
   settingsCarCode = sim.carCode[0] ? std::string(sim.carCode.data()) : std::string{};
-  if (settingsCarCode.empty()) {
-    drivingState.lastCarCode.clear();
-  } else if (!settings && !profileNaming && !ctrlCheck.open &&
-             cfg.autoCarProfile && settingsCarCode != drivingState.lastCarCode) {
-    drivingState.lastCarCode = settingsCarCode;
-    const int targetSlot = profiles.profileForCar(settingsCarCode);
-    if (targetSlot >= 0 && profiles.selectSlot(targetSlot, cfg)) {
-      savedShortcuts = cfg.shortcuts;
-      drivingState.steeringHelp = {};
-      const auto pName = profiles.current().name.empty()
-          ? (std::string(text("Profil ", "Profile ")) + std::to_string(profiles.active + 1))
-          : utf8(profiles.current().name);
-      showDrivingToast(settingsCarCode + " -> " + pName, time, 2.2);
-      if (cfg.diagnostics)
-        log("Auto car profile: %s -> slot %d", settingsCarCode.c_str(), profiles.active + 1);
-    }
-  }
   const bool foreground = GetForegroundWindow() == window;
   const unsigned nativeAction = nativeOptions::takeAction();
   OverlayClick pendingClick = OverlayClick::None;
@@ -2338,19 +1984,11 @@ void frame(IDXGISwapChain *swap) {
   }
   const bool gamepadMenuActive = !menu || menuInputMode.isGamepad();
 
-  if (!settings || !menu)
-    ctrlCheck.open = false;
-  if (ctrlCheck.open && !ctrlCheck.check.complete() &&
-      (!foreground || lostAssignmentFocus || !ctrl.connected || contextChanged ||
-       activeSlot != ctrlCheck.controller || modal != ctrlCheck.modal))
-    ctrlCheck.check.interrupt();
-
   static SettingsTriggerChord settingsChord;
   const bool settingsChordAllowed = profile && menu && foreground && !contextChanged &&
       !lostAssignmentFocus && (ctrl.connected || cfg.diagnostics) && !nativeText && !keyboard &&
       !garageViewer && !adjustingSlider && !cursorDragging && !bindingCapture.active() &&
-      !nativeButtonAssignment && !ctrlCheck.open && !profileNaming &&
-      (!pedalCalibration || settings);
+      !nativeButtonAssignment && (!pedalCalibration || settings);
 #ifdef LFSPAD_DEV_DIAGNOSTICS
   static double diagnosticTriggersUntil = 0;
   if (!settingsChordAllowed)
@@ -2401,79 +2039,13 @@ void frame(IDXGISwapChain *swap) {
     openSettingsUntil = 0;
   }
 
-  const auto shortcutScreen = profile && menu && !nativeText
-      ? findShortcutScreen(*profile, modal, raceMenu)
-      : ShortcutScreen::None;
-  const auto menuShortcuts = profile ? findMenuShortcuts(*profile, shortcutScreen, modal)
-                                     : ResolvedShortcuts{};
-  const bool hasMenuShortcuts =
-      std::any_of(menuShortcuts.begin(), menuShortcuts.end(),
-                  [](const ResolvedShortcut &shortcut) { return shortcut.label != nullptr; });
-  const bool shortcutContext = menu && foreground && gamepadMenuActive &&
-      (ctrl.connected || cfg.diagnostics) &&
-      !lostAssignmentFocus && !nativeText && !settings && !keyboard && !nativeButtonAssignment &&
-      !rfsCursor && !rfsChanged && !cursorMode && !adjustingSlider && !in.menuPressed &&
-      !toggleSettings && !in.diagnosticKeyboard &&
-      !(in.pressed & (binding(CursorMode) | binding(Keyboard)));
-  const bool canUseMenuShortcuts = shortcutContext && hasMenuShortcuts && !reset;
-  const auto modifier = binding(SettingsModifier);
-  static ShortcutGesture shortcutGesture;
-  static bool diagnosticMenuShortcuts = false;
-  const bool clutchSession = sim.known && (sim.flags & 1) && !(sim.flags & 2) &&
-                             !replay.active && sim.localPlayer && sim.localPlayer == sim.viewedPlayer;
-  if (favState.route.favorite != Favorite::None &&
-      (!shortcutContext || contextChanged ||
-       (favState.route.favorite == Favorite::Clutch && !clutchSession))) {
-    releaseMouse();
-    favState.route.cancel();
-    blockMenuInput();
-  }
-  if (!canUseMenuShortcuts || shortcutScreen != favState.source || modal != favState.owner)
-    favState.pending = Favorite::None;
-  const bool cancelShortcut = in.back && (shortcutGesture.waiting || (in.held & modifier) ||
-                                          diagnosticMenuShortcuts);
-  if (cancelShortcut) {
-    favState.pending = Favorite::None;
-    blockMenuInput();
-  }
-#ifdef LFSPAD_DEV_DIAGNOSTICS
-  if (!canUseMenuShortcuts || cancelShortcut)
-    diagnosticMenuShortcuts = false;
-  else if (in.diagnostic & (1u << 18))
-    diagnosticMenuShortcuts = !diagnosticMenuShortcuts;
-#else
-  diagnosticMenuShortcuts = false;
-#endif
-  const bool otherShortcutInput = (in.buttons & ~modifier) != 0 ||
-      in.lx != 0.f || in.ly != 0.f || rfsX != 0.f || rfsY != 0.f ||
-      pad.bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD ||
-      pad.bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
-  const bool physicalShortcutPanel = shortcutGesture.update(
-      canUseMenuShortcuts && favState.route.favorite == Favorite::None, cfg.shortcutSequential,
-      (in.held & modifier) != 0, (in.pressed & modifier) != 0, otherShortcutInput, cancelShortcut);
-  bool menuShortcutsOpen = physicalShortcutPanel || diagnosticMenuShortcuts;
-  const bool shortcutCaptured = menuShortcutsOpen || cancelShortcut ||
-      favState.pending != Favorite::None || favState.route.favorite != Favorite::None;
-  static ShortcutInputDrain shortcutInput;
-  shortcutInput.update(menuShortcutsViewOpen, shortcutCaptured, in.lx != 0.f || in.ly != 0.f,
-                       in.buttons & (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B |
-                                     XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_START));
-
   bool finishHint = false;
   const auto session = raceSession(sim.known, sim.flags, replay.active,
                                    replay.confirmedAbsent);
   const bool onTrack = sim.known && sim.mode == 0 &&
                        session != RaceSession::Outside && (sim.flags & 1);
-  const auto clutchPage = profile && settings && clutchSession &&
-          (raceMenu || shortcutScreen == ShortcutScreen::Options)
-      ? favoritePage(*profile, Favorite::Clutch, shortcutScreen, modal, shortcutScreen, modal)
-      : FavoritePage::Other;
-  const bool clutchAvailable = profile && (clutchPage == FavoritePage::Driver
-      ? nativeClutchItem(*profile, modal) >= 0
-      : favoriteItem(*profile, nextFavoritePage(Favorite::Clutch, clutchPage),
-                     shortcutScreen, modal) >= 0);
+  const bool onOptionsScreen = menu && !nativeText && optionsInitial >= 0;
   settingsConnected = ctrl.connected;
-  settingsClutchAvailable = clutchAvailable;
   settingsProfileVersion = profile ? profile->version : nullptr;
 
   const bool canTogglePause = onTrack && foreground && !menu &&
@@ -2664,8 +2236,7 @@ void frame(IDXGISwapChain *swap) {
     bool nav[4]{in.nav[0], in.nav[1], in.nav[2], in.nav[3]};
     if (toggleSettings) {
       if (settings) {
-        if (settingsDirty && !profileNaming && !ctrlCheck.open &&
-            !bindingCapture.active()) {
+        if (settingsDirty && !bindingCapture.active()) {
           settingsUnsavedPrompt = true;
           settingsUnsavedChoice = 0;
         } else {
@@ -2674,11 +2245,7 @@ void frame(IDXGISwapChain *swap) {
       } else if (nativeOptions::canOpen())
         nativeOptions::open();
       else if (profile) {
-        int options = -1;
-        if (shortcutScreen == ShortcutScreen::Main)
-          options = findShortcutItem(*profile, shortcutMenu(ShortcutScreen::Main).targets[2], modal);
-        else if (shortcutScreen == ShortcutScreen::Race)
-          options = findShortcutItem(*profile, shortcutMenu(ShortcutScreen::Race).targets[3], modal);
+        const int options = findOptionsButton(*profile, raceMenu, modal);
         if (options >= 0) {
           activate(items[options], width, height);
           openSettingsUntil = time + 1.5;
@@ -2689,12 +2256,7 @@ void frame(IDXGISwapChain *swap) {
       releaseMouse();
       blockMenuInput();
     } else if (in.menuPressed) {
-      if (profileNaming) {
-        finishProfileName(true);
-      } else if (ctrlCheck.open) {
-        ctrlCheck.open = false;
-        blockMenuInput();
-      } else if (keyboard) {
+      if (keyboard) {
         closeGameKeyboard(true);
       } else if (settings) {
         if (settingsUnsavedPrompt) {
@@ -2749,7 +2311,7 @@ void frame(IDXGISwapChain *swap) {
     if (!nativeText && !manualKeyboard)
       keyboard = false;
     if (!menu) {
-      keyboard = manualKeyboard = profileNaming = false;
+      keyboard = manualKeyboard = false;
       cursorMode = autoCursorMode = false;
     }
     if (menu && !toggleSettings && !in.menuPressed) {
@@ -2765,33 +2327,6 @@ void frame(IDXGISwapChain *swap) {
           localKey(VK_BACK);
         if (activeIn.back)
           closeGameKeyboard(false);
-      } else if (settings && profileNaming) {
-        if (activeIn.back || nativeAction == nativeOptions::Cancel) {
-          finishProfileName(false);
-        } else {
-          moveKeyboard(profileKeys, activeIn.nav, activeIn.diagnosticNext);
-          if ((in.pressed & XINPUT_GAMEPAD_X) || in.diagnosticAssign) {
-            if (!profileNameDraft.empty())
-              profileNameDraft.pop_back();
-          } else if ((in.pressed & XINPUT_GAMEPAD_Y) || in.diagnosticKeyboard) {
-            profileKeys.upper = !profileKeys.upper;
-          } else if (selectClickedKey(profileKeys, clicked) || activeIn.confirm) {
-            keyAction();
-          }
-        }
-      } else if (settings && ctrlCheck.open) {
-        if (activeIn.back || nativeAction == nativeOptions::Cancel ||
-            clicked == OverlayClick::CtrlCheckBack) {
-          ctrlCheck.open = false;
-          blockMenuInput();
-        } else if (ctrlCheck.check.interrupted || ctrlCheck.check.complete()) {
-          if ((activeIn.confirm || clicked == OverlayClick::CtrlCheckRestart) && ctrl.connected)
-            ctrlCheck.begin(ctrl.connected, modal);
-        } else {
-          ctrlCheck.check.update(in.buttons & dpad, pad.bLeftTrigger, pad.bRightTrigger,
-                                 activeIn.confirm,
-                                 (in.pressed & XINPUT_GAMEPAD_X) || in.diagnosticAssign, now);
-        }
       } else if (settings && settingsUnsavedPrompt) {
         if (activeIn.nav[2] != activeIn.nav[3])
           settingsUnsavedChoice = (settingsUnsavedChoice + (activeIn.nav[2] ? 2 : 1)) % 3;
@@ -2813,14 +2348,11 @@ void frame(IDXGISwapChain *swap) {
           blockMenuInput();
         }
       } else if (settings) {
-        handleSettingsPageInput(profile, ctrl, activeIn, nativeAction, shortcutScreen, modal,
-                                clutchAvailable, clutchPage, time, now);
+        handleSettingsPageInput(profile, ctrl, activeIn, nativeAction, time);
       } else if (gamepadMenuActive) {
         handleMenuNavigation(profile, sim, ctrl, activeIn, scr, menu, raceMenu, onTrack, reset,
-                             viewerReady, garageViewInput.armed, cancelShortcut,
-                             menuShortcutsOpen, diagnosticMenuShortcuts, shortcutGesture,
-                             shortcutScreen, menuShortcuts, modal, clutchSession, rfsX, rfsY,
-                             width, height, dt, time, now, diagnosticOrbitUntil, finishHint);
+                             viewerReady, garageViewInput.armed, rfsX, rfsY, width, height,
+                             dt, time, diagnosticOrbitUntil, finishHint);
       }
     }
   } else
@@ -2865,8 +2397,8 @@ void frame(IDXGISwapChain *swap) {
   for (unsigned i = 0; i < std::size(meterButtonOrder); ++i)
     if (in.buttons & physical[meterButtonOrder[i]])
       heldButtons |= 1u << i;
-  const bool checkTriggersHeld = pad.bLeftTrigger > ControllerCheck::neutralTrigger ||
-                                 pad.bRightTrigger > ControllerCheck::neutralTrigger;
+  const bool checkTriggersHeld = pad.bLeftTrigger > SettingsTriggerChord::neutral ||
+                                 pad.bRightTrigger > SettingsTriggerChord::neutral;
   const unsigned heldAxes = ((in.lx || in.ly) ? leftStickMask : 0u) |
       ((rfsX || rfsY) ? rightStickMask : 0u) | (checkTriggersHeld ? triggerAxisMask : 0u);
   static InputDrain buttonsDrain, axesDrain, quickHubDrain;
@@ -2879,25 +2411,22 @@ void frame(IDXGISwapChain *swap) {
   captureRaceAxes.store(capturePadAxes);
   captureQuickInput.store(ctrl.connected && foreground
       ? nativeMenuFilter | (ctrl.singlePad ? draining | quickFilter | quickHubCapture |
-          quickHubDraining | viewerMask | (shortcutInput.stickHeld ? leftStickMask : 0u) : 0u)
+          quickHubDraining | viewerMask : 0u)
       : 0u);
 
   const auto tick = GetTickCount64();
-  const bool wantTelemetryHud = foreground && onTrack && !menu && !settings && !keyboard &&
-      !playingReplay && (cfg.inputMonitor == HudMonitorMode::Telemetry ||
-                         cfg.inputMonitor == HudMonitorMode::Both);
+  const bool wantTelemetryHud = cfg.telemetryHud && foreground && onTrack && !menu && !settings &&
+      !keyboard && !playingReplay;
   bool assistDriving = false, rumbleDriving = false;
-  updateDrivingAssistAndRumble(sim, ctrl, session, shortcutScreen, foreground, onTrack, menu,
+  updateDrivingAssistAndRumble(sim, ctrl, session, onOptionsScreen, foreground, onTrack, menu,
                                playingReplay, recoveryConsumesConfirm, in.menuPressed,
                                lostAssignmentFocus, contextChanged, draining, wantTelemetryHud,
-                               (in.pressed & gyroRecenterButtonMask(cfg.quickButton)) != 0,
                                dt, time, tick, assistDriving, rumbleDriving);
 
-  drawFrameOverlay(profile, sim, replay, ctrl, session, foreground, onTrack, menu, raceMenu,
-                   playingReplay, updateModal, updateOfferPrompt, assigningDrivingButton,
-                   scr.inList, rfsAvailable, hasMenuShortcuts, menuShortcutsOpen, finishHint,
+  drawFrameOverlay(profile, sim, replay, ctrl, session, foreground, onTrack, menu,
+                   playingReplay, assigningDrivingButton, scr.inList, rfsAvailable, finishHint,
                    recoveryConnected, canTogglePause, assistDriving, gamepadMenuActive,
-                   menuShortcuts, recovery, shortcutGesture, width, height, time, tick);
+                   updateModal, updateOfferPrompt, recovery, width, height, time, tick);
 
   if (cfg.diagnostics && ticks++ % 300 == 0)
     log("Frame: flags=%u mode=%u menu=%d raceMenu=%d text=%d items=%zu "

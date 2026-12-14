@@ -1,10 +1,57 @@
 #pragma once
-#include "player_profiles.hpp"
+#include "controller_axes.hpp"
+#include "driving_shortcuts.hpp"
+#include "rumble.hpp"
+#include <array>
+#include <cmath>
 
 namespace pad {
+struct InputSettings {
+  float deadzone = .24f, steeringDeadzone = 0.f, cursorSpeed = 900.f, triggerDeadzone = 0.f;
+  // Confirm, Back, Secondary, Keyboard, PreviousTab, NextTab, Menu, CursorMode
+  std::array<int, 8> bindings{0, 1, 2, 3, 4, 5, 6, 8};
+  int quickButton = 1;
+  bool telemetryHud = false;
+  bool controllerIcons = true;
+  int rumbleStrength = 50;
+  RumbleMode rumbleMode = RumbleMode::Balanced;
+  SteeringCurve steeringCurve = SteeringCurve::Linear;
+  SteeringHelp steeringHelp = SteeringHelp::Balanced;
+  PedalCurve throttleCurve = PedalCurve::Linear;
+  PedalCurve brakeCurve = PedalCurve::Linear;
+  bool brakeAssist = false;
+  bool triggerFeedback = true;
+  bool gamepadLed = true;
+  DrivingShortcutMode drivingShortcutsMode = DrivingShortcutMode::DirectDpad;
+  DrivingShortcutSlots drivingShortcuts = defaultDrivingShortcutSlots;
+
+  bool operator==(const InputSettings &other) const {
+    return std::abs(deadzone - other.deadzone) < 1e-4f &&
+           std::abs(steeringDeadzone - other.steeringDeadzone) < 1e-4f &&
+           std::abs(cursorSpeed - other.cursorSpeed) < 1e-2f &&
+           std::abs(triggerDeadzone - other.triggerDeadzone) < 1e-4f &&
+           bindings == other.bindings &&
+           quickButton == other.quickButton &&
+           telemetryHud == other.telemetryHud &&
+           controllerIcons == other.controllerIcons &&
+           rumbleStrength == other.rumbleStrength &&
+           rumbleMode == other.rumbleMode &&
+           steeringCurve == other.steeringCurve &&
+           steeringHelp == other.steeringHelp &&
+           throttleCurve == other.throttleCurve &&
+           brakeCurve == other.brakeCurve &&
+           brakeAssist == other.brakeAssist &&
+           triggerFeedback == other.triggerFeedback &&
+           gamepadLed == other.gamepadLed &&
+           drivingShortcutsMode == other.drivingShortcutsMode &&
+           drivingShortcuts == other.drivingShortcuts;
+  }
+  bool operator!=(const InputSettings &other) const { return !(*this == other); }
+};
+
 enum class DrivingPreset : unsigned char { RoadGt = 0, Formula = 1, Drift = 2, Raw = 3 };
 
-inline void applyDrivingPreset(DrivingPreset preset, PlayerInputSettings &input) {
+inline void applyDrivingPreset(DrivingPreset preset, InputSettings &input) {
   switch (preset) {
   case DrivingPreset::RoadGt:
     input.steeringCurve = SteeringCurve::Soft;

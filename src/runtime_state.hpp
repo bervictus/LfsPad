@@ -1,13 +1,11 @@
 #pragma once
+#include "car_specs.hpp"
 #include "controller_axes.hpp"
-#include "controller_check.hpp"
 #include "core.hpp"
 #include "driving_presets.hpp"
 #include "driving_shortcuts.hpp"
 #include "native_options.hpp"
-#include "player_profiles.hpp"
 #include "runtime.hpp"
-#include "shortcuts.hpp"
 #include "steering_help.hpp"
 #include <array>
 #include <atomic>
@@ -44,8 +42,6 @@ enum class OverlayClick {
   UnsavedSave,
   UnsavedDiscard,
   UnsavedStay,
-  CtrlCheckBack,
-  CtrlCheckRestart,
   KeyboardFirst
 };
 struct OverlayTarget {
@@ -59,12 +55,19 @@ struct KeyboardSelection {
   float preferredX = -1;
 };
 
-struct Config : PlayerInputSettings {
+struct Config : InputSettings {
   Language language = Language::Turkish;
   int slot = -1;
   bool diagnostics = false;
   bool autoUpdate = true;
-  bool autoCarProfile = false;
+
+  bool operator==(const Config &other) const {
+    return InputSettings::operator==(other) &&
+           language == other.language &&
+           slot == other.slot &&
+           autoUpdate == other.autoUpdate;
+  }
+  bool operator!=(const Config &other) const { return !(*this == other); }
 };
 
 enum Action {
@@ -75,7 +78,6 @@ enum Action {
   PreviousTab,
   NextTab,
   Menu,
-  SettingsModifier,
   CursorMode
 };
 enum PadButton {
@@ -101,28 +103,22 @@ enum PadButton {
 };
 enum SettingRow {
   controllerSetting,
-  profileSetting,
-  autoCarProfileSetting,
   languageSetting,
   controllerIconsSetting,
   deadzoneSetting,
-  steeringDeadzoneSetting,
   cursorSpeedSetting,
   rumbleSetting,
-  rumbleModeSetting,
   steeringSetting,
   steeringHelpSetting,
   quickMenuSetting,
   drivingShortcutsModeSetting,
-  monitorSetting,
-  shortcutUsageSetting,
+  telemetryHudSetting,
   autoUpdateSetting,
   manualUpdateSetting,
   firstBindingSetting,
-  firstDrivingShortcutSetting = firstBindingSetting + 9,
-  firstMenuShortcutSetting = firstDrivingShortcutSetting + 8,
-  firstDrivingFeelSetting = firstMenuShortcutSetting + 5,
-  settingCount = firstDrivingFeelSetting + 7
+  firstDrivingShortcutSetting = firstBindingSetting + 8,
+  firstDrivingFeelSetting = firstDrivingShortcutSetting + 8,
+  settingCount = firstDrivingFeelSetting + 8
 };
 static_assert(settingCount <= 100, "SettingRow indices must stay within nativeOptions action stride");
 
@@ -148,32 +144,25 @@ inline constexpr const char *buttonNames[] = {
     "A", "B", "X", "Y", "LB", "RB", "Start", "Back", "R3", "L3"};
 inline constexpr const wchar_t *bindingKeys[] = {
     L"Confirm", L"Back", L"Secondary", L"Keyboard", L"PreviousTab",
-    L"NextTab", L"Menu", L"SettingsModifier", L"CursorMode"};
+    L"NextTab", L"Menu", L"CursorMode"};
 inline constexpr std::uint16_t quickMasks[] = {
     0, XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_LEFT_THUMB, XINPUT_GAMEPAD_RIGHT_THUMB};
 // XUSB DirectInput button instances, indexed into the physical button table.
 inline constexpr int meterButtonOrder[] = {0, 1, 2, 3, 4, 5, 7, 6, 9, 8};
 
-inline constexpr float settingsWidth = 760.f, settingsHeight = 420.f;
-inline constexpr float meterColumn = 178.f, meterHeight = 160.f, meterMargin = 19.f;
 inline constexpr ImU32 meterActive = IM_COL32(78, 223, 186, 255),
                        meterMuted = IM_COL32(166, 185, 202, 255),
                        meterWarning = IM_COL32(255, 210, 90, 255);
 
 inline constexpr std::array<unsigned, SettingsNavigation::mainRightCount> mainRightActions{
-    nativeOptions::OpenBindings, nativeOptions::OpenShortcuts,
-    nativeOptions::OpenDrivingShortcuts, nativeOptions::OpenDrivingFeel,
-    nativeOptions::OpenControllerCheck, nativeOptions::OpenProfileRename,
-    nativeOptions::TestVibration, nativeOptions::OpenAutoClutch,
+    nativeOptions::OpenBindings, nativeOptions::OpenDrivingShortcuts,
+    nativeOptions::OpenDrivingFeel, nativeOptions::TestVibration,
     nativeOptions::Save, nativeOptions::Cancel};
 inline constexpr std::array<unsigned, SettingsNavigation::bindingsRightCount> bindingsRightActions{
     nativeOptions::ResetBindings, nativeOptions::BackToMain,
     nativeOptions::Save, nativeOptions::Cancel};
 inline constexpr std::array<unsigned, SettingsNavigation::drivingRightCount> drivingRightActions{
     nativeOptions::ResetDrivingShortcuts, nativeOptions::BackToMain,
-    nativeOptions::Save, nativeOptions::Cancel};
-inline constexpr std::array<unsigned, SettingsNavigation::menuShortcutsRightCount> menuShortcutsRightActions{
-    nativeOptions::ResetMenuShortcuts, nativeOptions::BackToMain,
     nativeOptions::Save, nativeOptions::Cancel};
 inline constexpr std::array<unsigned, SettingsNavigation::drivingFeelRightCount> drivingFeelRightActions{
     nativeOptions::ApplyPresetRoad, nativeOptions::ApplyPresetFormula,
@@ -190,8 +179,7 @@ extern OverlayClick overlayClick, overlayPress;
 extern bool overlayOwnsLeft;
 extern bool diagnosticsEnabled;
 extern Config cfg;
-extern PlayerProfiles profiles;
-extern ShortcutMappings savedShortcuts;
+extern Config savedCfg;
 extern int inputSlot;
 extern ControllerId activeSlot;
 extern bool playStationCaptions;
@@ -201,8 +189,7 @@ extern bool settings, cursorMode, keyboard, manualKeyboard, adjustingSlider;
 extern int selected;
 extern SettingsNavigation settingsNav;
 extern Rect settingsFocusRect;
-extern bool settingsFocusValid, settingsConnected, settingsClutchAvailable,
-    clutchUnavailableNotice, rumbleZeroNotice;
+extern bool settingsFocusValid, settingsConnected, rumbleZeroNotice;
 extern const char *settingsProfileVersion;
 extern std::string settingsCarCode;
 extern DWORD vibrationPreviewResult;
@@ -226,13 +213,10 @@ struct DrivingHudSnapshot {
   bool softAbsActive = false;
   std::array<char, 8> carCode{};
 };
-extern KeyboardSelection gameKeys, profileKeys;
-extern bool inlineText, activeTextRectValid, gameTextEntry, dismissedText, profileNaming;
+extern KeyboardSelection gameKeys;
+extern bool inlineText, activeTextRectValid, gameTextEntry, dismissedText;
 extern Rect activeTextRect;
 extern std::uint32_t activeTextSignature;
-extern std::wstring profileNameDraft;
-extern int shortcutEditMenu;
-extern ShortcutDirections directionsBeforeEdit;
 extern ButtonGate gate;
 extern BindingCapture bindingCapture;
 extern Repeat repeat[4];
@@ -321,19 +305,7 @@ const ListView &focusedList();
 bool moveList(Direction direction);
 bool isGarageColourSlider(const LfsBuildProfile &profile, const Item &item);
 int garageEntryFocus(const LfsBuildProfile &profile);
-int findShortcutItem(const LfsBuildProfile &profile, const ShortcutTarget &target,
-                     uintptr_t owner);
-const ShortcutMenu &shortcutMenu(ShortcutScreen screen);
-ShortcutScreen findShortcutScreen(const LfsBuildProfile &profile, uintptr_t modal,
-                                  bool raceMenu);
-int nativeClutchItem(const LfsBuildProfile &profile, uintptr_t modal);
-int favoriteItem(const LfsBuildProfile &profile, FavoritePage destination,
-                 ShortcutScreen source, uintptr_t modal);
-FavoritePage favoritePage(const LfsBuildProfile &profile, Favorite favorite,
-                          ShortcutScreen source, uintptr_t sourceOwner,
-                          ShortcutScreen screen, uintptr_t modal);
-ResolvedShortcuts findMenuShortcuts(const LfsBuildProfile &profile,
-                                    ShortcutScreen screen, uintptr_t modal);
+int findOptionsButton(const LfsBuildProfile &profile, bool raceMenu, uintptr_t modal);
 void adjustGarageColour(const LfsBuildProfile &profile, const Item &item,
                         int direction, float width, float height);
 void moveGarageViewer(float x, float y, int zoom, float width, float height,
@@ -359,14 +331,6 @@ float hudButtonWidth(int button);
 void drawHudButton(float x, float y, int button, ImU32 colour);
 void drawCornerHints(float width, float height, bool right,
                      std::initializer_list<HudHint> hints);
-void drawMenuShortcuts(float width, float height, const ResolvedShortcuts &shortcuts,
-                       int selection, Favorite favorite, bool waiting);
-void drawControllerCheck(float l, float t, float w, const ControllerCheck &check,
-                         const XINPUT_GAMEPAD &pad, bool connected,
-                         ControllerId slot);
-void drawInputMeter(float width, float y, const XINPUT_GAMEPAD &gamepad,
-                    bool connected, ControllerId slot, bool singlePad,
-                    const DrivingInputSample &sample);
 void executeDrivingShortcut(int index, double now);
 void resetDrivingShortcutRuntime();
 void observeDrivingLights(std::uint32_t showLights, double now);
@@ -387,8 +351,6 @@ void drawFinishHold(const Item &item, float width, float progress);
 
 // keyboard.cpp
 std::string utf8(const std::wstring &s);
-std::string profileCaption();
-void finishProfileName(bool apply);
 void moveKeyboard(KeyboardSelection &keys, const bool (&nav)[4], bool next);
 void closeGameKeyboard(bool submit);
 void keyAction();

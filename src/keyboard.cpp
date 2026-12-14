@@ -11,22 +11,6 @@ std::string utf8(const std::wstring &s) {
                       nullptr, nullptr);
   return out;
 }
-std::string profileCaption() {
-  if (!profiles.current().name.empty())
-    return utf8(profiles.current().name);
-  if (!profiles.active)
-    return text("Varsayılan", "Default");
-  return std::string(text("Oyuncu ", "Player ")) + std::to_string(profiles.active + 1);
-}
-
-void finishProfileName(bool apply) {
-  if (apply) {
-    profiles.current().name = normalizeProfileName(profileNameDraft);
-    profiles.enabled = true;
-  }
-  profileNaming = false;
-  blockMenuInput();
-}
 
 void moveKeyboard(KeyboardSelection &keys, const bool (&nav)[4], bool next) {
   const auto rows = keyboardRows(cfg.language, keys.upper, keys.symbols);
@@ -60,27 +44,18 @@ void closeGameKeyboard(bool submit) {
 }
 
 void keyAction() {
-  auto &keys = profileNaming ? profileKeys : gameKeys;
+  auto &keys = gameKeys;
   const auto rows = keyboardRows(cfg.language, keys.upper, keys.symbols);
-  const auto insert = [&](wchar_t key) {
-    if (!profileNaming)
-      character(key);
-    else if (profileNameDraft.size() < profileNameLimit && profileNameCharacter(key))
-      profileNameDraft += key;
-  };
   if (keys.row < 4) {
-    insert(rows[keys.row][keys.col]);
+    character(rows[keys.row][keys.col]);
     return;
   }
   switch (keys.col) {
   case 0:
-    insert(L' ');
+    character(L' ');
     break;
   case 1:
-    if (!profileNaming)
-      localKey(VK_BACK);
-    else if (!profileNameDraft.empty())
-      profileNameDraft.pop_back();
+    localKey(VK_BACK);
     break;
   case 2:
     keys.upper = !keys.upper;
@@ -92,13 +67,11 @@ void keyAction() {
     break;
   case 4:
   case 5:
-    if (profileNaming)
-      finishProfileName(keys.col == 4);
-    else
-      closeGameKeyboard(keys.col == 4);
+    closeGameKeyboard(keys.col == 4);
     break;
   }
 }
+
 bool selectClickedKey(KeyboardSelection &keys, OverlayClick click) {
   const int key = int(click) - int(OverlayClick::KeyboardFirst);
   if (key < 0 || key >= 60)
@@ -108,26 +81,23 @@ bool selectClickedKey(KeyboardSelection &keys, OverlayClick click) {
   keys.preferredX = -1;
   return true;
 }
+
 void drawKeyboard(float width, float height) {
-  const auto &keys = profileNaming ? profileKeys : gameKeys;
+  const auto &keys = gameKeys;
   const float cw = std::min((width - 44) / 12, 68.f);
   const float ch = std::clamp(height * .062f, 29.f, 54.f);
   const float w = cw * 12 + 28, l = (width - w) / 2;
-  const float h = ch * 5 + (profileNaming ? 100.f : 70.f);
-  const float t = keyboardTopPosition(height, h, !profileNaming && activeTextRectValid,
-                                      activeTextRect);
+  const float h = ch * 5 + 70.f;
+  const float t = keyboardTopPosition(height, h, activeTextRectValid, activeTextRect);
   panel(l, t, l + w, t + h);
   nextOverlayShield = hitRect({l, t}, {l + w, t + h});
   char hint[160];
-  if (profileNaming)
-    std::snprintf(hint, sizeof(hint), "%s", text("Profil adı", "Profile name"));
-  else
-    std::snprintf(hint, sizeof(hint), "%s", text("Türkçe Q", "English QWERTY"));
+  std::snprintf(hint, sizeof(hint), "%s", text("Türkçe Q", "English QWERTY"));
   label(l + 16, t + 10, hint);
-  std::snprintf(hint, sizeof(hint), text("%s Sil   %s Büyük/küçük   %s Tamam", "%s Delete   %s Change case   %s Done"),
-                profileNaming ? buttonCaption(PadX) : bindingName(Secondary),
-                profileNaming ? buttonCaption(PadY) : bindingName(Keyboard),
-                profileNaming ? buttonCaption(PadStart) : bindingName(Menu));
+  std::snprintf(hint, sizeof(hint),
+                text("%s Sil   %s Büyük/küçük   %s Tamam",
+                     "%s Delete   %s Change case   %s Done"),
+                bindingName(Secondary), bindingName(Keyboard), bindingName(Menu));
   const float hintWidth = ImGui::CalcTextSize(hint).x;
   if (hintWidth + 180 < w)
     label(l + w - 16 - hintWidth, t + 10, hint, IM_COL32(192, 205, 220, 255));
@@ -153,19 +123,9 @@ void drawKeyboard(float width, float height) {
                                text("Tamam", "Done"), text("İptal", "Cancel")};
       const auto caption = row == 4 ? std::string(special[col])
                                     : utf8(std::wstring(1, rows[row][col]));
-      const bool available = !profileNaming || row == 4 || profileNameCharacter(rows[row][col]);
       const auto size = ImGui::CalcTextSize(caption.c_str());
-      label(x + (cell - size.x) * .5f, y + (ch - size.y) * .5f, caption.c_str(),
-            available ? IM_COL32_WHITE : IM_COL32(145, 155, 165, 255));
+      label(x + (cell - size.x) * .5f, y + (ch - size.y) * .5f, caption.c_str(), IM_COL32_WHITE);
     }
-  }
-  if (profileNaming) {
-    const auto draft = profileNameDraft.empty() ? profileCaption() : utf8(profileNameDraft);
-    label(l + 20, t + 64 + ch * 5, draft.c_str());
-    char length[16];
-    std::snprintf(length, sizeof(length), "%u/%u", unsigned(profileNameDraft.size()),
-                  unsigned(profileNameLimit));
-    label(l + w - 20 - ImGui::CalcTextSize(length).x, t + 64 + ch * 5, length);
   }
 }
 } // namespace pad

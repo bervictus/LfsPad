@@ -143,25 +143,6 @@ try {
     Add-Type -Path @("$projectRoot\tools\setup\LfsPadInstaller.cs", $buildsCs)
 
     $cfgRoot=New-Fixture 'config-backup' $false
-    [IO.File]::WriteAllText("$cfgRoot\LfsPad.ini","[General]`r`nLanguage=tr`r`n[Input]`r`nDeadzonePercent=31`r`n")
-    $cfgHash=(Get-FileHash -LiteralPath "$cfgRoot\LfsPad.ini").Hash
-    $backupIni=Join-Path $fixtureRoot 'LfsPad-export.ini'
-    $expMsg=[LfsPadSetup.LfsPadInstaller]::ExportConfig($cfgRoot, $backupIni, $true)
-    Check ([IO.File]::Exists($backupIni) -and
-           (Get-FileHash -LiteralPath $backupIni).Hash -eq $cfgHash -and
-           !$expMsg.Contains('not found')) 'C# ExportConfig backs up LfsPad.ini byte-for-byte'
-    $badIni=Join-Path $fixtureRoot 'invalid.ini'
-    [IO.File]::WriteAllText($badIni, 'not a valid ini')
-    Reject { [LfsPadSetup.LfsPadInstaller]::ImportConfig($cfgRoot, $badIni, $true) | Out-Null } 'ImportConfig rejects invalid INI without [General]/[Input]'
-    [IO.File]::WriteAllText("$cfgRoot\LfsPad.ini", "[General]`r`nLanguage=en`r`n")
-    [LfsPadSetup.LfsPadInstaller]::ImportConfig($cfgRoot, $backupIni, $true) | Out-Null
-    Check ((Get-FileHash -LiteralPath "$cfgRoot\LfsPad.ini").Hash -eq $cfgHash -and
-           [IO.File]::Exists("$cfgRoot\LfsPad.ini.bak")) 'C# ImportConfig restores backup cleanly and preserves LfsPad.ini.bak'
-    $oversizedIni=Join-Path $fixtureRoot 'oversized.ini'
-    $oversizedBytes=New-Object byte[] 1048577
-    for ($oi=0; $oi -lt $oversizedBytes.Length; $oi++) { $oversizedBytes[$oi]=[byte][char]'A' }
-    [IO.File]::WriteAllBytes($oversizedIni, $oversizedBytes)
-    Reject { [LfsPadSetup.LfsPadInstaller]::ImportConfig($cfgRoot, $oversizedIni, $true) | Out-Null } 'ImportConfig rejects INI larger than 1 MB'
     $bigLogLines=[Text.StringBuilder]::new()
     for ($li=0; $li -lt 4000; $li++) {
         $null=$bigLogLines.AppendFormat("line-{0:D4} padding-for-bounded-tail-read-verification`r`n", $li)

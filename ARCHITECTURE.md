@@ -20,7 +20,7 @@ Doğrulanmış LFS **0.8C38–0.8C45 ve 0.8D** çalıştırılabilir dosyaların
 
 ## Ayar kısayolu
 
-LT ve RT, uygun bir menüde nötr konumdan sonra 350 ms boyunca birlikte basılı kaldığında ayarlar bir kez açılır veya kapanır. Odak kaybı ve ekran bağlamı değişimi tamamlanmamış basışı iptal eder. Kısayol kullanıldıktan sonra tetikler bırakılana kadar eşleşen DirectInput eksenleri süzülür. `SettingsModifier` ataması Back + D-pad menü kısayollarını yönetir.
+LT ve RT, uygun bir menüde nötr konumdan sonra 350 ms boyunca birlikte basılı kaldığında ayarlar bir kez açılır veya kapanır. Odak kaybı ve ekran bağlamı değişimi tamamlanmamış basışı iptal eder. Kısayol kullanıldıktan sonra tetikler bırakılana kadar eşleşen DirectInput eksenleri süzülür.
 
 ## Menü profili (0.8C38 referansı)
 
@@ -48,11 +48,7 @@ Garaj kökü, etkin modalın `0xb1780` görüntüleyici düğmesiyle tanınır. 
 
 Garaj ayar satırları `0xb4420` ve `0xb4440`, kişisel renkler `0xb4650`, kaplama satırları `0x13dbe0` olarak tanınır. Aynı modaldaki listeler ayrı tutulur. Gerektiğinde odaktaki listeye ait tür 49/50 okları normal fare yoluyla kullanılır. Oklar ve tür 42 çubuğu ortak değer, sahip ve geometriyle eşleştirilir. Garajda ve görüntüleyicide doğrulanan tür 38/39 RGB ve parlaklık çubukları, okunabilir bileşen değeri ve yerel aralık üzerinden hesaplanan kısa bir sürüklemeyle değişir.
 
-Görüntüleyici, sağ analogdan yerel sol fare sürüklemesi ve tetiklerden tekerlek adımı üretir. Yalnızca bu ekranda kullanılan Rx/Ry ve birleşik Z eksenleri sürüşe geçerken nötre dönmelerine kadar süzülür. Odak veya ekran değişiminde sanal fare basışı bırakılır.
-
-Menü kısayolları doğrulanmış pencere sahiplerine ait düğmeler arasında D-pad ile odağı taşır. Açma işlemi normal onay yolunu kullanır. Kısayol sırasında tutulan yön ve onay düğmeleri bırakılana kadar tekrar işlenmez. Ana menü odağı oturum boyunca düğme değeriyle saklanır. Durdurma menüsüne ilk girişte `0x8e310` geri çağrısının tür 5 ve değer 0 olan düğmesi öne alınır. Seçenekler sayfasında tür 4 kategorileri `0x111760` üzerinden tanınır ve mevcut sekme gezinmesine katılır.
-
-Beş menünün kataloğu kararlı hedef kimliklerini, gösterim adlarını ve 0.8C38 düğme eşleşmelerini tutar. `LfsPad.ini` içindeki `[MenuShortcuts]` bölümünde her menünün yukarı, aşağı, sol ve sağ yönleri virgülle ayrılmış bir kayıttır. Eksik veya geçersiz kayıt yalnız ilgili menünün varsayılanlarına döner. Düzenleyici ayrı bir taslak kullanır. Genel ayarlarda onaylanan değişiklikler tek bölüm yazımıyla kaydedilir. Etkin menüde görünmeyen atamalar soluk çizilir ve seçim üretmez.
+Görüntüleyici, sağ analogdan yerel sol fare sürüklemesi ve tetiklerden tekerlek adımı üretir. Yalnızca bu ekranda kullanılan Rx/Ry ve birleşik Z eksenleri sürüşe geçerken nötre dönmelerine kadar süzülür. Odak veya ekran değişiminde sanal fare basışı bırakılır. Ana menü odağı oturum boyunca düğme değeriyle saklanır. Durdurma menüsüne ilk girişte `0x8e310` geri çağrısının tür 5 ve değer 0 olan düğmesi öne alınır. Seçenekler sayfasında tür 4 kategorileri `0x111760` üzerinden tanınır ve mevcut sekme gezinmesine katılır.
 
 ## Giriş ve durum
 
@@ -72,33 +68,33 @@ DirectInput vtable'ları nesne kimliğini koruyacak şekilde yerinde yönlendiri
 
 LFS **0.8C38–0.8C45 ve 0.8D** bir `GUID_Slider` nesnesi bulunduğunda `DIJOYSTATE2` içindeki iki kaydırıcıyı kaydeder. Doğrulanmış mutlak veri biçiminde bu alanlar boşsa ve XInput cihazı yerel bir kaydırıcı sunmuyorsa mod bir kaydırıcı tanımlar. Sağ ve sol tetik, gaz ve fren için ayrı ayrı 0–65535 aralığına çevrilir. Menü süzmesi, odak veya bağlantı kaybı ve belirsiz cihaz eşlemesi halinde iki pedal da bırakılmış değerini alır. Eksenler / FF sayfası LT+RT'yi pedal testi için kullanır.
 
-Canlı giriş göstergesi açıkken XInput sütunu ham kare örneğini çizer. DirectInput sütunu, `GetDeviceState` çağrısının filtrelerden geçmiş tamponundan beslenir. Direksiyon ve ortak Z, `DIPROP_RANGE` aralıklarına göre sıfır merkezli yüzdeye çevrilir. Ayrı pedal eksenleri kendi aralıklarında gösterilir. Basılıp süzülen düğmeler, tampon değişmeden önce işaretlenir. Son örnek 500 ms geçerlidir. Birden çok XInput yuvası veya aynı anda birden çok yeni DirectInput örneği bulunduğunda cihaz eşlemesi belirsiz sayılır ve çıktı değerleri gizlenir. Odak kaybında örnekleme durur. Ham girişler günlüğe yazılmaz. [XUSB eşlemesi](https://learn.microsoft.com/en-us/windows/win32/xinput/directinput-and-xusb-devices) · [DirectInput durum tamponu](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee418260(v=vs.85))
+Telemetri HUD'u veya direksiyon yardımı etkin olduğunda `GetDeviceState` tamponu örneklenir; ham veriler günlüğe yazılmaz. [XUSB eşlemesi](https://learn.microsoft.com/en-us/windows/win32/xinput/directinput-and-xusb-devices) · [DirectInput durum tamponu](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee418260(v=vs.85))
 
-Tekrar denetimi yerel InSim'den `TINY_RIP` ile dosya türü, konum ve süreyi doğrular. `IS_RIP` sarma isteği tek seferde bir tane bekler ve duraklatma durumunu korur. Hızlı menü ve 50 sürüş klavye kısayolu (`driving_shortcuts.hpp`), yalnızca pistte yerel insan sürücü etkinken `/light`, `/press` ve `/shift` komutlarını `IS_MST` ile gönderir. `D-pad + kısayol` modunda doğrudan D-pad (`drivingPovMask`), `Back` kısayol hub'ı açıkken de `A/B/LB/RB/POV` (`quickHubDrain`) bırakılana kadar DirectInput'tan süzülür.
+Tekrar denetimi yerel InSim'den `TINY_RIP` ile dosya türü, konum ve süreyi doğrular. `IS_RIP` sarma isteği tek seferde bir tane bekler ve duraklatma durumunu korur. Hızlı menü ve 22 sürüş klavye kısayolu (`driving_shortcuts.hpp`), yalnızca pistte yerel insan sürücü etkinken `/light`, `/press` ve `/shift` komutlarını `IS_MST` ile gönderir. `D-pad + kısayol` modunda doğrudan D-pad (`drivingPovMask`), `Back` kısayol hub'ı açıkken de `A/B/LB/RB/POV` (`quickHubDrain`) bırakılana kadar DirectInput'tan süzülür.
 
 Bağlantı kurtarma, önceden bağlı etkin XInput yuvasının `ERROR_DEVICE_NOT_CONNECTED` sonucuyla başlar. Çevrimiçi yarışta uyarı gösterilir. Çevrimdışı sürüşün ayrımı için `ISS_GAME`, `ISS_MULTI`, `ISS_REPLAY` ve `TINY_RIP` yanıtı kullanılır. Oyun odaktayken güvenli yarış ekranında `/press p` bir kez gönderilir. LFS `ISS_PAUSED` ile duraklamayı bildirince A onayı beklenir. Yeniden bağlanma otomatik devam ettirmez. Mod kendi başlattığı duraklatma sırasında sürüş girişini nötr tutar ve devam eden onay basışını bırakılana kadar süzer. [InSim protokolü](https://www.lfs.net/programmer/insim) · [XInputGetState](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetstate)
 
-Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, çizilmez veya günlüğe yazılmaz; alan sınırları ve maskeleme oyunda kalır. INI dokuz tuş eşlemesi, cihaz seçimi, ölü bölge ve imleç hızını saklar.
+Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, çizilmez veya günlüğe yazılmaz; alan sınırları ve maskeleme oyunda kalır. INI sekiz tuş eşlemesi, cihaz seçimi, ölü bölge, sürüş/pedal ve imleç ayarlarını saklar.
 
 ## Dosyalar
 
 `lfs_profile.hpp`, `lfs_scanner.hpp`: desteklenen LFS sürümlerinin SHA-256 ve RVA profilleri ile bilinmeyen sürümlerde PE32 `.text` AoB tarayıcısı (`discoverLfsProfileFromImage`, `"auto (AoB)"`).
 `car_specs.hpp`: 20 resmî LFS aracı için dingil mesafesi tablosu (`carWheelbase`) ve `IS_NPL` kod çözücü.
-`controller_axes.hpp`: direksiyon eğrileri (`curvedSteering`), ayrık gaz/fren eğrileri (`shapedPedal`), `SoftAbsState`, `GyroSteeringState`, `DIDFT_ANYINSTANCE` directInput buton indeksi çözümü.
-`driving_shortcuts.hpp`, `driving_presets.hpp`: 50 LFS sürüş komutu kataloğu (4 kategori), `IndicatorToggleTracker`, `HeadlightFlashState`, `DangerousShortcutGuard`, kilitlenebilir `QuickHubState` ve tek tıkla sürüş şablonları.
+`controller_axes.hpp`: direksiyon eğrileri (`curvedSteering`), ayrık gaz/fren eğrileri (`shapedPedal`), `SoftAbsState`, `DIDFT_ANYINSTANCE` directInput buton indeksi çözümü.
+`driving_shortcuts.hpp`, `driving_presets.hpp`: 22 LFS sürüş komutu kataloğu (3 kategori), `IndicatorToggleTracker`, `HeadlightFlashState`, `DangerousShortcutGuard`, kilitlenebilir `QuickHubState` ve tek tıkla sürüş şablonları.
 `runtime_state.hpp`, `runtime.cpp`: çekirdek kare döngüsü (`frame()`), DX11 başlatma/kapanış, `windowProc` ve modüller arası durum.
-`config.cpp`: `LfsPad.ini` okuma/yazma, `[CarProfiles]` ve profil kalıcılığı.
+`config.cpp`: `LfsPad.ini` okuma/yazma ve eski `InputMonitor` anahtarından geriye dönük geçiş.
 `updater.cpp`: oyun içi WinHTTP + JSON GitHub güncelleme akışı ve bildirim penceresi.
-`menu_nav.cpp`: LFS menü öğe tarayıcısı, anlık görünüm/etiket önbelleği, liste kaydırma, garaj/renk/görüntüleyici denetimi ve favori yönlendirmeleri.
-`hud.cpp`: kontrolcü simgeleri, köşe ipuçları, canlı giriş + devir/vites/ABS/pit telemetri HUD'u ve 5 sekmeli hızlı merkez çizimleri.
-`keyboard.cpp`: Türkçe Q / English QWERTY ekran klavyesi ve profil adlandırma klavyesi.
-`settings_ui.cpp`: üç sütunlu yerel ayarlar içeriği (`paintNativeSettings()`), tuş atamaları, menü kısayolları, sürüş kısayolları ve pedal/donanım alt görünümleri.
+`menu_nav.cpp`: LFS menü öğe tarayıcısı, anlık görünüm/etiket önbelleği, liste kaydırma ve garaj/renk/görüntüleyici denetimi.
+`hud.cpp`: kontrolcü simgeleri, köşe ipuçları, devir/vites/ABS/pit telemetri HUD'u ve 4 sekmeli hızlı merkez çizimleri.
+`keyboard.cpp`: Türkçe Q / English QWERTY ekran klavyesi.
+`settings_ui.cpp`: üç sütunlu yerel ayarlar içeriği (`paintNativeSettings()`), tuş atamaları, sürüş kısayolları ve sürüş hissi/donanım alt görünümleri.
 `native_options.cpp`: desteklenen LFS sürümlerinin Seçenekler penceresine yerel LfsPad sayfasını ve kaydırıcılarını yerleştirir ve `WM_CLOSE`/çıkış sarmasını yönetir.
 
-`controllers.cpp` XInput ve SDL3 gamepad’lerini okur; titreşim, SDL3 + dinamik `Windows.Gaming.Input` (Xbox Impulse Triggers) tetik geribildirimi, DualSense adaptif efektleri, RGB LED ve jiroskop sensörlerini yönetir.
+`controllers.cpp` XInput ve SDL3 gamepad’lerini okur; titreşim, SDL3 + dinamik `Windows.Gaming.Input` (Xbox Impulse Triggers) tetik geribildirimi, DualSense adaptif efektleri ve RGB LED'i yönetir.
 `platform.cpp`: yükleme zinciri, hash doğrulama, DirectInput/DXGI kancaları, pedal ve direksiyon şekillendirme.
 `insim.cpp`: süreç içi yerel durum bağlantısı (`IS_NPL` + `SMALL_AII` `ShowLights`).
-`tools/setup/LfsPadInstaller.cs`, `LfsPadSetup.cs`: sıfır PowerShell bağımlılıklı saf C# kurulum, güncelleme, kaldırma, tanılama/onarım ve `LfsPad.ini` yedekleme/geri yükleme motoru.
+`tools/setup/LfsPadInstaller.cs`, `LfsPadSetup.cs`: sıfır PowerShell bağımlılıklı saf C# kurulum, güncelleme, kaldırma ve tanılama/onarım motoru.
 
 ## Kurulum betikleri
 

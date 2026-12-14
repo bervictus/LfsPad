@@ -11,7 +11,8 @@
 namespace pad {
 // Assigning an occupied button swaps the two actions, preserving access to all
 // actions while the user edits a mapping.
-inline void rebind(std::array<int, 9> &bindings, int action, int button) {
+template <std::size_t N>
+inline void rebind(std::array<int, N> &bindings, int action, int button) {
   for (int i = 0; i < int(bindings.size()); ++i)
     if (i != action && bindings[i] == button)
       bindings[i] = bindings[action];
@@ -546,15 +547,14 @@ inline bool escapeFromBack(bool inMenu, bool raceMenu, bool onTrack) {
   return inMenu && (raceMenu || !onTrack);
 }
 
-enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts, MenuShortcuts, DrivingFeel };
+enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts, DrivingFeel };
 enum class SettingsColumn : unsigned char { Left, Right };
 
 struct SettingsNavigation {
-  static constexpr int mainLeftCount = 18, mainRightCount = 10,
-                       bindingsLeftCount = 9, bindingsRightCount = 4,
+  static constexpr int mainLeftCount = 13, mainRightCount = 6,
+                       bindingsLeftCount = 8, bindingsRightCount = 4,
                        drivingLeftCount = 8, drivingRightCount = 4,
-                       menuShortcutsLeftCount = 5, menuShortcutsRightCount = 4,
-                       drivingFeelLeftCount = 7, drivingFeelRightCount = 7;
+                       drivingFeelLeftCount = 8, drivingFeelRightCount = 7;
   SettingsView view = SettingsView::Main;
   SettingsColumn column = SettingsColumn::Left;
   int leftRow = 0, rightRow = 0, savedMainLeftRow = 0, returnRightRow = 0;
@@ -563,15 +563,13 @@ struct SettingsNavigation {
     return view == SettingsView::Main ? mainLeftCount
         : view == SettingsView::Bindings ? bindingsLeftCount
         : view == SettingsView::DrivingShortcuts ? drivingLeftCount
-        : view == SettingsView::MenuShortcuts ? menuShortcutsLeftCount
-                                              : drivingFeelLeftCount;
+                                                 : drivingFeelLeftCount;
   }
   int rightCount() const {
     return view == SettingsView::Main ? mainRightCount
         : view == SettingsView::Bindings ? bindingsRightCount
         : view == SettingsView::DrivingShortcuts ? drivingRightCount
-        : view == SettingsView::MenuShortcuts ? menuShortcutsRightCount
-                                              : drivingFeelRightCount;
+                                                 : drivingFeelRightCount;
   }
   void reset() {
     view = SettingsView::Main;
@@ -588,23 +586,15 @@ struct SettingsNavigation {
   }
   void openDrivingShortcuts() {
     savedMainLeftRow = leftRow;
-    returnRightRow = 2;
-    view = SettingsView::DrivingShortcuts;
-    column = SettingsColumn::Left;
-    leftRow = 0;
-    rightRow = 0;
-  }
-  void openMenuShortcuts() {
-    savedMainLeftRow = leftRow;
     returnRightRow = 1;
-    view = SettingsView::MenuShortcuts;
+    view = SettingsView::DrivingShortcuts;
     column = SettingsColumn::Left;
     leftRow = 0;
     rightRow = 0;
   }
   void openDrivingFeel() {
     savedMainLeftRow = leftRow;
-    returnRightRow = 3;
+    returnRightRow = 2;
     view = SettingsView::DrivingFeel;
     column = SettingsColumn::Left;
     leftRow = 0;
@@ -926,32 +916,5 @@ inline bool shouldRecordPhysicalMouseMove(bool syntheticMsg,
                                           bool recentSyntheticPointer,
                                           bool overOverlay) {
   return !syntheticMsg && !recentSyntheticPointer && !overOverlay;
-}
-
-template <typename NativeT>
-inline int findAutoClutchItemIndex(const NativeT *native, int count,
-                                   const std::vector<Item> &items,
-                                   std::uintptr_t modal,
-                                   std::uintptr_t imageBaseAddr,
-                                   std::uintptr_t autoClutchCallbackRva,
-                                   std::uintptr_t autoClutchValueRva) {
-  if (!native || count <= 0 || !modal || !autoClutchCallbackRva)
-    return -1;
-  const std::uintptr_t expectedCallback = imageBaseAddr + autoClutchCallbackRva;
-  const std::uintptr_t expectedValue =
-      autoClutchValueRva ? imageBaseAddr + autoClutchValueRva : 0u;
-  for (int i = 0; i < int(items.size()); ++i) {
-    const int id = items[i].id;
-    if (id < 0 || id >= count)
-      continue;
-    const auto &n = native[id];
-    if (n.owner != modal || n.type != 23 ||
-        std::uintptr_t(n.callback) != expectedCallback)
-      continue;
-    if (autoClutchValueRva && std::uintptr_t(n.value) != expectedValue)
-      continue;
-    return i;
-  }
-  return -1;
 }
 } // namespace pad

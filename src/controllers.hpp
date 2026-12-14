@@ -25,7 +25,6 @@ struct ControllerHardwareCaps {
   bool adaptiveTriggers = false;
   bool triggerRumble = false;
   bool rgbLed = false;
-  bool gyro = false;
 };
 ControllerHardwareCaps controllerHardwareCaps(ControllerId controller);
 DWORD setControllerVibration(ControllerId controller, std::uint16_t left,
@@ -40,8 +39,6 @@ void setControllerTriggerFeedback(ControllerId controller,
 void stopAllTriggerFeedback(bool blocking = false);
 void setControllerLed(ControllerId controller, std::uint8_t r,
                       std::uint8_t g, std::uint8_t b);
-bool readControllerGyro(ControllerId controller, bool enable,
-                        float &yawRateRadPerSec);
 std::uint32_t controllerVidPid(ControllerId controller);
 bool isMappedNativeDevice(std::uint32_t vidpid);
 } // namespace pad

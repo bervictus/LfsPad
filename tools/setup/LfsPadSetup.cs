@@ -1101,27 +1101,11 @@ namespace LfsPadSetup
                     Enabled = report.CanRepair && !diagRunning,
                     UseVisualStyleBackColor = true
                 };
-                var backupBtn = new Button
-                {
-                    Text = Ui.T("Ayarları Yedekle", "Backup Config"),
-                    Size = new Size(122, 26),
-                    Location = new Point(154, 10),
-                    Enabled = File.Exists(Path.Combine(root, "LfsPad.ini")),
-                    UseVisualStyleBackColor = true
-                };
-                var restoreBtn = new Button
-                {
-                    Text = Ui.T("Yedekten Yükle", "Restore Config"),
-                    Size = new Size(122, 26),
-                    Location = new Point(284, 10),
-                    Enabled = !diagRunning,
-                    UseVisualStyleBackColor = true
-                };
                 var logBtn = new Button
                 {
                     Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder"),
                     Size = new Size(110, 26),
-                    Location = new Point(414, 10),
+                    Location = new Point(154, 10),
                     UseVisualStyleBackColor = true
                 };
                 var close = new Button
@@ -1135,8 +1119,6 @@ namespace LfsPadSetup
                 {
                     runningBanner.Visible = diagRunning;
                     repairBtn.Enabled = report.CanRepair && !diagRunning;
-                    restoreBtn.Enabled = !diagRunning;
-                    backupBtn.Enabled = File.Exists(Path.Combine(root, "LfsPad.ini"));
                     logBtn.Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder");
                 };
                 diagPoll.Tick += delegate
@@ -1175,65 +1157,6 @@ namespace LfsPadSetup
                         MessageBox.Show(dialog, ex.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
                 };
-                backupBtn.Click += delegate
-                {
-                    using (var sfd = new SaveFileDialog
-                    {
-                        Title = Ui.T("LfsPad Ayarlarını Yedekle", "Back Up LfsPad Configuration"),
-                        Filter = "LfsPad INI (*.ini)|*.ini",
-                        FileName = "LfsPad-backup.ini",
-                        InitialDirectory = root
-                    })
-                    {
-                        if (sfd.ShowDialog(dialog) == DialogResult.OK)
-                        {
-                            try
-                            {
-                                string msg = LfsPadInstaller.ExportConfig(root, sfd.FileName, Ui.English);
-                                MessageBox.Show(dialog, msg, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            }
-                            catch (Exception ex)
-                            {
-                                MessageBox.Show(dialog, ex.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                            }
-                        }
-                    }
-                };
-                restoreBtn.Click += delegate
-                {
-                    if (IsGameRunning(root))
-                    {
-                        diagRunning = true;
-                        syncDiagButtons();
-                        MessageBox.Show(dialog, Ui.T("Live for Speed açık. Oyunu kapatıp tekrar deneyin.", "Close Live for Speed before continuing."),
-                            dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
-                    using (var ofd = new OpenFileDialog
-                    {
-                        Title = Ui.T("LfsPad Ayar Yedeğini Seç", "Select LfsPad Configuration Backup"),
-                        Filter = "LfsPad INI (*.ini)|*.ini|All files (*.*)|*.*",
-                        InitialDirectory = root
-                    })
-                    {
-                        if (ofd.ShowDialog(dialog) == DialogResult.OK)
-                        {
-                            try
-                            {
-                                string msg = LfsPadInstaller.ImportConfig(root, ofd.FileName, Ui.English);
-                                report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
-                                box.Text = report.FormatSummary(Ui.English);
-                                diagRunning = IsGameRunning(root);
-                                syncDiagButtons();
-                                MessageBox.Show(dialog, msg, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            }
-                            catch (Exception ex)
-                            {
-                                MessageBox.Show(dialog, ex.Message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                            }
-                        }
-                    }
-                };
                 logBtn.Click += delegate
                 {
                     try
@@ -1260,8 +1183,6 @@ namespace LfsPadSetup
                 };
                 close.Click += delegate { dialog.Close(); };
                 bottom.Controls.Add(repairBtn);
-                bottom.Controls.Add(backupBtn);
-                bottom.Controls.Add(restoreBtn);
                 bottom.Controls.Add(logBtn);
                 bottom.Controls.Add(close);
                 dialog.AcceptButton = close;

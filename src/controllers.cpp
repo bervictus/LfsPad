@@ -17,7 +17,6 @@ struct NativeController {
   SDL_GamepadType type;
   SDL_Haptic *haptic = nullptr;
   bool hapticProbed = false;
-  bool gyroEnabled = false;
   LedColor lastLed{};
   bool hasLed = false;
   std::uint64_t lastEffectTick = 0;
@@ -369,10 +368,7 @@ void updateNativeControllers(double time) {
     SDL_SetHint(SDL_HINT_JOYSTICK_GAMEINPUT, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_XBOX, "0");
-    const bool sonyDriver = GetPrivateProfileIntW(L"Input", L"PlayStation3SonyDriver", 0,
-                                                path(L"LfsPad.ini").c_str()) != 0;
-    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS3, sonyDriver ? "0" : "1");
-    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS3_SIXAXIS_DRIVER, sonyDriver ? "1" : "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS3, "1");
     // Enhanced Bluetooth reports stop native DirectInput reads in LFS.
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "0", SDL_HINT_OVERRIDE);
     // SDL owns the joystick poll, while LFS owns the Windows message pump.
@@ -625,13 +621,12 @@ ControllerHardwareCaps controllerHardwareCaps(ControllerId controller) {
   caps.rgbLed = SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
   caps.triggerRumble =
       SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN, false);
-  caps.gyro = SDL_GamepadHasSensor(device.gamepad, SDL_SENSOR_GYRO);
   const bool wireless =
       SDL_GetGamepadConnectionState(device.gamepad) == SDL_JOYSTICK_CONNECTION_WIRELESS;
   caps.adaptiveTriggers = device.type == SDL_GAMEPAD_TYPE_PS5 && (!wireless || caps.rgbLed);
   caps.bluetoothRestricted =
       (device.type == SDL_GAMEPAD_TYPE_PS4 || device.type == SDL_GAMEPAD_TYPE_PS5) &&
-      wireless && !caps.rgbLed && !caps.gyro;
+      wireless && !caps.rgbLed;
   return caps;
 }
 
@@ -745,32 +740,6 @@ void setControllerLed(ControllerId controller, std::uint8_t r,
     device.lastLed = next;
     device.hasLed = true;
   }
-}
-
-bool readControllerGyro(ControllerId controller, bool enable,
-                        float &yawRateRadPerSec) {
-  yawRateRadPerSec = 0.f;
-  if (!isNativeController(controller))
-    return false;
-  std::unique_lock<std::mutex> lock(controllerMutex, std::try_to_lock);
-  if (!lock.owns_lock())
-    return false;
-  const auto found = controllers.find(joystickId(controller));
-  if (found == controllers.end() || !found->second.gamepad ||
-      !SDL_GamepadConnected(found->second.gamepad))
-    return false;
-  auto &device = found->second;
-  if (device.gyroEnabled != enable) {
-    SDL_SetGamepadSensorEnabled(device.gamepad, SDL_SENSOR_GYRO, enable);
-    device.gyroEnabled = enable;
-  }
-  if (!enable)
-    return false;
-  float data[3]{};
-  if (!SDL_GetGamepadSensorData(device.gamepad, SDL_SENSOR_GYRO, data, 3))
-    return false;
-  yawRateRadPerSec = data[1];
-  return true;
 }
 
 std::uint32_t controllerVidPid(ControllerId controller) {

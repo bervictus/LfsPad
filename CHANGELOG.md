@@ -6,6 +6,24 @@
 
 ---
 
+## [v1.0.6] — 2026-12-14
+
+### English
+- **Streamlined Settings & Navigation (`src/settings_ui.cpp`, `src/runtime.cpp`, `src/core.hpp`):** Reorganized the native **Options → LfsPad** screen to 13 main rows + 4 right action buttons (*Button bindings*, *Driving shortcuts*, *Driving feel & haptics*, *Test vibration*) with `Save`/`Cancel`. Moved *Steering deadzone* and *Vibration preset* into *Driving feel & haptics*.
+- **Focused Driving Shortcuts (`src/driving_shortcuts.hpp`):** Trimmed 50 driving commands down to the 22 essential commands across 3 categories (*Lights*, *View / HUD*, *Race & Pit*), reduced the Quick Hub (`Back + LB/RB`) to 4 tabs, and preserved existing INI slots while converting any removed tokens cleanly to `off`.
+- **Single-Config INI & Legacy Migration (`src/config.cpp`, `src/driving_presets.hpp`):** Replaced the 3-slot player/car profile system with a single `[General]` + `[Input]` configuration and automatically migrated legacy `InputMonitor=2/3` settings to `TelemetryHud=1`.
+- **Removed Niche/Unused Extras:** Removed custom *Menu shortcuts* (`Back + D-pad` / `SettingsModifier`), the *Controller Check* wizard and live input bars (keeping *Test vibration* and *Telemetry HUD*), *Gyro steering*, legacy `PlayStation3SonyDriver` (`sixaxis.sys`) INI handling, and Setup *Backup / Restore Config* buttons (`LfsPadSetup`).
+- **LFS `0.8D` & Diagnostics:** Full Live for Speed `0.8D` support (`B6C35684…D9994A`), AoB scanner fallback, virtual keyboard, and Setup Diagnostics/Repair remain active.
+
+### Türkçe
+- **Sadeleştirilmiş Ayarlar ve Gezinme (`src/settings_ui.cpp`, `src/runtime.cpp`, `src/core.hpp`):** Yerel **Seçenekler → LfsPad** ekranı 13 ana satır + 4 sağ aksiyon butonu (*Tuş atamaları*, *Sürüş kısayolları*, *Sürüş hissi ve titreşim*, *Titreşimi test et*) + `Kaydet`/`İptal` şeklinde toparlandı. *Direksiyon ölü bölgesi* ve *Titreşim profili* ayarları *Sürüş hissi ve titreşim* alt sayfasına taşındı.
+- **Odaklı Sürüş Kısayolları (`src/driving_shortcuts.hpp`):** 50 sürüş komutu 3 kategoride (*Işıklar*, *Görüş / HUD*, *Yarış ve Pit*) 22 temel komuta düşürüldü, Hızlı İşlem Merkezi (`Back + LB/RB`) 4 sekmeye indirildi ve eski INI dosyalarındaki kaldırılan komutlar hata vermeden `off` olarak çevrildi.
+- **Tekil Yapılandırma ve Otomatik Geçiş (`src/config.cpp`, `src/driving_presets.hpp`):** 3 yuvalı oyuncu/araç profili sistemi yerine tekil `[General]` + `[Input]` yapısına geçildi; eski `InputMonitor=2/3` ayarları otomatik olarak `TelemetryHud=1` olarak taşındı.
+- **Kaldırılan Gereksiz Ekstralar:** Özel *Menü kısayolları* (`Back + D-pad`), *Kontrolcü Testi* sihirbazı ve canlı giriş çubukları (*Titreşimi test et* ve *Telemetri HUD* korundu), *Jiroskop ile yönlendirme*, eski `PlayStation3SonyDriver` INI seçeneği ve kurulum aracındaki *Ayarları Yedekle / Geri Yükle* butonları kaldırıldı.
+- **LFS `0.8D` ve Tanılama:** Tam Live for Speed `0.8D` desteği (`B6C35684…D9994A`), AoB imza tarayıcısı, sanal klavye ve kurulum Tanılama/Onarım araçları eksiksiz korundu.
+
+---
+
 ## [v1.0.5.1] — 2026-12-14
 
 ### English
