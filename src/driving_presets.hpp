@@ -20,6 +20,8 @@ struct InputSettings {
   PedalCurve throttleCurve = PedalCurve::Linear;
   PedalCurve brakeCurve = PedalCurve::Linear;
   bool brakeAssist = false;
+  int secondaryModifier = 0; // 0=off, 1=LB, 2=RB, 3=L3, 4=R3, 5=Back
+  int longPressMode = 0;     // 0=off, 1=A/B/X/Y, 2=all buttons
   bool triggerFeedback = true;
   bool gamepadLed = true;
   DrivingShortcutMode drivingShortcutsMode = DrivingShortcutMode::DirectDpad;
@@ -41,6 +43,8 @@ struct InputSettings {
            throttleCurve == other.throttleCurve &&
            brakeCurve == other.brakeCurve &&
            brakeAssist == other.brakeAssist &&
+           secondaryModifier == other.secondaryModifier &&
+           longPressMode == other.longPressMode &&
            triggerFeedback == other.triggerFeedback &&
            gamepadLed == other.gamepadLed &&
            drivingShortcutsMode == other.drivingShortcutsMode &&

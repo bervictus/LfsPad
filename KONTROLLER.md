@@ -2,11 +2,11 @@
 
 [Ana Sayfa](README.md) · **Türkçe** · [English](CONTROLS.md)
 
-**Seçenekler → LfsPad**’i aç veya bir menüde iki tetiği birlikte tut. Sol sütunda tüm ayarlar ve kaydırıcılar yer alır; **LB/RB** ile sağdaki **AYARLAR** eylem sütunu arasında geçersin. **GENEL → Dil** satırını sağ/sol veya A ile değiştir, **Kaydet** ile onayla veya **B** ile vazgeç.
+**Seçenekler → Kontroller → Gamepad** alt sekmesinde tüm sürüş ve kontrolcü ayarları yer alır; **LB/RB** ile sağdaki **AYARLAR** eylem sütunu arasında geçersin. Telemetri göstergesi ve kontrolcü simgeleri **Seçenekler → Görünüm** altına, açılışta güncelleme ve sürüm denetimi ise **Seçenekler → Diğer** altına yerleşir. LfsPad dili otomatik olarak Live for Speed arayüz dilini takip eder ve yapılan tüm değişiklikler anında `LfsPad.ini` dosyasına kaydedilir (kaydırıcılar kısa gecikmeyle).
 
-**Kontrolcü simgeleri** satırı, köşelerdeki normal tuş ipuçlarını açar veya kapatır. Kapatınca atama ve onay gibi anlık yönlendirmeler yazıyla görünür.
+**Kontrolcü simgeleri** (**Seçenekler → Görünüm**), köşelerdeki normal tuş ipuçlarını açar veya kapatır. Kapatınca atama ve onay gibi anlık yönlendirmeler yazıyla görünür.
 
-**B**, ana ayarlar ekranında kaydedilmemiş değişiklikleri iptal eder. LFS’nin sürüş eşlemelerini oyunun **Seçenekler → Kontroller** menüsünden yönet.
+LFS’nin sürüş eşlemelerini yine oyunun **Seçenekler → Kontroller** sekmelerinden yönetebilirsin.
 
 ## Menüde hangi tuşu kullanacağım?
 
@@ -17,7 +17,7 @@
 | Sekme veya liste sayfası değiştirmek | LB / RB (sekmeler ve listeler) · Listelerde hızlı sayfa için LT / RT |
 | Kaydırıcı (Slider) hızlandırmak | Sol / Sağ (basılı tutunca hızlanır) · Hızlı adım için LT / RT |
 | Oyun menüsünü açmak | Start |
-| LfsPad ayarlarını açmak veya kapatmak | Menüde LT ve RT’yi birlikte kısa süre basılı tut |
+| LfsPad ayarlarını açmak | Seçenekler → Kontroller → Gamepad alt sekmesi |
 | İmleci açmak | Sağ analoğu oynat (otomatik; D-pad/sol analogla odak moduna döner) veya R3 (kilitle/kapat) |
 | İmleci kullanmak | Sağ analogla hareket et (düğme üstünde hassaslaşır). A ile tıkla, X ile sağ tıkla. Sürüklemek için A’yı basılı tut. D-pad yukarı/aşağı veya LT/RT sayfayı kaydırır. |
 | Klavye / fareye geçmek | Fareyi oynattığında veya klavyeye bastığında gamepad menü katmanı otomatik gizlenir; kola dokununca farenin altındaki düğmeden devam eder (pistte sürüş etkilenmez). |
@@ -31,9 +31,9 @@ Otomatik seçimde LfsPad önce bağlı XInput kollarına bakar. İstediğin kolu
 
 ## Tuşları değiştirmek
 
-Menüde **LT + RT**’yi yaklaşık yarım saniye basılı tut ve sağ sütundan **Tuş atamaları**’nı aç. Değiştirmek istediğin görevin üzerine gelip **A** veya **X**’e bas (ya da fareyle **Ata**’yı tıkla). Tuşları bırak, sonra kullanmak istediğin tuşa bas. Vazgeçersen iki tetiğe birlikte bas. Tuşları D-pad sol/sağ ya da `<`/`>` oklarıyla da seçebilirsin. Sağdaki **Varsayılanlara dön** ile eşlemeleri sıfırlayabilir, **Geri** (veya **B**) ile ana ayarlara dönebilirsin.
+**Seçenekler → Kontroller → Gamepad** ekranından sağ sütundaki **Tuş atamaları**’nı aç. Değiştirmek istediğin görevin üzerine gelip **A** veya **X**’e bas (ya da fareyle **Ata**’yı tıkla). Tuşları bırak, sonra kullanmak istediğin tuşa bas. Vazgeçersen iki tetiğe birlikte bas. Tuşları D-pad sol/sağ ya da `<`/`>` oklarıyla da seçebilirsin. Sağdaki **Varsayılanlara dön** ile eşlemeleri sıfırlayabilir, **Geri** (veya **B**) ile ana Gamepad görünümüne dönebilirsin.
 
-Sekiz menü görevine A, B, X, Y, LB, RB, Start, Back, R3, L3 veya dört D-pad yönünden birini atayabilirsin. Menüde bu yön bir eyleme ayrıldığında gezinmek için sol analogu kullan. Seçtiğin tuş başka bir görevdeyse iki görev tuş değiştirir. Ana ayarlar ekranında **Kaydet** değişiklikleri yazar, **B** veya **Vazgeç** iptal eder. Kontrolcü seçimini kaydetmek için seçtiğin kolun bağlı olması gerekir.
+Sekiz menü görevine A, B, X, Y, LB, RB, Start, Back, R3, L3 veya dört D-pad yönünden birini atayabilirsin. Menüde bu yön bir eyleme ayrıldığında gezinmek için sol analogu kullan. Seçtiğin tuş başka bir görevdeyse iki görev tuş değiştirir; değişiklikler anında kaydedilir. Kontrolcü seçiminde seçtiğin kolun bağlı olması gerekir.
 
 **Sürüş tuşları** için LFS’nin kendi **Seçenekler → Kontroller → Tuş takımı 1 / 2** ekranına git. Atamak istediğin işlevin kontrolcü tuşu kutusunu seç, açan tuşu bırak ve istediğin D-pad yönüne bas. Atama sırasında D-pad girdisini LFS alır.
 
@@ -59,7 +59,7 @@ Sekiz menü görevine A, B, X, Y, LB, RB, Start, Back, R3, L3 veya dört D-pad y
 
 ## Direksiyon yardımı ve eğrisi
 
-**LT + RT → SÜRÜŞ → Direksiyon yardımı** satırında **Dengeli**, **Güçlü**, **Drift** veya **Kapalı** seçip **Kaydet** ile onayla. Varsayılan **Dengeli**, park ve geri manevralarda tam dönüşe izin verir. Hızlı giderken küçük analog hareketlerin korunur. Ön lastiklerin yana kaymaya başladığı virajlarda büyük hareketler yumuşatılır. **Güçlü** daha fazla yardım verir; **Drift** ise yanlama sırasında karşı direksiyon desteğini genişletir.
+**Seçenekler → Kontroller → Gamepad → SÜRÜŞ → Direksiyon yardımı** satırında **Dengeli**, **Güçlü**, **Drift** veya **Kapalı** seç (anında kaydedilir). Varsayılan **Dengeli**, park ve geri manevralarda tam dönüşe izin verir. Hızlı giderken küçük analog hareketlerin korunur. Ön lastiklerin yana kaymaya başladığı virajlarda büyük hareketler yumuşatılır. **Güçlü** daha fazla yardım verir; **Drift** ise yanlama sırasında karşı direksiyon desteğini genişletir.
 
 LfsPad, analogu iki yöne çevirdiğinde oyunun bildirdiği direksiyon açısından eksen yönünü doğrular. Direksiyon açısı bilgisi yoksa bunu virajlarda aracın dönüşünden öğrenir. Araç belirgin şekilde yanlarsa karşı direksiyon yardımı kayma azaldıkça geri çekilir. Analogu kaymayı toparlayan yöne doğru güçlü biçimde çevirdiğinde direksiyon aralığı yeniden açılır.
 
@@ -67,7 +67,7 @@ LfsPad, analogu iki yöne çevirdiğinde oyunun bildirdiği direksiyon açısın
 
 ## Titreşim
 
-LfsPad ayarlarında **SÜRÜŞ → Sürüş titreşimi** satırına geç. Sol/sağ ile veya kaydırıcıyla şiddeti ayarla, X (veya sağdaki **Titreşimi dene**) ile dene, **Kaydet** ile sakla. İlk kurulumda şiddet %50’dir. Kapatmak için %0’ı seç. Testten sonra sürücünün titreşim komutunu kabul edip etmediğini sağ üst bilgi sütununda görebilirsin.
+**Seçenekler → Kontroller → Gamepad → SÜRÜŞ → Sürüş titreşimi** satırına geç. Sol/sağ ile veya kaydırıcıyla şiddeti ayarla, X (veya sağdaki **Titreşimi dene**) ile dene; değerler otomatik kaydedilir. İlk kurulumda şiddet %50’dir. Kapatmak için %0’ı seç. Testten sonra sürücünün titreşim komutunu kabul edip etmediğini sağ üst bilgi sütununda görebilirsin.
 
 Birden fazla kol bağlıysa **Otomatik** mod sürüş girdisi veren kolu izler. Tuşları bırakınca titreşim son kullanılan kolda kalır. **Kontrolcü** satırından sabit bir kaynak da seçebilirsin. XInput ve SDL gamepad titreşimi desteklenir. Tuş eşlemesi bulunmayan tek bir DirectInput gamepad’i, sürücüsü izin veriyorsa sürüş titreşimini alabilir. PlayStation kollarında titreşim için USB kullan. Bluetooth bağlantısı LFS’nin okuyabildiği giriş modunda çalışır.
 
@@ -77,16 +77,18 @@ Kurulum aracı, `cfg.txt` içinde `OutSim Mode 0` bulursa otomatik olarak `OutSi
 
 ## Telemetri göstergesi
 
-**LT + RT** ile ayarları açıp **SÜRÜŞ → Telemetri göstergesi** satırını **Açık** yap. Pistte sürüş sırasında devir çubuğu (Shift-Light), vites (`R/N/1..7`), direksiyon yardımı sınır/karşı direksiyon bilgisi, ön teker kayma/kilitlenme ve `PIT` / `ABS` durumunu gösterir.
+**Seçenekler → Görünüm** içindeki **Telemetri göstergesi** satırını **Açık** yap. Pistte sürüş sırasında devir çubuğu (Shift-Light), vites (`R/N/1..7`), direksiyon yardımı sınır/karşı direksiyon bilgisi, ön teker kayma/kilitlenme ve `PIT` / `ABS` durumunu gösterir.
 
 ## Sürüş kısayolları ve Hızlı Menü (pistte)
 
-Pistte klavyeye uzanmadan **22 temel LFS sürüş komutunu** üç yolla tetikleyebilirsin:
+Pistte klavyeye uzanmadan **38 LFS sürüş ve klavye komutunu** (`F9/F10/F11/F12`, `Shift+F` HUD gizle/göster, `Ctrl+Tab` sıralama, `Shift+G` oto/manuel vites, `Ctrl+S` ekran görüntüsü, `T`/`H` sohbet, park/ek ışık, oylamalar ve fazlası dahil) üç yolla tetikleyebilirsin:
 
-- **Doğrudan D-pad:** Varsayılan olarak `←/→` sol/sağ sinyal (`/press 7`/`/press 8`), `↓` dörtlü (`/press 9`) ve `↑` kısa far (`/light head low_off`) olarak çalışır. Sinyal veya dörtlü aktifken aynı tuşa tekrar bastığında `/press 0` ile kapanır.
-- **Hızlı tuş + D-pad kombinasyonu:** `Back` (veya seçili Hızlı işlem tuşu) + `D-pad` ile selektör, kısa/uzun far ve ön/arka sis atamalarını anında çalıştırırsın.
-- **Kilitlenebilir 4 sekmeli Hızlı Menü (`Back` basılı tut + `LB/RB`):** `Back` tuşunu ~0.28 sn tutunca sağ analogla **Kamera (`↑`)**, **Ayna (`←`)** veya **Pit bilgisi (`→`)** seçilir. `LB` / `RB` ile **Işıklar, Görüş / HUD veya Yarış ve Pit** sekmelerinden birine geçtiğinde panel kilitli açık kalır; `Back` tuşunu bırakıp tek elle `D-pad` + `A` ile komut çalıştırabilir, `B` veya `Back` ile kapatabilirsin.
-- **`2x` onay koruması ve canlı ışık durumu:** `Pite dön`, `İzleyiciye geç`, `Aracı sıfırla` ve `Yeniden başlat oyu` gibi kritik komutlar yanlışlıkla basmaya karşı **2 saniye içinde 2 kez onay** gerektirir. Işıklar ve Yarış sekmelerinde o an açık olan sinyal/far/pit hız sınırlayıcı için yeşil durum noktası görünür.
+- **Doğrudan D-pad:** Varsayılan olarak `Sol/Sağ` sinyal (`/press 7`/`/press 8`), `Aşağı` dörtlü (`/press 9`) ve `Yukarı` kısa far (`/light head low_off`) olarak çalışır. Sinyal veya dörtlü aktifken aynı tuşa tekrar bastığında `/press 0` ile kapanır.
+- **Hızlı tuş + D-pad kombinasyonu ve Hızlı işlem tuşu:** **SÜRÜŞ → Hızlı işlem menüsü** satırından hızlı işlem butonunu (`Kapalı, Back, L3, R3, A, B, X, Y, LB, RB`) dilediğin gibi seçebilirsin. Seçili tuş + `D-pad` ile selektör, kısa/uzun far ve ön/arka sis atamalarını anında çalıştırırsın.
+- **İkincil tuş katmanı (`LB` / `RB` / `L3` / `R3` / `Back` + Tuşlar / D-pad / Sağ analog):** Ana **SÜRÜŞ → İkincil tuş katmanı** satırından (Hızlı işlem menüsünden farklı bir buton olacak şekilde, ör. `Hızlı: Back`, `İkincil katman: LB`) seçtiğinde, LFS'deki **Seçenekler → Kontroller → Tuş takımı 1/2** ekranında *tüm* kontroller için `16` yeni kombinasyon (`LB + A/B/X/Y/RB/L3/R3/D-pad Yukarı/Aşağı/Sol/Sağ/Sağ analog`) atayabilirsin. Örneğin ETS2 tarzı vites için **Vites yükselt**'e `LB + Sağ Yukarı`, **Vites düşür**'e `LB + Sağ Aşağı` atayabilirsin. Katmandan önce basılı tutulan tuşlar (ör. debriyaj) bozulmadan korunur ve birleşik basılan tuşlar bırakılana kadar asıl işlevine sızmaz.
+- **Uzun basış katmanı (`0.32 sn` basılı tut):** Ana **SÜRÜŞ → Uzun basış katmanı** satırından (`Kapalı`, `A / B / X / Y` veya `Tüm tuşlar`) açıldığında, seçili bir tuşa kısa basınca normal işlevi çalışır, `0.32 sn` basılı tutunca LFS Kontroller'de ayrı bir ikincil işlev (`LfsPad Hold+...`) olarak atanabilir.
+- **Kilitlenebilir 4 sekmeli Hızlı Menü (`Back` basılı tut + `LB/RB`):** `Back` tuşunu ~0.28 sn tutunca sağ analogla **Kamera (`Yukarı`)**, **Ayna (`Sol`)** veya **Pit bilgisi (`Sağ`)** seçilir. `LB` / `RB` ile **Işıklar, Görüş / HUD veya Yarış ve Pit** sekmelerinden birine geçtiğinde panel kilitli açık kalır; `Back` tuşunu bırakıp tek elle `D-pad` + `A` ile komut çalıştırabilir, `B` veya `Back` ile kapatabilirsin.
+- **`2x` onay koruması ve canlı ışık durumu:** `Pite dön`, `İzleyiciye geç`, `Aracı sıfırla` ve `Yeniden başlat/Sıralama/Yarışı bitir oyu` gibi kritik komutlar yanlışlıkla basmaya karşı **2 saniye içinde 2 kez onay** gerektirir. Işıklar ve Yarış sekmelerinde o an açık olan sinyal/far/park/pit hız sınırlayıcı için yeşil durum noktası görünür.
 - **Ayar düzenleme ve giriş modu:** Sağ sütundaki **Sürüş kısayolları** sayfasında 8 yuvayı özelleştirebilir, `X` tuşuyla kategoriler arasında hızla atlayabilirsin. **SÜRÜŞ → Sürüş kısayolları** satırından ise **D-pad + kısayol**, **Yalnızca kısayol** (D-pad'i LFS'de başka işe atadıysan önerilir) veya **Kapalı** seçebilirsin. Tek XInput koluyla sürerken etkin kısayollar LFS'ye çift girdi göndermez.
 
 ## Sürüş hissi ve donanım özellikleri

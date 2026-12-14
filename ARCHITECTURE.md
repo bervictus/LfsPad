@@ -88,8 +88,8 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 `menu_nav.cpp`: LFS menü öğe tarayıcısı, anlık görünüm/etiket önbelleği, liste kaydırma ve garaj/renk/görüntüleyici denetimi.
 `hud.cpp`: kontrolcü simgeleri, köşe ipuçları, devir/vites/ABS/pit telemetri HUD'u ve 4 sekmeli hızlı merkez çizimleri.
 `keyboard.cpp`: Türkçe Q / English QWERTY ekran klavyesi.
-`settings_ui.cpp`: üç sütunlu yerel ayarlar içeriği (`paintNativeSettings()`), tuş atamaları, sürüş kısayolları ve sürüş hissi/donanım alt görünümleri.
-`native_options.cpp`: desteklenen LFS sürümlerinin Seçenekler penceresine yerel LfsPad sayfasını ve kaydırıcılarını yerleştirir ve `WM_CLOSE`/çıkış sarmasını yönetir.
+`settings_ui.cpp`: üç sütunlu yerel ayarlar içeriği (`paintNativeSettings()`, `paintNativeDisplayExtras()`, `paintNativeMiscExtras()`), tuş atamaları, sürüş kısayolları ve sürüş hissi/donanım alt görünümleri.
+`native_options.cpp`: desteklenen LFS sürümlerinin **Seçenekler → Kontroller** alt sekme çubuğuna `Gamepad` sekmesini, **Görünüm** ve **Diğer** sekmelerine çakışmasız ek satırları enjekte eder ve `WM_CLOSE`/çıkış sarmasını yönetir.
 
 `controllers.cpp` XInput ve SDL3 gamepad’lerini okur; titreşim, SDL3 + dinamik `Windows.Gaming.Input` (Xbox Impulse Triggers) tetik geribildirimi, DualSense adaptif efektleri ve RGB LED'i yönetir.
 `platform.cpp`: yükleme zinciri, hash doğrulama, DirectInput/DXGI kancaları, pedal ve direksiyon şekillendirme.
@@ -119,7 +119,7 @@ Kurucu, eski kurulumları kayıtlı SHA-256 özetleriyle doğrular. Eski LfsPad 
 
 Oyun açıldığında veya kullanıcı elle denetim istediğinde `addons/LfsPad/update` altındaki betik GitHub sürüm bilgilerini okur. Onaydan sonra ayrı bir işlem, belirli sürümün Windows ZIP dosyasını indirir ve gösterilen paketin boyutunu ve SHA-256 özetini doğrular. Yalnızca beklenen DLL ve güncelleme betikleri çıkarılır. DLL’nin x86 biçimi doğrulandıktan sonra LFS’ye InSim üzerinden temiz kapanma isteği gönderilir. Kurulum kilidi altında DLL, güncelleme betikleri ve kurulum kaydı hep birlikte değiştirilir. İşlem ardından LFS’yi aynı klasörden yeniden açar.
 
-Son denetimin sonucu `addons/LfsPad/update/status.log` dosyasındadır. **Güncelleme → Açılışta güncelleme denetle** seçeneği `LfsPad.ini` içindeki `[General]` bölümüne kaydedilir. Oyun içi güncelleyici GitHub’daki `LfsPad-<sürüm>-win32.zip` dosyasını kullanır (eski paket adlarıyla da geriye dönük uyumludur).
+Son denetimin sonucu `addons/LfsPad/update/status.log` dosyasındadır. **Seçenekler → Diğer → Açılışta güncelleme** seçeneği `LfsPad.ini` içindeki `[General]` bölümüne kaydedilir. Oyun içi güncelleyici GitHub’daki `LfsPad-<sürüm>-win32.zip` dosyasını kullanır (eski paket adlarıyla da geriye dönük uyumludur).
 
 Yedekler oyun klasöründe `addons/LfsPad/backups` altında tutulur; güncellemeler özgün yedek klasörünü koruyarak son 3 `update-*` / `worker-*` yedeğini saklar ve daha eskilerini temizler.
 

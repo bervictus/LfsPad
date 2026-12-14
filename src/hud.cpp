@@ -611,42 +611,4 @@ void drawFinishHold(const Item &item, float width, float progress) {
                         IM_COL32(65, 255, 196, 255), 2);
   draw->PopClipRect();
 }
-void drawUnsavedSettingsPrompt(float width, float height, int choice) {
-  if (width < 120 || height < 120)
-    return;
-  const float w = std::min(width - 24.f, 464.f), h = 158.f;
-  const float l = (width - w) * .5f, t = (height - h) * .5f;
-  auto *draw = ImGui::GetForegroundDrawList();
-  draw->AddRectFilled({0, 0}, {width, height}, IM_COL32(0, 0, 0, 120));
-  panel(l, t, l + w, t + h);
-  nextOverlayShield = hitRect({0, 0}, {width, height});
-  label(l + 22, t + 16, text("Kaydedilmemiş değişiklikler", "Unsaved changes"), meterWarning);
-  label(l + 22, t + 48,
-        text("Ayarları kaydetmeden çıkmak istiyor musun?",
-             "Leave LfsPad settings without saving changes?"));
-
-  const char *captions[] = {
-      text("Kaydet ve çık", "Save & leave"),
-      text("Vazgeç", "Discard"),
-      text("Kal", "Stay"),
-  };
-  const OverlayClick actions[] = {
-      OverlayClick::UnsavedSave,
-      OverlayClick::UnsavedDiscard,
-      OverlayClick::UnsavedStay,
-  };
-  const float btnW = (w - 64.f) / 3.f;
-  const float btnY0 = t + 98.f, btnY1 = t + 134.f;
-  for (int i = 0; i < 3; ++i) {
-    const float bx0 = l + 22.f + float(i) * (btnW + 10.f);
-    const ImVec2 a{bx0, btnY0}, b{bx0 + btnW, btnY1};
-    const bool focus = choice == i;
-    nextOverlayTargets[i] = {hitRect(a, b), actions[i]};
-    draw->AddRectFilled(a, b, focus ? IM_COL32(36, 104, 90, 255) : IM_COL32(47, 55, 65, 255), 5);
-    if (focus)
-      draw->AddRect(a, b, meterActive, 5, 0, 1.5f);
-    const auto tw = ImGui::CalcTextSize(captions[i]).x;
-    label(bx0 + (btnW - tw) * .5f, btnY0 + 8.f, captions[i]);
-  }
-}
 } // namespace pad

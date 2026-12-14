@@ -23,6 +23,9 @@ static std::atomic<int> physicalMouseClientX{0}, physicalMouseClientY{0};
 static std::atomic<bool> physicalMouseHasPos{false};
 bool diagnosticsEnabled = false;
 static HoldConfirm finishHold;
+static std::atomic<bool> updateModalActive{false};
+static std::atomic<int> updateModalKey{0};
+static bool updateOfferAcknowledged = false;
 #ifdef LFSPAD_DEV_DIAGNOSTICS
 static std::atomic<unsigned> diagnosticKeys{0};
 static double diagnosticFinishUntil = 0;
@@ -135,6 +138,16 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     return 0;
   }
 #endif
+  if (!syntheticMsg && updateModalActive.load()) {
+    if ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) &&
+        (w == VK_ESCAPE || w == VK_RETURN)) {
+      if (!(l & (1L << 30)))
+        updateModalKey.store(w == VK_ESCAPE ? 1 : 2);
+      return 0;
+    }
+    if (message == WM_CHAR && (w == VK_ESCAPE || w == VK_RETURN))
+      return 0;
+  }
   if (!syntheticMsg &&
       ((message == WM_CHAR && !isRecentSyntheticKey(GetTickCount64())) ||
        ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) &&
@@ -169,9 +182,13 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     releaseMouse();
     captureButtons.store(false);
     captureRaceAxes.store(false);
+    updateModalActive.store(false);
+    updateModalKey.store(0);
     steeringAssist.store(0);
     steeringDeadzone.store(0);
     pedalConfig.store(0);
+    secondaryLayerButtons.store(0);
+    tapReplayButtons.store(0);
     captureQuickInput.store(0);
     monitorInput.store(false);
     pedalSlot.store(-1);
@@ -215,9 +232,9 @@ static unsigned ticks = 0;
 int inputSlot = -1;
 bool missingSlot = false;
 bool settingsSaveFailed = false;
-bool settingsDirty = false, settingsUnsavedPrompt = false;
-int settingsUnsavedChoice = 0;
-Config cfg, savedCfg;
+Config cfg;
+static bool sliderSavePending = false;
+static double sliderSaveAt = 0.0;
 
 static bool isBindingSetting() {
   return settingsNav.view == SettingsView::Bindings &&
@@ -257,7 +274,6 @@ struct FrameInputs {
   bool diagnosticNext = false;
   bool diagnosticConfirm = false;
   bool diagnosticKeyboard = false;
-  bool diagnosticSettings = false;
 };
 
 struct QuickHubRuntime {
@@ -301,27 +317,33 @@ struct DrivingRuntime {
 QuickHubRuntime quickState;
 DrivingRuntime drivingState;
 
-bool computeSettingsDirty() {
-  return cfg != savedCfg;
-}
-
-bool commitSettingsSave() {
+void persistSettingsNow() {
+  sliderSavePending = false;
   XINPUT_STATE candidate{};
   missingSlot = cfg.slot >= 0 &&
                 readController(controllerForPreference(cfg.slot, activeSlot),
                                candidate) != ERROR_SUCCESS;
-  if (missingSlot)
-    return false;
+  if (missingSlot) {
+    const int pendingSlot = cfg.slot;
+    cfg.slot = inputSlot;
+    settingsSaveFailed = !saveConfig();
+    cfg.slot = pendingSlot;
+    return;
+  }
   settingsSaveFailed = !saveConfig();
-  if (settingsSaveFailed)
-    return false;
-  savedCfg = cfg;
-  settingsDirty = false;
-  settingsUnsavedPrompt = false;
   if (inputSlot != cfg.slot)
     activeSlot = -1;
   inputSlot = cfg.slot;
-  return true;
+}
+
+void scheduleSliderSave(double now) {
+  sliderSavePending = true;
+  sliderSaveAt = now + 0.25;
+}
+
+void flushPendingSliderSave(double now, bool force = false) {
+  if (sliderSavePending && (force || now >= sliderSaveAt))
+    persistSettingsNow();
 }
 
 bool rfsModulePresent(double time) {
@@ -529,7 +551,6 @@ FrameInputs readFrameInputs(const ControllerPoll &ctrl, bool foreground, bool me
   in.diagnosticNext = (in.diagnostic & (1 << 5)) != 0;
   in.diagnosticConfirm = (in.diagnostic & (1 << 6)) != 0;
   in.diagnosticKeyboard = (in.diagnostic & (1 << 7)) != 0;
-  in.diagnosticSettings = (in.diagnostic & (1 << 4)) != 0;
   in.confirm |= in.diagnosticConfirm;
   in.back |= (in.diagnostic & (1 << 8)) != 0;
 #endif
@@ -558,22 +579,30 @@ void updateQuickHubAndDrivingShortcuts(
     const SimState &sim, const ReplayState &replay, const ControllerPoll &ctrl,
     const FrameInputs &in, bool foreground, bool menu, bool playingReplay,
     bool recoveryConsumesConfirm, bool contextChanged, double time,
-    float quickX, float quickY, bool settingsChordDraining,
-    unsigned &quickHubCapture, unsigned &quickFilter, bool &quickAllowedOut) {
+    float quickX, float quickY, bool secondaryModHeld, unsigned &quickHubCapture,
+    unsigned &quickFilter, bool &quickAllowedOut, bool &onTrackBaseOut) {
   (void)ctrl;
   const bool onTrackBase = isOnTrackBase(
       foreground, menu, playingReplay, recoveryConsumesConfirm,
       sim.known, replay.active, sim.flags, sim.mode,
       ctrl.connected, ctrl.singlePad, cfg.diagnostics);
+  onTrackBaseOut = onTrackBase;
   const bool quickButtonSupported = isQuickButtonSupported(
       ctrl.native, knownPlayStationButtonLayout(ctrl.nativeVidPid));
-  const bool quickAllowed = onTrackBase && quickButtonSupported && cfg.quickButton &&
-      quickMasks[cfg.quickButton] != binding(Menu);
+  const auto quickMask = quickMasks[cfg.quickButton];
+  const auto secondaryMask = secondaryModMasks[cfg.secondaryModifier];
   const bool drivingShortcutAllowed =
       onTrackBase && cfg.drivingShortcutsMode != DrivingShortcutMode::Off;
+  const bool quickSharedWithSecondary = secondaryMask != 0 && quickMask == secondaryMask;
+  const bool quickChordAllowed = onTrackBase && quickButtonSupported && cfg.quickButton &&
+      quickMask != binding(Menu) && drivingShortcutAllowed;
+  const bool quickHubAllowed = onTrackBase && quickButtonSupported && cfg.quickButton &&
+      quickMask != binding(Menu) && !quickSharedWithSecondary;
+  const bool quickAllowed = quickChordAllowed || quickHubAllowed;
+  const bool modConflict = secondaryModHeld && cfg.quickButton > 0 && !quickSharedWithSecondary;
+  unsigned closedButtons = 0;
   if (!onTrackBase)
     clearDrivingToast();
-  const auto quickMask = quickMasks[cfg.quickButton];
   if (!quickAllowed || contextChanged || in.menuPressed) {
     quickState.heldAt = 0;
     quickState.open = quickState.sticky = quickState.stickArmed = false;
@@ -617,7 +646,17 @@ void updateQuickHubAndDrivingShortcuts(
     }
 #endif
   } else if (quickState.sticky) {
-    if ((in.pressed & XINPUT_GAMEPAD_B) || (in.pressed & quickMask)) {
+    const bool stickyCloseByQuick =
+        quickMask != XINPUT_GAMEPAD_A &&
+        !(cfg.drivingShortcutsMode != DrivingShortcutMode::Off &&
+          (quickMask == XINPUT_GAMEPAD_LEFT_SHOULDER ||
+           quickMask == XINPUT_GAMEPAD_RIGHT_SHOULDER)) &&
+        (in.pressed & quickMask);
+    if ((in.pressed & XINPUT_GAMEPAD_B) || stickyCloseByQuick) {
+      if (in.pressed & XINPUT_GAMEPAD_B)
+        closedButtons |= (1u << 1);
+      if (stickyCloseByQuick)
+        closedButtons |= quickDirectInputBits[cfg.quickButton];
       quickState.open = quickState.sticky = false;
       quickState.chordConsumed = (in.buttons & quickMask) != 0;
       quickState.heldAt = quickState.chordConsumed ? time : 0;
@@ -634,6 +673,8 @@ void updateQuickHubAndDrivingShortcuts(
         if (quickState.stickArmed)
           quickState.action = quickDirection(quickX, quickY);
         if ((in.pressed & XINPUT_GAMEPAD_A) || in.diagnosticConfirm) {
+          if (in.pressed & XINPUT_GAMEPAD_A)
+            closedButtons |= (1u << 0);
           applyQuickAction(quickState.action);
           quickState.open = quickState.sticky = false;
           quickState.chordConsumed = (in.buttons & quickMask) != 0;
@@ -654,22 +695,25 @@ void updateQuickHubAndDrivingShortcuts(
           executeDrivingShortcut(quickState.hub.activeShortcutIndex(), time);
       }
     }
-  } else if ((quickState.heldAt != 0 ? in.buttons : in.held) & quickMask) {
+  } else if (!modConflict && ((quickState.heldAt != 0 ? in.buttons : in.held) & quickMask)) {
     if (quickState.heldAt == 0) {
       quickState.heldAt = time;
       quickState.chordConsumed = false;
     }
-    if (!quickState.open && !quickState.chordConsumed) {
+    if (!quickState.sticky && (!quickState.open || quickState.hub.tab == 0)) {
       const auto dpadPressed = in.pressed & dpad;
-      if (drivingShortcutAllowed && dpadPressed) {
+      if (quickChordAllowed && dpadPressed) {
         const int sc = resolveDrivingShortcutTrigger(
             cfg.drivingShortcutsMode, cfg.drivingShortcuts, true, in.buttons & dpad, dpadPressed);
         if (sc >= 0) {
           executeDrivingShortcut(sc, time);
           quickState.chordConsumed = true;
+          quickState.open = false;
+          quickState.action = QuickAction::None;
         }
       }
-      if (!quickState.chordConsumed && time - quickState.heldAt >= .28) {
+      if (quickHubAllowed && !quickState.open && !quickState.chordConsumed &&
+          time - quickState.heldAt >= .28) {
         quickState.open = true;
         quickState.drain = ctrl.connected;
         quickState.action = QuickAction::None;
@@ -709,6 +753,7 @@ void updateQuickHubAndDrivingShortcuts(
         if ((in.pressed & XINPUT_GAMEPAD_A) || in.diagnosticConfirm)
           executeDrivingShortcut(quickState.hub.activeShortcutIndex(), time);
         if (in.pressed & XINPUT_GAMEPAD_B) {
+          closedButtons |= (1u << 1);
           quickState.open = quickState.sticky = false;
           quickState.chordConsumed = true;
         }
@@ -721,7 +766,7 @@ void updateQuickHubAndDrivingShortcuts(
     quickState.open = quickState.sticky = quickState.stickArmed = quickState.chordConsumed = false;
   }
   if (!quickState.open && !quickState.sticky && quickState.heldAt == 0 && !quickState.chordConsumed &&
-      drivingShortcutAllowed) {
+      drivingShortcutAllowed && !secondaryModHeld) {
     const auto dpadPressed = in.pressed & dpad;
     if (dpadPressed) {
       const int sc = resolveDrivingShortcutTrigger(
@@ -737,14 +782,12 @@ void updateQuickHubAndDrivingShortcuts(
       (drivingShortcutAllowed &&
        drivingShortcutsUseDirectDpad(cfg.drivingShortcutsMode, cfg.drivingShortcuts)) ||
       quickState.heldAt != 0 || quickState.open || quickState.sticky || quickState.chordConsumed;
-  quickHubCapture =
+  quickHubCapture = closedButtons |
       (quickState.open ? ((1u << 0) | (1u << 1) | (1u << 4) | (1u << 5) | drivingPovMask) : 0u) |
       (quickFilterDirectPov ? drivingPovMask : 0u);
 
-  constexpr unsigned quickButtonBits[]{0, 1u << 6, 1u << 8, 1u << 9};
-  quickFilter = (quickAllowed ? quickButtonBits[cfg.quickButton] : 0u) |
-                (quickState.drain ? rightStickMask : 0u) |
-                (settingsChordDraining ? triggerAxisMask : 0u);
+  quickFilter = (quickAllowed ? quickDirectInputBits[cfg.quickButton] : 0u) |
+                (quickState.drain ? rightStickMask : 0u);
   quickAllowedOut = quickAllowed;
 }
 
@@ -759,6 +802,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     settingsNav.column = SettingsColumn::Left;
     settingsNav.leftRow = deadzoneSetting;
     missingSlot = false;
+    scheduleSliderSave(time);
   }
   if (takeSliderValue(1, sliderVal)) {
     cfg.cursorSpeed = std::clamp(std::round(sliderVal / 10.f) * 10.f, 200.f, 2400.f);
@@ -766,6 +810,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     settingsNav.column = SettingsColumn::Left;
     settingsNav.leftRow = cursorSpeedSetting;
     missingSlot = false;
+    scheduleSliderSave(time);
   }
   if (takeSliderValue(2, sliderVal)) {
     cfg.rumbleStrength = std::clamp(int(std::lround(sliderVal)), 0, 100);
@@ -775,6 +820,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     missingSlot = false;
     if (cfg.rumbleStrength > 0)
       rumbleZeroNotice = false;
+    scheduleSliderSave(time);
   }
   if (takeSliderValue(3, sliderVal)) {
     cfg.steeringDeadzone = std::clamp(std::round(sliderVal) / 100.f, 0.f, .25f);
@@ -782,6 +828,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     settingsNav.column = SettingsColumn::Left;
     settingsNav.leftRow = 0;
     missingSlot = false;
+    scheduleSliderSave(time);
   }
   if (takeSliderValue(4, sliderVal)) {
     cfg.triggerDeadzone = std::clamp(std::round(sliderVal) / 100.f, 0.f, .15f);
@@ -789,6 +836,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     settingsNav.column = SettingsColumn::Left;
     settingsNav.leftRow = 3;
     missingSlot = false;
+    scheduleSliderSave(time);
   }
 
   const bool switchCol =
@@ -846,10 +894,8 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
       const int row = int(nativeAction - ToggleRow);
       settingsNav.column = SettingsColumn::Left;
       settingsNav.leftRow = row - rangeFirst;
-      if (settingsNav.view == SettingsView::Main && row == manualUpdateSetting)
-        pendingAct = CheckUpdates;
-      else
-        adjustSetting(row, 1);
+      adjustSetting(row, 1);
+      persistSettingsNow();
       blockMenuInput();
     } else if (inRange(Decrease) || inRange(Increase)) {
       const bool dec = inRange(Decrease);
@@ -857,6 +903,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
       settingsNav.column = SettingsColumn::Left;
       settingsNav.leftRow = row - rangeFirst;
       adjustSetting(row, dec ? -1 : 1);
+      persistSettingsNow();
       blockMenuInput();
     } else if (settingsNav.view == SettingsView::Bindings && inRange(Assign)) {
       const int row = int(nativeAction - Assign);
@@ -880,9 +927,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     rumbleZeroNotice = false;
   } else if (in.nav[2] != in.nav[3]) {
     const int step = in.nav[2] ? -1 : 1;
-    const bool canAdjust = settingsNav.column == SettingsColumn::Left &&
-        (settingsNav.view != SettingsView::Main ||
-         settingsNav.leftRow != manualUpdateSetting);
+    const bool canAdjust = settingsNav.column == SettingsColumn::Left;
     if (settingsNav.moveHorizontal(step, canAdjust)) {
       const int row = settingsNav.view == SettingsView::Main
           ? settingsNav.leftRow
@@ -892,6 +937,10 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
           ? firstDrivingShortcutSetting + settingsNav.leftRow
           : firstDrivingFeelSetting + settingsNav.leftRow;
       adjustSetting(row, step);
+      if (onSliderRow)
+        scheduleSliderSave(time);
+      else
+        persistSettingsNow();
     }
     rumbleZeroNotice = false;
   } else if (trigPrev != trigNext && onSliderRow) {
@@ -900,6 +949,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
         ? settingsNav.leftRow
         : firstDrivingFeelSetting + settingsNav.leftRow;
     adjustSetting(row, step);
+    scheduleSliderSave(time);
     rumbleZeroNotice = false;
   } else if (pressX) {
     if (settingsNav.view == SettingsView::Main &&
@@ -910,6 +960,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
                settingsNav.column == SettingsColumn::Left) {
       cfg.drivingShortcuts[settingsNav.leftRow] =
           jumpDrivingShortcutCategory(cfg.drivingShortcuts[settingsNav.leftRow], 1);
+      persistSettingsNow();
       blockMenuInput();
     } else if (isBindingSetting()) {
       bindingCapture.begin();
@@ -925,20 +976,21 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
       else
         pendingAct = drivingFeelRightActions[settingsNav.rightRow];
     } else if (settingsNav.view == SettingsView::Main) {
-      if (settingsNav.leftRow == manualUpdateSetting)
-        pendingAct = CheckUpdates;
-      else if (settingsNav.leftRow != deadzoneSetting &&
-               settingsNav.leftRow != cursorSpeedSetting &&
-               settingsNav.leftRow != rumbleSetting) {
+      if (settingsNav.leftRow != deadzoneSetting &&
+          settingsNav.leftRow != cursorSpeedSetting &&
+          settingsNav.leftRow != rumbleSetting) {
         adjustSetting(settingsNav.leftRow, 1);
+        persistSettingsNow();
         blockMenuInput();
       }
     } else if (settingsNav.view == SettingsView::DrivingShortcuts) {
       adjustSetting(firstDrivingShortcutSetting + settingsNav.leftRow, 1);
+      persistSettingsNow();
       blockMenuInput();
     } else if (settingsNav.view == SettingsView::DrivingFeel) {
       if (settingsNav.leftRow != 0 && settingsNav.leftRow != 3) {
         adjustSetting(firstDrivingFeelSetting + settingsNav.leftRow, 1);
+        persistSettingsNow();
         blockMenuInput();
       }
     } else if (isBindingSetting()) {
@@ -973,6 +1025,7 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     applyDrivingPreset(preset, cfg);
     syncAllSliders();
     rumbleZeroNotice = false;
+    persistSettingsNow();
     blockMenuInput();
     break;
   }
@@ -984,21 +1037,13 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   case ResetBindings: {
     const InputSettings defaults{};
     cfg.bindings = defaults.bindings;
+    persistSettingsNow();
     blockMenuInput();
     break;
   }
   case ResetDrivingShortcuts:
     cfg.drivingShortcuts = defaultDrivingShortcutSlots;
-    blockMenuInput();
-    break;
-  case CheckUpdates:
-    if (updateView == UpdateView::Offer) {
-      updateAutomatic = false;
-      updateAccept = true;
-    } else if (!updateBusy() && !startUpdate(false, false)) {
-      updateAutomatic = false;
-      updateView = UpdateView::Failed;
-    }
+    persistSettingsNow();
     blockMenuInput();
     break;
   case TestVibration: {
@@ -1014,17 +1059,12 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     blockMenuInput();
     break;
   }
-  case Save:
-    if (commitSettingsSave()) {
-      nativeOptions::leave();
-      blockMenuInput();
-    }
-    break;
   case Cancel:
-    if (settingsDirty) {
-      settingsUnsavedPrompt = true;
-      settingsUnsavedChoice = 0;
+    if (settingsNav.view != SettingsView::Main) {
+      settingsNav.backToMain();
+      rumbleZeroNotice = false;
     } else {
+      flushPendingSliderSave(time, true);
       nativeOptions::leave();
     }
     blockMenuInput();
@@ -1394,7 +1434,7 @@ void updateDrivingAssistAndRumble(
         setControllerTriggerFeedback(drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
       }
       const auto trig = computeTriggerHaptics(
-          drivingState.rumble.lockup, drivingState.rumble.slipLevel, cfg.rumbleStrength);
+          drivingState.rumble.lockup, drivingState.rumble.rearSlipLevel, cfg.rumbleStrength);
       setControllerTriggerFeedback(rumbleController, activeMotors.left, activeMotors.right,
                                    trig.left, trig.right, trig.leftForce, trig.leftPulse,
                                    trig.rightForce);
@@ -1501,14 +1541,7 @@ void drawFrameOverlay(
   if (foreground && menu) {
     if (updateModal)
       drawUpdate(width, height, updateOfferPrompt);
-    else if (settings && settingsUnsavedPrompt) {
-      drawUnsavedSettingsPrompt(width, height, settingsUnsavedChoice);
-      if (gamepadMenuActive && cfg.controllerIcons) {
-        drawCornerHints(width, height, false, {
-            {PadA, text("Onayla", "Confirm")},
-            {PadB, text("Kal", "Stay")}});
-      }
-    } else if (settings) {
+    else if (settings) {
       if (gamepadMenuActive && settingsFocusValid)
         ImGui::GetForegroundDrawList()->AddRect(
             pixel(settingsFocusRect.l, settingsFocusRect.t),
@@ -1518,7 +1551,7 @@ void drawFrameOverlay(
         if (settingsNav.view == SettingsView::Main)
           drawCornerHints(width, height, false, {
               {PadA, text("Seç / değiştir", "Select / adjust")},
-              {PadB, text("Vazgeç", "Cancel")},
+              {PadB, text("Geri", "Back")},
               {PadLB, text("Sütun", "Column"), PadRB}});
         else if (settingsNav.view == SettingsView::Bindings)
           drawCornerHints(width, height, false, {
@@ -1591,19 +1624,19 @@ void drawFrameOverlay(
             {cfg.bindings[Confirm], cursorMode ? text("Tıkla", "Click") : text("Seç", "Select")},
             {cfg.bindings[Back], text("Geri", "Back")},
             {cfg.bindings[CursorMode], cursorMode ? text("Seçim", "Selection") : text("İmleç", "Cursor")}});
-        const HudHint settingsHint{PadLT, text("Ayarlar için tut", "Hold for settings"), PadRT};
         if (inList && !cursorMode)
           drawCornerHints(width, height, true, {
               {PadLT, text("Sayfa", "Page"), PadRT},
-              {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}, settingsHint});
+              {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
         else if (pedalCalibration)
           drawCornerHints(width, height, true, {{cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
         else if (rfsAvailable && optionsInitial >= 0)
           drawCornerHints(width, height, true, {
-              {PadLB, text("Eklenti imleci", "Mod cursor"), PadRB}, settingsHint});
+              {PadLB, text("Eklenti imleci", "Mod cursor"), PadRB},
+              {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
         else
           drawCornerHints(width, height, true, {
-              {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}, settingsHint});
+              {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
       }
       if (finishHint && (ctrl.connected || cfg.diagnostics))
         drawFinishHold(items[raceFinishItem], width, finishHold.progress(time));
@@ -1617,7 +1650,7 @@ void drawFrameOverlay(
     drawQuickMenu(width, height, quickState.action, quickState.hub, quickState.sticky);
   else if (showTelemetryHud)
     drawDrivingTelemetryHud(width, height, drivingState.hudSnapshot);
-  if (foreground && !playingReplay && !settingsUnsavedPrompt && !updateModal &&
+  if (foreground && !playingReplay && !updateModal &&
       drivingToastVisible(time))
     drawDrivingToast(width, height);
   if (foreground && !sim.known) {
@@ -1638,8 +1671,9 @@ void drawFrameOverlay(
 
 const char *buttonCaption(int index) {
   if (index >= PadUp) {
-    const char *directions[] = {text("D-pad ↑", "D-pad ↑"), text("D-pad ↓", "D-pad ↓"),
-                                text("D-pad ←", "D-pad ←"), text("D-pad →", "D-pad →")};
+    const char *directions[] = {
+        text("D-pad Yukarı", "D-pad Up"), text("D-pad Aşağı", "D-pad Down"),
+        text("D-pad Sol", "D-pad Left"), text("D-pad Sağ", "D-pad Right")};
     return directions[index - PadUp];
   }
   const char *playStationButtons[] = {
@@ -1651,8 +1685,12 @@ const char *bindingName(Action a) {
   return buttonCaption(cfg.bindings[a]);
 }
 const char *quickButtonCaption() {
-  const char *quickButtons[] = {text("Kapalı", "Off"), "Back", "L3", "R3"};
-  return cfg.quickButton == 1 ? buttonCaption(7) : quickButtons[cfg.quickButton];
+  const int padBtn = quickPadButtons[cfg.quickButton];
+  return padBtn >= 0 ? buttonCaption(padBtn) : text("Kapalı", "Off");
+}
+const char *secondaryModifierCaption() {
+  const int padBtn = secondaryModPadButtons[cfg.secondaryModifier];
+  return padBtn >= 0 ? buttonCaption(padBtn) : text("Kapalı", "Off");
 }
 void blockMenuInput() {
   gate.blocked = 0xffff;
@@ -1678,9 +1716,13 @@ static void shutdownRuntime() {
     std::lock_guard<std::mutex> renderLock(renderMutex);
     captureButtons.store(false);
     captureRaceAxes.store(false);
+    updateModalActive.store(false);
+    updateModalKey.store(0);
     steeringAssist.store(0);
     steeringDeadzone.store(0);
     pedalConfig.store(0);
+    secondaryLayerButtons.store(0);
+    tapReplayButtons.store(0);
     stopAllTriggerFeedback(true);
     drivingState.lastTriggerController = -1;
     drivingState.triggerFeedbackActive = false;
@@ -1714,6 +1756,7 @@ static void shutdownRuntime() {
       device = nullptr;
     }
     activeSwap = nullptr;
+    flushPendingSliderSave(0.0, true);
     nativeOptions::uninstall();
     if (window && previousWndProc &&
         GetWindowLongPtrA(window, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(windowProc))
@@ -1856,26 +1899,28 @@ void frame(IDXGISwapChain *swap) {
                     menuCapture(sim.known, sim.flags, sim.mode,
                                 nativeText || raceMenu || mainMenuInitial >= 0 || optionsInitial >= 0 ||
                                 garageRoot || garageViewer || garageSkins);
+  {
+    unsigned char liveCp = 0;
+    if (nativeOptions::tryLiveCodepage(liveCp)) {
+      const Language liveLang = languageFromLfsCodepage(liveCp);
+      if (cfg.language != liveLang) {
+        cfg.language = liveLang;
+        saveConfig();
+      }
+    }
+  }
   const bool nativeSettings = nativeOptions::active();
   if (settings != nativeSettings) {
     if (!nativeSettings) {
-      const bool discardedByLeave = settingsDirty;
-      if (discardedByLeave)
-        loadConfig();
-      settingsDirty = settingsUnsavedPrompt = false;
-      settingsUnsavedChoice = 0;
-      if (discardedByLeave)
-        showDrivingToast(
-            text("Kaydedilmemiş LfsPad değişiklikleri iptal edildi",
-                 "Unsaved LfsPad changes discarded"),
-            time, 2.4);
+      flushPendingSliderSave(time, true);
+      if (missingSlot) {
+        cfg.slot = inputSlot;
+        missingSlot = false;
+      }
     } else {
       settingsNav.reset();
       nativeOptions::resetSliders();
       syncAllSliders();
-      savedCfg = cfg;
-      settingsDirty = settingsUnsavedPrompt = false;
-      settingsUnsavedChoice = 0;
       settingsSaveFailed = missingSlot = rumbleZeroNotice = false;
       vibrationPreviewResult = ERROR_CANCELLED;
     }
@@ -1886,14 +1931,10 @@ void frame(IDXGISwapChain *swap) {
     releaseMouse();
     blockMenuInput();
   }
-  if (settings)
-    settingsDirty = computeSettingsDirty();
-  else {
-    settingsDirty = settingsUnsavedPrompt = false;
-  }
   settingsCarCode = sim.carCode[0] ? std::string(sim.carCode.data()) : std::string{};
   const bool foreground = GetForegroundWindow() == window;
   const unsigned nativeAction = nativeOptions::takeAction();
+  const unsigned inlineAction = nativeOptions::takeInlineAction();
   OverlayClick pendingClick = OverlayClick::None;
   {
     std::lock_guard<std::mutex> lock(overlayMutex);
@@ -1911,13 +1952,19 @@ void frame(IDXGISwapChain *swap) {
       sim.known, safeUpdateContext, raceMenu,
       garageRoot, garageViewer, garageSkins, garageModal, mainMenuInitial >= 0);
   pollUpdate(safeUpdateExit, GetTickCount64());
+  if (updateView != UpdateView::Offer)
+    updateOfferAcknowledged = false;
   const bool updateOfferPrompt = safeUpdateMenu && updateView == UpdateView::Offer;
   const bool updateModal = foreground && menu && !nativeText &&
       ((safeUpdateMenu && (updateView == UpdateView::Offer || updateView == UpdateView::Failed)) ||
        updateView == UpdateView::Downloading ||
-       (settings && !updateAutomatic &&
+       (!updateAutomatic && !updateOfferAcknowledged &&
         (updateView == UpdateView::Checking || updateView == UpdateView::Offer ||
          updateView == UpdateView::Current || updateView == UpdateView::Failed)));
+  updateModalActive.store(updateModal);
+  if (!updateModal)
+    updateModalKey.store(0);
+  const int modalKey = updateModal ? updateModalKey.exchange(0) : 0;
   static bool wasUpdateModal = false;
   if (updateModal != wasUpdateModal)
     blockMenuInput();
@@ -1950,8 +1997,12 @@ void frame(IDXGISwapChain *swap) {
   const auto &wakePad = ctrl.state.Gamepad;
   const float wakeRx = analog(wakePad.sThumbRX, cfg.deadzone);
   const float wakeRy = analog(wakePad.sThumbRY, cfg.deadzone);
+  if (!foreground && autoCursorMode)
+    cursorMode = false;
   if (!menu || !foreground) {
     autoCursorMode = false;
+    if (!menu && foreground && ctrl.connected && (in.pressed != 0 || in.menuPressed))
+      menuInputMode.resetToGamepad();
   } else {
     if (hadKeyOrClick)
       menuInputMode.onKeyboardOrClick(physMouseX, physMouseY, hasPhysMouse);
@@ -1961,7 +2012,7 @@ void frame(IDXGISwapChain *swap) {
         (in.pressed != 0 || in.lx != 0.f || in.ly != 0.f ||
          wakeRx != 0.f || wakeRy != 0.f ||
          wakePad.bLeftTrigger > 60 || wakePad.bRightTrigger > 60 ||
-         in.diagnostic != 0 || clicked != OverlayClick::None);
+         in.diagnostic != 0);
     bool consumeWakeConfirm = false;
     if (menuInputMode.onGamepadActivity(padMenuActivity, in.confirm, consumeWakeConfirm)) {
       if (!settings && !keyboard && !items.empty() && hasPhysMouse) {
@@ -1983,22 +2034,6 @@ void frame(IDXGISwapChain *swap) {
     }
   }
   const bool gamepadMenuActive = !menu || menuInputMode.isGamepad();
-
-  static SettingsTriggerChord settingsChord;
-  const bool settingsChordAllowed = profile && menu && foreground && !contextChanged &&
-      !lostAssignmentFocus && (ctrl.connected || cfg.diagnostics) && !nativeText && !keyboard &&
-      !garageViewer && !adjustingSlider && !cursorDragging && !bindingCapture.active() &&
-      !nativeButtonAssignment && (!pedalCalibration || settings);
-#ifdef LFSPAD_DEV_DIAGNOSTICS
-  static double diagnosticTriggersUntil = 0;
-  if (!settingsChordAllowed)
-    diagnosticTriggersUntil = 0;
-  else if (in.diagnosticSettings)
-    diagnosticTriggersUntil = time + SettingsTriggerChord::duration + .18;
-  const bool diagnosticTriggers = time < diagnosticTriggersUntil;
-#else
-  constexpr bool diagnosticTriggers = false;
-#endif
 
   constexpr auto rfsChord = XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER;
   const bool rfsAvailable = rfsModulePresent(time);
@@ -2027,17 +2062,6 @@ void frame(IDXGISwapChain *swap) {
   const auto &pad = ctrl.state.Gamepad;
   const float rfsX = analog(pad.sThumbRX, cfg.deadzone);
   const float rfsY = analog(pad.sThumbRY, cfg.deadzone);
-  const bool toggleSettings = settingsChord.update(
-      diagnosticTriggers ? 255 : pad.bLeftTrigger,
-      diagnosticTriggers ? 255 : pad.bRightTrigger, time,
-      settingsChordAllowed && !rfsCursor && !rfsChanged);
-  static double openSettingsUntil = 0;
-  if (!foreground || lostAssignmentFocus || nativeText || time >= openSettingsUntil)
-    openSettingsUntil = 0;
-  if (openSettingsUntil && nativeOptions::canOpen()) {
-    nativeOptions::open();
-    openSettingsUntil = 0;
-  }
 
   bool finishHint = false;
   const auto session = raceSession(sim.known, sim.flags, replay.active,
@@ -2115,12 +2139,15 @@ void frame(IDXGISwapChain *swap) {
     }
   }
 
+  const auto secondaryModMask = secondaryModMasks[cfg.secondaryModifier];
+  const bool secondaryModHeld =
+      secondaryModMask != 0 && (in.buttons & secondaryModMask) != 0;
   unsigned quickHubCapture = 0, quickFilter = 0;
-  bool quickAllowed = false;
+  bool quickAllowed = false, onTrackBase = false;
   updateQuickHubAndDrivingShortcuts(
       sim, replay, ctrl, in, foreground, menu, playingReplay, recoveryConsumesConfirm,
-      contextChanged, time, rfsX, rfsY, settingsChord.draining,
-      quickHubCapture, quickFilter, quickAllowed);
+      contextChanged, time, rfsX, rfsY, secondaryModHeld,
+      quickHubCapture, quickFilter, quickAllowed, onTrackBase);
 
   static GarageViewInput garageViewInput;
   if (!ctrl.connected || ctrl.oldSlot != activeSlot)
@@ -2145,6 +2172,55 @@ void frame(IDXGISwapChain *swap) {
   const bool assigningDrivingButton = foreground && nativeButtonAssignment && !settings;
   static NativeButtonAssignmentGate drivingAssignment;
   const bool drivingAssignmentArmed = drivingAssignment.update(assigningDrivingButton, reset, in.buttons);
+  const bool supportsVirtualLayer = !ctrl.native || knownPlayStationButtonLayout(ctrl.nativeVidPid);
+  static SecondaryLayerState secondaryLayer;
+  const bool secondaryAllowed = supportsVirtualLayer && cfg.secondaryModifier > 0 &&
+      foreground && ctrl.connected && ctrl.singlePad && !settings && !keyboard && !updateModal &&
+      !rfsCursor && ((onTrackBase && !cursorMode && !quickState.open && !quickState.sticky) ||
+                     drivingAssignmentArmed);
+  if (!secondaryAllowed || contextChanged || lostAssignmentFocus || ctrl.oldSlot != activeSlot)
+    secondaryLayer.reset();
+  const float rawRightX = std::clamp(pad.sThumbRX / 32767.f, -1.f, 1.f);
+  const float rawRightY = std::clamp(pad.sThumbRY / 32767.f, -1.f, 1.f);
+  const auto secOut = secondaryLayer.update(
+      secondaryAllowed, secondaryModMask, secondaryModDirectInputBits[cfg.secondaryModifier],
+      in.buttons, rawRightX, rawRightY, time);
+  static LongPressLayerState longPressLayer;
+  const bool longPressAllowed = supportsVirtualLayer && cfg.longPressMode > 0 &&
+      foreground && ctrl.connected && ctrl.singlePad && !settings && !keyboard && !updateModal &&
+      !rfsCursor && ((onTrackBase && !cursorMode && !quickState.open && !quickState.sticky) ||
+                     drivingAssignmentArmed);
+  std::uint16_t lpEligible =
+      cfg.longPressMode == 1 ? 0xF000u : (cfg.longPressMode == 2 ? 0xF3CFu : 0u);
+  lpEligible &= std::uint16_t(~secondaryModMask);
+  if (quickAllowed)
+    lpEligible &= std::uint16_t(~quickMasks[cfg.quickButton]);
+  lpEligible &= std::uint16_t(~binding(Menu));
+  if (!drivingAssignmentArmed &&
+      drivingShortcutsUseDirectDpad(cfg.drivingShortcutsMode, cfg.drivingShortcuts))
+    lpEligible &= std::uint16_t(~dpad);
+  if (!longPressAllowed || contextChanged || lostAssignmentFocus || ctrl.oldSlot != activeSlot)
+    longPressLayer.reset();
+  const bool blockLpNewPress =
+      secondaryModHeld || quickState.heldAt != 0 || quickState.open ||
+      quickState.sticky || quickState.chordConsumed;
+  const auto lpOut = longPressLayer.update(
+      longPressAllowed, lpEligible, blockLpNewPress, in.buttons, time);
+  const bool quickSharedWithSecondary =
+      secondaryModMask != 0 && cfg.quickButton > 0 && quickMasks[cfg.quickButton] == secondaryModMask;
+  const std::uint16_t secVirtualMask = std::uint16_t(
+      secOut.virtualMask &
+      secondaryDpadMaskFilter(
+          quickSharedWithSecondary,
+          onTrackBase && !drivingAssignmentArmed &&
+              cfg.drivingShortcutsMode != DrivingShortcutMode::Off,
+          cfg.drivingShortcutsMode, cfg.drivingShortcuts));
+  const std::uint32_t combinedVirtual = std::uint32_t(secVirtualMask) |
+      (std::uint32_t(lpOut.holdVirtualMask) << secondaryLayerButtonCount);
+  secondaryLayerButtons.store(combinedVirtual
+      ? virtualButtonsRequest(combinedVirtual, !ctrl.native, ctrl.nativeVidPid) : 0);
+  tapReplayButtons.store(lpOut.tapPhysicalMask
+      ? virtualButtonsRequest(lpOut.tapPhysicalMask, !ctrl.native, ctrl.nativeVidPid) : 0);
 #ifdef LFSPAD_DEV_DIAGNOSTICS
   static double drivingTestUntil = 0;
   static unsigned drivingTestPov = 0xffffffff;
@@ -2168,29 +2244,32 @@ void frame(IDXGISwapChain *swap) {
     // press as a menu action, and wait for the opening press to clear.
     blockMenuInput();
   } else if (updateModal && foreground) {
+    const bool modalBack = modalKey == 1;
+    const bool modalConfirm = modalKey == 2;
     if (updateView == UpdateView::Offer) {
       if (updateOfferPrompt) {
         if (in.nav[2] || in.nav[3])
           updateAccept = in.nav[2];
-        if (in.back || in.menuPressed || nativeAction == nativeOptions::Cancel ||
+        if (in.back || in.menuPressed || modalBack || nativeAction == nativeOptions::Cancel ||
             clicked == OverlayClick::UpdateLater ||
-            (in.confirm && !updateAccept)) {
+            ((in.confirm || modalConfirm) && !updateAccept)) {
           updateView = UpdateView::Idle;
           blockMenuInput();
-        } else if (clicked == OverlayClick::UpdateAccept || (in.confirm && updateAccept)) {
-          if (!startUpdate(true, updateAutomatic)) {
+        } else if (clicked == OverlayClick::UpdateAccept ||
+                   ((in.confirm || modalConfirm) && updateAccept)) {
+          if (!startUpdate(true, false)) {
             updateAutomatic = false;
             updateView = UpdateView::Failed;
           }
           blockMenuInput();
         }
-      } else if (in.confirm || in.back || in.menuPressed ||
+      } else if (in.confirm || modalConfirm || in.back || in.menuPressed || modalBack ||
                  nativeAction == nativeOptions::Cancel || clicked == OverlayClick::UpdateAccept) {
-        updateAutomatic = true;
+        updateOfferAcknowledged = true;
         blockMenuInput();
       }
     } else if ((updateView == UpdateView::Failed || updateView == UpdateView::Current) &&
-               (in.confirm || in.back || in.menuPressed ||
+               (in.confirm || modalConfirm || in.back || in.menuPressed || modalBack ||
                 nativeAction == nativeOptions::Cancel || clicked == OverlayClick::UpdateAccept)) {
       updateView = UpdateView::Idle;
       blockMenuInput();
@@ -2198,8 +2277,7 @@ void frame(IDXGISwapChain *swap) {
   } else if (bindingCapture.active()) {
     if (!settings || !foreground || lostAssignmentFocus || !ctrl.connected ||
         activeSlot != ctrl.oldSlot || (pad.bLeftTrigger > 160 && pad.bRightTrigger > 160) ||
-        nativeAction == nativeOptions::Cancel || nativeAction == nativeOptions::BackToMain ||
-        in.diagnosticSettings) {
+        nativeAction == nativeOptions::Cancel || nativeAction == nativeOptions::BackToMain) {
       bindingCapture.cancel();
     } else {
       const auto candidate = std::uint16_t(
@@ -2210,6 +2288,7 @@ void frame(IDXGISwapChain *swap) {
       const int button = bindingCapture.update(candidate, physical);
       if (button >= 0 && settingsNav.view == SettingsView::Bindings) {
         rebind(cfg.bindings, settingsNav.leftRow, button);
+        persistSettingsNow();
         if (cfg.diagnostics)
           log("Assigned physical button %d to action %d", button, settingsNav.leftRow);
       }
@@ -2234,39 +2313,35 @@ void frame(IDXGISwapChain *swap) {
   } else if (foreground && !recoveryConsumesConfirm) {
     bool confirm = in.confirm, back = in.back;
     bool nav[4]{in.nav[0], in.nav[1], in.nav[2], in.nav[3]};
-    if (toggleSettings) {
-      if (settings) {
-        if (settingsDirty && !bindingCapture.active()) {
-          settingsUnsavedPrompt = true;
-          settingsUnsavedChoice = 0;
-        } else {
-          nativeOptions::leave();
+    if (inlineAction != nativeOptions::InlineNone && menu && !settings &&
+        !keyboard && !updateModal) {
+      if (inlineAction == nativeOptions::InlineToggleTelemetry) {
+        cfg.telemetryHud = !cfg.telemetryHud;
+        persistSettingsNow();
+      } else if (inlineAction == nativeOptions::InlineToggleControllerIcons) {
+        cfg.controllerIcons = !cfg.controllerIcons;
+        persistSettingsNow();
+      } else if (inlineAction == nativeOptions::InlineToggleAutoUpdate) {
+        cfg.autoUpdate = !cfg.autoUpdate;
+        persistSettingsNow();
+      } else if (inlineAction == nativeOptions::InlineCheckUpdates) {
+        if (updateView == UpdateView::Offer) {
+          updateAutomatic = false;
+          updateOfferAcknowledged = false;
+          updateAccept = true;
+        } else if (!updateBusy() && !startUpdate(false, false)) {
+          updateAutomatic = false;
+          updateView = UpdateView::Failed;
         }
-      } else if (nativeOptions::canOpen())
-        nativeOptions::open();
-      else if (profile) {
-        const int options = findOptionsButton(*profile, raceMenu, modal);
-        if (options >= 0) {
-          activate(items[options], width, height);
-          openSettingsUntil = time + 1.5;
-        } else if (simCommand("/shift O"))
-          openSettingsUntil = time + 1.5;
       }
-      cursorMode = false;
-      releaseMouse();
       blockMenuInput();
-    } else if (in.menuPressed) {
+    }
+    if (in.menuPressed) {
       if (keyboard) {
         closeGameKeyboard(true);
       } else if (settings) {
-        if (settingsUnsavedPrompt) {
-          settingsUnsavedPrompt = false;
-        } else if (settingsDirty) {
-          settingsUnsavedPrompt = true;
-          settingsUnsavedChoice = 0;
-        } else {
-          nativeOptions::leave();
-        }
+        flushPendingSliderSave(time, true);
+        nativeOptions::leave();
         blockMenuInput();
         confirm = back = false;
         std::fill(std::begin(nav), std::end(nav), false);
@@ -2295,8 +2370,7 @@ void frame(IDXGISwapChain *swap) {
     keyboardOwner = modal;
     lastTextSignature = activeTextSignature;
     wasGamepadMenuActive = gamepadMenuActive;
-    if (menu && !toggleSettings && !in.menuPressed &&
-        ((in.pressed & binding(Keyboard)) || in.diagnosticKeyboard) && !settings) {
+    if (menu && ((in.pressed & binding(Keyboard)) || in.diagnosticKeyboard) && !settings) {
       if (keyboard && !in.diagnosticKeyboard)
         gameKeys.upper = !gameKeys.upper;
       else {
@@ -2314,7 +2388,7 @@ void frame(IDXGISwapChain *swap) {
       keyboard = manualKeyboard = false;
       cursorMode = autoCursorMode = false;
     }
-    if (menu && !toggleSettings && !in.menuPressed) {
+    if (menu && !in.menuPressed) {
       FrameInputs activeIn = in;
       activeIn.confirm = confirm;
       activeIn.back = back;
@@ -2327,28 +2401,9 @@ void frame(IDXGISwapChain *swap) {
           localKey(VK_BACK);
         if (activeIn.back)
           closeGameKeyboard(false);
-      } else if (settings && settingsUnsavedPrompt) {
-        if (activeIn.nav[2] != activeIn.nav[3])
-          settingsUnsavedChoice = (settingsUnsavedChoice + (activeIn.nav[2] ? 2 : 1)) % 3;
-        if (activeIn.back || nativeAction == nativeOptions::Cancel ||
-            clicked == OverlayClick::UnsavedStay ||
-            (activeIn.confirm && settingsUnsavedChoice == 2)) {
-          settingsUnsavedPrompt = false;
-          blockMenuInput();
-        } else if (clicked == OverlayClick::UnsavedDiscard ||
-                   (activeIn.confirm && settingsUnsavedChoice == 1)) {
-          settingsUnsavedPrompt = false;
-          nativeOptions::leave();
-          blockMenuInput();
-        } else if (clicked == OverlayClick::UnsavedSave ||
-                   (activeIn.confirm && settingsUnsavedChoice == 0)) {
-          settingsUnsavedPrompt = false;
-          if (commitSettingsSave())
-            nativeOptions::leave();
-          blockMenuInput();
-        }
       } else if (settings) {
         handleSettingsPageInput(profile, ctrl, activeIn, nativeAction, time);
+        flushPendingSliderSave(time);
       } else if (gamepadMenuActive) {
         handleMenuNavigation(profile, sim, ctrl, activeIn, scr, menu, raceMenu, onTrack, reset,
                              viewerReady, garageViewInput.armed, rfsX, rfsY, width, height,
@@ -2397,8 +2452,8 @@ void frame(IDXGISwapChain *swap) {
   for (unsigned i = 0; i < std::size(meterButtonOrder); ++i)
     if (in.buttons & physical[meterButtonOrder[i]])
       heldButtons |= 1u << i;
-  const bool checkTriggersHeld = pad.bLeftTrigger > SettingsTriggerChord::neutral ||
-                                 pad.bRightTrigger > SettingsTriggerChord::neutral;
+  const bool checkTriggersHeld = pad.bLeftTrigger > triggerNeutral ||
+                                 pad.bRightTrigger > triggerNeutral;
   const unsigned heldAxes = ((in.lx || in.ly) ? leftStickMask : 0u) |
       ((rfsX || rfsY) ? rightStickMask : 0u) | (checkTriggersHeld ? triggerAxisMask : 0u);
   static InputDrain buttonsDrain, axesDrain, quickHubDrain;
@@ -2411,7 +2466,8 @@ void frame(IDXGISwapChain *swap) {
   captureRaceAxes.store(capturePadAxes);
   captureQuickInput.store(ctrl.connected && foreground
       ? nativeMenuFilter | (ctrl.singlePad ? draining | quickFilter | quickHubCapture |
-          quickHubDraining | viewerMask : 0u)
+          quickHubDraining | viewerMask | secOut.suppressDirectInput |
+          lpOut.suppressDirectInput : 0u)
       : 0u);
 
   const auto tick = GetTickCount64();

@@ -1,6 +1,8 @@
 #include "native_options.hpp"
 #include "runtime.hpp"
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 
@@ -24,15 +26,39 @@ struct Window {
 };
 static_assert(sizeof(Window) == 0x28 && offsetof(Window, pendingPage) == 0x24);
 
-constexpr unsigned settingsPage = 11;
+constexpr unsigned tabDisplay = 5;
+constexpr unsigned tabControls = 7;
+constexpr unsigned tabMisc = 9;
+
 unsigned char *base = nullptr;
 const LfsBuildProfile *build = nullptr;
-Window page{};
-unsigned previousPage = 1;
 bool installed = false;
-std::atomic<bool> openRequested{false};
-std::atomic<bool> closeRequested{false};
+bool gamepadTabActive = false;
+int detectedOptionsCodepage = -1;
+
+Window *activeChild = nullptr;
+unsigned activeChildTab = 0;
+Renderer origChildRender = nullptr;
+Event origChildKey = nullptr;
+Close origChildClose = nullptr;
+Window *activePaintOwner = nullptr;
+
+struct CachedTab {
+  Rect rect{};
+  unsigned value = 0;
+  unsigned char type = 0, codepage = 0;
+  unsigned style = 0;
+  char text[96]{};
+};
+std::array<CachedTab, 16> cachedControlsTabs{};
+int cachedControlsTabCount = 0;
+bool hasCachedControlsHeader = false;
+CachedTab cachedControlsHeader{};
+Rect cachedGamepadTabRect{};
+
 std::atomic<unsigned> action{None};
+std::atomic<unsigned> inlineAction{InlineNone};
+
 using ButtonText = std::array<char, 160>;
 std::array<ButtonText, 192> captions;
 std::size_t captionCount = 0;
@@ -54,15 +80,149 @@ bool gameExiting() {
 bool optionsOpen() {
   return installed && build && data<Window *>(build->optionsRoot) == owner() && owner()->active;
 }
+bool supportedTab(unsigned tab) {
+  return tab == tabDisplay || tab == tabControls || tab == tabMisc;
+}
+
+Window *__cdecl childRenderHook(Window *window);
+void __cdecl childKeyHook(Window *window, unsigned key, unsigned value);
+void __cdecl childCloseHook(Window *window);
+
+void unhookChild() {
+  if (activeChild) {
+    if (origChildRender && activeChild->render == childRenderHook)
+      activeChild->render = origChildRender;
+    if (origChildKey && activeChild->key == childKeyHook)
+      activeChild->key = origChildKey;
+    if (origChildClose && activeChild->close == childCloseHook)
+      activeChild->close = origChildClose;
+  }
+  activeChild = nullptr;
+  activeChildTab = 0;
+  origChildRender = nullptr;
+  origChildKey = nullptr;
+  origChildClose = nullptr;
+  activePaintOwner = nullptr;
+  gamepadTabActive = false;
+  cachedControlsTabCount = 0;
+  hasCachedControlsHeader = false;
+  cachedControlsHeader = {};
+  cachedGamepadTabRect = {};
+  cachedControlsTabs = {};
+}
+
+void hookChild(Window *child, unsigned tab) {
+  if (!child || (child == activeChild && tab == activeChildTab))
+    return;
+  unhookChild();
+  if (child->render == childRenderHook)
+    return;
+  activeChild = child;
+  activeChildTab = tab;
+  origChildRender = child->render;
+  origChildKey = child->key;
+  origChildClose = child->close;
+  child->render = childRenderHook;
+  child->key = childKeyHook;
+  child->close = childCloseHook;
+}
+
 void __cdecl onButton(Window *window, unsigned, unsigned value) {
-  if (window == &page && page.active)
+  if (window == activeChild && gamepadTabActive && activeChild && activeChild->active)
     action.store(value);
 }
-void __cdecl selectCategory(Window *window, unsigned, unsigned) {
-  if (window == owner() && optionsOpen())
-    openRequested.store(true);
+
+void __cdecl onInlineButton(Window *window, unsigned, unsigned value) {
+  if (window == activeChild && activeChild && activeChild->active)
+    inlineAction.store(value);
 }
+
+void __cdecl onSelectGamepadTab(Window *window, unsigned, unsigned) {
+  if (window == activeChild && activeChild && activeChild->active &&
+      data<unsigned>(build->optionsSelected) == tabControls) {
+    gamepadTabActive = true;
+    log("Native LFS Options switched to Controls -> Gamepad");
+  }
+}
+
+void __cdecl onNativeControlsSubTab(Window *window, unsigned msg, unsigned value) {
+  gamepadTabActive = false;
+  if (build && build->controlsTabCallback)
+    function<Event>(build->controlsTabCallback)(window, msg, value);
+}
+
 void __cdecl onSlider(Window *, unsigned, unsigned) {}
+
+void copyCString(char *dst, std::size_t dstSize, uintptr_t ptr) {
+  if (!dst || dstSize == 0)
+    return;
+  dst[0] = '\0';
+  if (ptr < 0x10000u)
+    return;
+  MEMORY_BASIC_INFORMATION mbi{};
+  if (VirtualQuery(reinterpret_cast<LPCVOID>(ptr), &mbi, sizeof(mbi)) != sizeof(mbi) ||
+      mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0)
+    return;
+  constexpr DWORD readable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+                             PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE |
+                             PAGE_EXECUTE_WRITECOPY;
+  const DWORD baseProt = mbi.Protect & ~(PAGE_GUARD | PAGE_NOCACHE | PAGE_WRITECOMBINE);
+  if ((baseProt & readable) == 0)
+    return;
+  const uintptr_t regionEnd =
+      reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+  if (ptr >= regionEnd)
+    return;
+  const char *src = reinterpret_cast<const char *>(ptr);
+  const std::size_t maxCopy =
+      std::min(dstSize - 1, static_cast<std::size_t>(regionEnd - ptr));
+  std::size_t i = 0;
+  for (; i < maxCopy && src[i] != '\0'; ++i)
+    dst[i] = src[i];
+  dst[i] = '\0';
+}
+
+void registerNativeItem(Window *window, Rect rect, const char *captionPtr,
+                        unsigned codepage, Event click, unsigned value,
+                        uintptr_t palette, unsigned type, unsigned style) {
+  constexpr int capacity = 1024;
+  auto &count = data<int>(build->buttonCount);
+  if (count < 0 || count >= capacity)
+    return;
+  auto &item = data<NativeItem[capacity]>(build->buttonTable)[count++];
+  item = {};
+  item.rect = rect;
+  item.value = value;
+  item.text = reinterpret_cast<uintptr_t>(captionPtr);
+  item.style = style;
+  item.type = static_cast<unsigned char>(type);
+  item.codepage = static_cast<unsigned char>(codepage);
+  item.colour = reinterpret_cast<uintptr_t>(base + palette);
+  item.owner = reinterpret_cast<uintptr_t>(window);
+  item.callback = reinterpret_cast<uintptr_t>(click);
+  function<void (__fastcall *)(NativeItem *)>(build->buttonRegister)(&item);
+}
+
+void addRawItem(Window *window, Rect rect, const char *rawText, unsigned codepage,
+                Event click, unsigned value, uintptr_t palette, unsigned type,
+                unsigned style = 0) {
+  constexpr int capacity = 1024;
+  auto &count = data<int>(build->buttonCount);
+  if (count < 0 || count >= capacity || captionCount >= captions.size())
+    return;
+  auto &caption = captions[captionCount++];
+  if (rawText) {
+    std::size_t i = 0;
+    for (; i + 1 < caption.size() && rawText[i] != '\0'; ++i)
+      caption[i] = rawText[i];
+    caption[i] = '\0';
+  } else {
+    caption[0] = '\0';
+  }
+  registerNativeItem(window, rect, caption.data(), codepage, click, value,
+                     palette, type, style);
+}
+
 void addItem(Window *window, Rect rect, const char *text, Event click, unsigned value,
              uintptr_t palette, unsigned type, unsigned style = 0) {
   constexpr int capacity = 1024;
@@ -79,6 +239,14 @@ void addItem(Window *window, Rect rect, const char *text, Event click, unsigned 
       for (int i = 0; i < length; ++i) {
         if (unicode[i] == L'^')
           unicode[i] = L' ';
+        else if (unicode[i] == L'\x2191')
+          unicode[i] = L'U';
+        else if (unicode[i] == L'\x2193')
+          unicode[i] = L'D';
+        else if (unicode[i] == L'\x2190')
+          unicode[i] = L'<';
+        else if (unicode[i] == L'\x2192')
+          unicode[i] = L'>';
         if (unicode[i] == L'ğ' || unicode[i] == L'Ğ' || unicode[i] == L'ş' || unicode[i] == L'Ş' ||
             unicode[i] == L'ı' || unicode[i] == L'İ')
           codepage = 2;
@@ -91,112 +259,274 @@ void addItem(Window *window, Rect rect, const char *text, Event click, unsigned 
   } else {
     caption[0] = '\0';
   }
-  auto &item = data<NativeItem[capacity]>(build->buttonTable)[count++];
-  item = {};
-  item.rect = rect;
-  item.value = value;
-  item.text = reinterpret_cast<uintptr_t>(caption.data());
-  item.style = style;
-  item.type = static_cast<unsigned char>(type);
-  item.codepage = static_cast<unsigned char>(codepage);
-  item.colour = reinterpret_cast<uintptr_t>(base + palette);
-  item.owner = reinterpret_cast<uintptr_t>(window);
-  item.callback = reinterpret_cast<uintptr_t>(click);
-  function<void (__fastcall *)(NativeItem *)>(build->buttonRegister)(&item);
+  registerNativeItem(window, rect, caption.data(), codepage, click, value,
+                     palette, type, style);
 }
-Window *__cdecl drawPage(Window *window) {
-  if (!window->active)
-    return nullptr;
-  if (closeRequested.exchange(false) || gameExiting()) {
-    if (window->parent)
-      window->parent->pendingPage = 0;
-    window->close(window);
-    return nullptr;
+
+Window *__cdecl childRenderHook(Window *window) {
+  if (!installed || !build || !base || window != activeChild)
+    return origChildRender ? origChildRender(window) : window;
+  if (gameExiting()) {
+    Renderer orig = origChildRender;
+    unhookChild();
+    return orig ? orig(window) : window;
   }
-  addItem(nullptr, {-1.f, -1.f, 1.f, -.85f}, "LfsPad", nullptr, 0, build->paletteHeader, 10);
-  paintNativeSettings();
-  return window;
-}
-void __cdecl pageKey(Window *window, unsigned key, unsigned value) {
-  if (key == VK_ESCAPE)
-    action.store(Cancel);
-  else
-    function<Event>(build->windowKey)(window, key, value);
-}
-void __fastcall openChild(Window *window) {
-  if (window != owner() || window->pendingPage != settingsPage) {
-    function<void (__fastcall *)(Window *)>(build->optionsSelect)(window);
-    return;
+  const unsigned tab = data<unsigned>(build->optionsSelected);
+  if (!supportedTab(tab)) {
+    gamepadTabActive = false;
+    return origChildRender ? origChildRender(window) : window;
   }
-  const auto selected = data<unsigned>(build->optionsSelected);
-  if (selected >= 1 && selected < settingsPage)
-    previousPage = selected;
-  closeRequested.store(false);
-  page = {};
-  page.parent = window;
-  page.active = 1;
-  page.state = 1;
-  page.codepage = window->codepage;
-  page.theme = window->theme;
-  page.render = drawPage;
-  page.key = pageKey;
-  page.mouse = function<Event>(build->windowMouse);
-  page.close = function<Close>(build->windowClose);
-  function<void (__fastcall *)(Window *, Window *)>(build->windowAttachChild)(window, &page);
-  data<Window *>(build->modal) = &page;
-  data<unsigned>(build->optionsSelected) = data<unsigned>(build->optionsDisplayed) = settingsPage;
-  window->pendingPage = 0;
-  log("Native LFS Options opened LfsPad");
-}
-Window *__cdecl drawOptions(Window *window) {
+
+  if (tab == tabControls && build->controlsTabCallback && gamepadTabActive &&
+      cachedControlsTabCount > 0 && !window->child) {
+    captionCount = 0;
+    if (!window->active)
+      return nullptr;
+    if (hasCachedControlsHeader) {
+      addRawItem(nullptr, cachedControlsHeader.rect, cachedControlsHeader.text,
+                 cachedControlsHeader.codepage, nullptr, 0, build->paletteHeader,
+                 cachedControlsHeader.type, cachedControlsHeader.style);
+    } else {
+      addItem(nullptr, {-1.f, -1.f, 1.f, -.85f}, "Gamepad", nullptr, 0,
+              build->paletteHeader, 10u);
+    }
+    std::array<Rect, 16> tabRects{};
+    float minTabTop = cachedControlsTabs[0].rect.t;
+    for (int i = 1; i < cachedControlsTabCount; ++i)
+      minTabTop = std::min(minTabTop, cachedControlsTabs[i].rect.t);
+    const float dy = -0.82f - minTabTop;
+    for (int i = 0; i < cachedControlsTabCount; ++i) {
+      const auto &t = cachedControlsTabs[i];
+      Rect shifted = t.rect;
+      shifted.t += dy;
+      shifted.b += dy;
+      tabRects[i] = shifted;
+      addRawItem(window, shifted, t.text, t.codepage, onNativeControlsSubTab,
+                 t.value, build->paletteNormal, t.type, t.style);
+    }
+    const bool usedCachedGp = validMenuRect(cachedGamepadTabRect);
+    Rect gpRect = usedCachedGp
+                      ? cachedGamepadTabRect
+                      : findControlsGamepadTabRect(tabRects.data(),
+                                                   cachedControlsTabCount);
+    if (usedCachedGp) {
+      gpRect.t += dy;
+      gpRect.b += dy;
+    }
+    activePaintOwner = window;
+    addItem(window, gpRect, "Gamepad", onSelectGamepadTab, 0,
+            build->selectedColour, cachedControlsTabs[0].type,
+            cachedControlsTabs[0].style);
+    float maxTabBottom = gpRect.b;
+    for (int i = 0; i < cachedControlsTabCount; ++i)
+      maxTabBottom = std::max(maxTabBottom, tabRects[i].b);
+    const float contentTop = std::clamp(maxTabBottom + 0.04f, -0.74f, -0.62f);
+    paintNativeSettings(contentTop);
+    return window;
+  }
+
+  if (tab == tabControls)
+    gamepadTabActive = false;
+
   captionCount = 0;
-  if (closeRequested.load() || gameExiting())
-    openRequested.store(false);
-  if (window == owner() && window->active && window->child &&
-      !window->child->child && window->child != &page && openRequested.exchange(false)) {
-    window->child->close(window->child);
-    window->pendingPage = settingsPage;
-  }
-  if (!window->active)
-    openRequested.store(false);
   const int first = data<int>(build->buttonCount);
-  auto *result = function<Renderer>(build->optionsRender)(window);
-  if (!result && data<unsigned>(build->optionsSelected) == settingsPage)
-    data<unsigned>(build->optionsSelected) = previousPage;
-  if (!result || window != owner() || first < 0)
+  Window *result = origChildRender ? origChildRender(window) : window;
+  if (!installed || window != activeChild || !result || !window->active ||
+      window->child || first < 0)
     return result;
 
-  const auto &buttons = data<NativeItem[1024]>(build->buttonTable);
-  const int count = std::min(data<int>(build->buttonCount), 1024);
-  Rect category{}, extra{};
-  for (int i = first; i < count; ++i) {
-    const auto &item = buttons[i];
-    if (item.owner != reinterpret_cast<uintptr_t>(window) || item.type != 4)
-      continue;
-    if (item.value == 9 && item.callback == reinterpret_cast<uintptr_t>(base + build->optionsNativeSelect))
-      category = item.rect;
-    if (item.value == 10)
-      extra = item.rect; // RFS appends its own category here.
-  }
-  if (category.r <= category.l || category.b <= category.t)
-    return result;
-  const float height = category.b - category.t;
-  if (extra.r > extra.l) {
-    category.l += (category.r - category.l) * .48f;
-    category.t = extra.b + height * .50f;
-  } else
-    category.t = category.b + height * .29f;
-  category.b = category.t + height;
-  for (int i = first; i < count; ++i) {
-    const auto &rect = buttons[i].rect;
-    if (buttons[i].callback && rect.l < category.r && rect.r > category.l &&
-        rect.t < category.b && rect.b > category.t)
+  constexpr int capacity = 1024;
+  auto &buttons = data<NativeItem[capacity]>(build->buttonTable);
+  auto &count = data<int>(build->buttonCount);
+  const int safeCount = std::min(count, capacity);
+
+  if (tab == tabControls) {
+    if (!build->controlsTabCallback)
       return result;
+    const auto nativeTabCb = reinterpret_cast<uintptr_t>(base + build->controlsTabCallback);
+    hasCachedControlsHeader = false;
+    cachedControlsTabCount = 0;
+    std::array<Rect, 16> tabRects{};
+    for (int i = first; i < safeCount; ++i) {
+      const auto &item = buttons[i];
+      if (!hasCachedControlsHeader && item.type == 10 && validMenuRect(item.rect) &&
+          item.rect.t <= -0.92f && item.rect.b <= -0.82f &&
+          (item.rect.r - item.rect.l) >= 0.18f) {
+        copyCString(cachedControlsHeader.text, sizeof(cachedControlsHeader.text),
+                    item.text);
+        if (cachedControlsHeader.text[0] != '\0') {
+          hasCachedControlsHeader = true;
+          cachedControlsHeader.rect = item.rect;
+          cachedControlsHeader.value = item.value;
+          cachedControlsHeader.type = item.type;
+          cachedControlsHeader.codepage = item.codepage;
+          cachedControlsHeader.style = item.style;
+        }
+      }
+      if (item.type == 0 && validMenuRect(item.rect) &&
+          item.owner == reinterpret_cast<uintptr_t>(window) &&
+          item.callback == nativeTabCb &&
+          cachedControlsTabCount < int(cachedControlsTabs.size())) {
+        auto &t = cachedControlsTabs[cachedControlsTabCount];
+        t = {};
+        t.rect = item.rect;
+        t.value = item.value;
+        t.type = item.type;
+        t.codepage = item.codepage;
+        t.style = item.style;
+        copyCString(t.text, sizeof(t.text), item.text);
+        tabRects[cachedControlsTabCount++] = item.rect;
+      }
+    }
+    cachedGamepadTabRect = {};
+    if (cachedControlsTabCount > 0) {
+      Rect gpRect =
+          findControlsGamepadTabRect(tabRects.data(), cachedControlsTabCount);
+      std::array<Rect, capacity> existing{};
+      int existingCount = 0;
+      for (int i = 0; i < safeCount; ++i) {
+        const auto &b = buttons[i];
+        if (b.callback != 0 && validMenuRect(b.rect) &&
+            !((b.type == 10 && b.rect.b <= -0.82f) ||
+              ((b.rect.r - b.rect.l) > 1.0f && (b.rect.b - b.rect.t) > 0.5f)))
+          existing[existingCount++] = b.rect;
+      }
+      if (!rectFreeOfItems(gpRect, existing.data(), existingCount, -0.004f)) {
+        const Rect &last = tabRects[cachedControlsTabCount - 1];
+        float rowMinL = last.l, rowBottom = last.b;
+        for (int i = 0; i < cachedControlsTabCount; ++i) {
+          if (std::fabs(tabRects[i].t - last.t) < 0.03f) {
+            rowMinL = std::min(rowMinL, tabRects[i].l);
+            rowBottom = std::max(rowBottom, tabRects[i].b);
+          }
+        }
+        const float h = std::max(0.045f, last.b - last.t);
+        const float tabW = std::max(0.135f, gpRect.r - gpRect.l);
+        const Rect wrapped{rowMinL, rowBottom + 0.008f,
+                           std::min(0.95f, rowMinL + tabW),
+                           rowBottom + 0.008f + h};
+        if (rectFreeOfItems(wrapped, existing.data(), existingCount, -0.004f))
+          gpRect = wrapped;
+      }
+      if (rectFreeOfItems(gpRect, existing.data(), existingCount, -0.004f)) {
+        cachedGamepadTabRect = gpRect;
+        activePaintOwner = window;
+        addItem(window, gpRect, "Gamepad", onSelectGamepadTab, 0,
+                build->paletteNormal, cachedControlsTabs[0].type,
+                cachedControlsTabs[0].style);
+      }
+    }
+    return result;
   }
-  addItem(window, category, "LfsPad", selectCategory, settingsPage,
-          active() ? build->selectedColour : build->paletteNormal, 4);
+
+  std::array<Rect, capacity> obstacles{};
+  int obstacleCount = 0;
+  for (int i = 0; i < safeCount; ++i) {
+    const auto &item = buttons[i];
+    if (!validMenuRect(item.rect))
+      continue;
+    if (item.type == 10 && item.rect.b <= -0.82f)
+      continue;
+    if ((item.rect.r - item.rect.l) > 1.0f && (item.rect.b - item.rect.t) > 0.5f)
+      continue;
+    obstacles[obstacleCount++] = item.rect;
+  }
+  Rect area = findNativeFreeBlock(obstacles.data(), obstacleCount, 0.68f, 0.165f);
+  if (!validMenuRect(area))
+    area = findNativeFreeBlock(obstacles.data(), obstacleCount, 0.56f, 0.165f);
+  if (validMenuRect(area)) {
+    activePaintOwner = window;
+    if (tab == tabDisplay)
+      paintNativeDisplayExtras(area);
+    else if (tab == tabMisc)
+      paintNativeMiscExtras(area);
+  }
   return result;
 }
+
+void __cdecl childKeyHook(Window *window, unsigned key, unsigned value) {
+  if (window == activeChild && gamepadTabActive && key == VK_ESCAPE) {
+    action.store(Cancel);
+    return;
+  }
+  const Event keyFn = (window == activeChild && origChildKey)
+                          ? origChildKey
+                          : function<Event>(build->windowKey);
+  if (keyFn)
+    keyFn(window, key, value);
+}
+
+void __cdecl childCloseHook(Window *window) {
+  const Close closeFn = (window == activeChild && origChildClose)
+                            ? origChildClose
+                            : function<Close>(build->windowClose);
+  if (window == activeChild)
+    unhookChild();
+  if (closeFn)
+    closeFn(window);
+}
+
+Window *__cdecl drawOptions(Window *window) {
+  captionCount = 0;
+  if (gameExiting() || !window->active)
+    unhookChild();
+
+  const unsigned preTab = data<unsigned>(build->optionsSelected);
+  if (activeChild && (window->child != activeChild || preTab != activeChildTab))
+    unhookChild();
+  if (window == owner() && window->active && !gameExiting() &&
+      window->child && !window->child->child && supportedTab(preTab)) {
+    hookChild(window->child, preTab);
+  }
+
+  const int first = std::max(0, data<int>(build->buttonCount));
+  auto *result = function<Renderer>(build->optionsRender)(window);
+
+  if (!result || window != owner() || !window->active || gameExiting()) {
+    unhookChild();
+    return result;
+  }
+  {
+    constexpr int capacity = 1024;
+    const auto &buttons = data<NativeItem[capacity]>(build->buttonTable);
+    const int safeCount = std::min(data<int>(build->buttonCount), capacity);
+    const auto nativeSelect = build->optionsNativeSelect
+                                  ? reinterpret_cast<uintptr_t>(base + build->optionsNativeSelect)
+                                  : uintptr_t{0};
+    int sidebarCount = 0;
+    bool sawTurkish = false;
+    for (int i = first; i < safeCount; ++i) {
+      const auto &item = buttons[i];
+      if (item.owner == reinterpret_cast<uintptr_t>(window) &&
+          item.type == 4 && item.value >= 1 && item.value <= 9 &&
+          (!nativeSelect || item.callback == nativeSelect)) {
+        ++sidebarCount;
+        if (item.codepage == 2) {
+          sawTurkish = true;
+        } else {
+          char labelBuf[48]{};
+          copyCString(labelBuf, sizeof(labelBuf), item.text);
+          if ((item.value == 1 && std::strcmp(labelBuf, "Ses") == 0) ||
+              (item.value == 2 && std::strcmp(labelBuf, "Ekran") == 0) ||
+              (item.value == 7 && std::strcmp(labelBuf, "Kontroller") == 0) ||
+              (item.value == 8 && std::strcmp(labelBuf, "Oyun") == 0))
+            sawTurkish = true;
+        }
+      }
+    }
+    if (sidebarCount >= 5)
+      detectedOptionsCodepage = sawTurkish ? 2 : 0;
+  }
+  const unsigned postTab = data<unsigned>(build->optionsSelected);
+  if (activeChild && (window->child != activeChild || postTab != activeChildTab))
+    unhookChild();
+  if (window->child && !window->child->child && supportedTab(postTab))
+    hookChild(window->child, postTab);
+  else
+    unhookChild();
+  return result;
+}
+
 bool replaceOperand(uintptr_t offset, std::uint32_t value) {
   auto *operand = base + offset;
   DWORD protection = 0;
@@ -214,12 +544,9 @@ std::uint32_t operandAt(uintptr_t offset) {
 }
 bool hasRequiredProfile(const LfsBuildProfile &profile) {
   return profile.optionsWindow && profile.optionsRoot && profile.optionsRender &&
-         profile.optionsSelect && profile.optionsRenderOperand &&
-         profile.optionsSelectOperand && profile.optionsNativeSelect &&
-         profile.optionsSelected && profile.optionsDisplayed &&
-         profile.modal && profile.buttonCount && profile.buttonTable &&
-         profile.windowClose && profile.windowKey && profile.windowMouse &&
-         profile.windowAttachChild && profile.buttonRegister &&
+         profile.optionsRenderOperand && profile.optionsSelected &&
+         profile.buttonCount && profile.buttonTable && profile.windowClose &&
+         profile.windowKey && profile.buttonRegister &&
          profile.paletteHeader && profile.selectedColour &&
          profile.paletteNormal && profile.paletteBlack;
 }
@@ -233,23 +560,15 @@ bool install(unsigned char *image, const LfsBuildProfile &profile) {
   base = image;
   build = &profile;
   const auto originalRender = reinterpret_cast<uintptr_t>(base + build->optionsRender);
-  const auto originalSelect = build->optionsSelect - (build->optionsSelectOperand + 4);
   if (base[build->optionsRenderOperand - 1] != 0x68 ||
-      base[build->optionsSelectOperand - 1] != 0xe8 ||
-      operandAt(build->optionsRenderOperand) != originalRender ||
-      operandAt(build->optionsSelectOperand) != originalSelect) {
+      operandAt(build->optionsRenderOperand) != originalRender) {
     build = nullptr;
-    return false;
-  }
-  const auto relative = reinterpret_cast<uintptr_t>(openChild) -
-                        reinterpret_cast<uintptr_t>(base + build->optionsSelectOperand + 4);
-  if (!replaceOperand(build->optionsSelectOperand, relative)) {
-    build = nullptr;
+    base = nullptr;
     return false;
   }
   if (!replaceOperand(build->optionsRenderOperand, reinterpret_cast<uintptr_t>(drawOptions))) {
-    replaceOperand(build->optionsSelectOperand, originalSelect);
     build = nullptr;
+    base = nullptr;
     return false;
   }
   installed = true;
@@ -257,56 +576,47 @@ bool install(unsigned char *image, const LfsBuildProfile &profile) {
     owner()->render = drawOptions;
   return true;
 }
+
 void uninstall() {
   if (!installed || !build || !base)
     return;
-  openRequested.store(false);
-  closeRequested.store(true);
+  unhookChild();
   if (owner()->render == drawOptions)
     owner()->render = function<Renderer>(build->optionsRender);
-  if (owner()->child == &page) {
-    owner()->child = nullptr;
-    owner()->pendingPage = 0;
-    page.active = 0;
-  }
-  if (data<Window *>(build->modal) == &page)
-    data<Window *>(build->modal) = nullptr;
-  if (data<unsigned>(build->optionsSelected) == settingsPage)
-    data<unsigned>(build->optionsSelected) = previousPage;
   const auto patchedRender = static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(drawOptions));
   const auto originalRender =
       static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(base + build->optionsRender));
   if (operandAt(build->optionsRenderOperand) == patchedRender)
     replaceOperand(build->optionsRenderOperand, originalRender);
-  const auto patchedSelect = static_cast<std::uint32_t>(
-      reinterpret_cast<uintptr_t>(openChild) -
-      reinterpret_cast<uintptr_t>(base + build->optionsSelectOperand + 4));
-  const auto originalSelect =
-      static_cast<std::uint32_t>(build->optionsSelect - (build->optionsSelectOperand + 4));
-  if (operandAt(build->optionsSelectOperand) == patchedSelect)
-    replaceOperand(build->optionsSelectOperand, originalSelect);
   installed = false;
+  detectedOptionsCodepage = -1;
   build = nullptr;
   base = nullptr;
 }
+
 bool hasExitFlag() { return installed && build && build->exitFlag != 0; }
-bool canOpen() { return optionsOpen() && owner()->child && !owner()->child->child; }
-bool active() { return optionsOpen() && owner()->child == &page && page.active; }
-void open() { openRequested.store(canOpen()); }
-void leave() {
-  if (active())
-    function<Event>(build->optionsNativeSelect)(owner(), 0, previousPage);
+
+bool active() {
+  return optionsOpen() && gamepadTabActive && activeChild &&
+         owner()->child == activeChild && activeChild->active &&
+         !activeChild->child &&
+         data<unsigned>(build->optionsSelected) == tabControls;
 }
-void closeForExit() {
-  openRequested.store(false);
-  if (active())
-    closeRequested.store(true);
+
+void leave() { gamepadTabActive = false; }
+
+void closeForExit() { unhookChild(); }
+
+bool tryLiveCodepage(unsigned char &codepage) {
+  if (!optionsOpen() || detectedOptionsCodepage < 0)
+    return false;
+  codepage = static_cast<unsigned char>(detectedOptionsCodepage);
+  return true;
 }
-bool isCategory(const NativeItem &item) {
-  return installed && item.owner == reinterpret_cast<uintptr_t>(owner()) &&
-         item.callback == reinterpret_cast<uintptr_t>(selectCategory) && item.value == settingsPage;
-}
+
 unsigned takeAction() { return action.exchange(None); }
+unsigned takeInlineAction() { return inlineAction.exchange(InlineNone); }
+
 void label(Rect rect, const char *caption, Tone tone) {
   if (!installed || !build)
     return;
@@ -321,8 +631,9 @@ void label(Rect rect, const char *caption, Tone tone) {
   }
   addItem(nullptr, rect, caption, nullptr, 0, palette, 15u, style);
 }
+
 void button(Rect rect, const char *caption, unsigned action, Tone tone, bool category) {
-  if (!installed || !build)
+  if (!installed || !build || !activePaintOwner)
     return;
   uintptr_t palette = build->paletteBlack;
   if (tone == Tone::Dark)
@@ -331,11 +642,26 @@ void button(Rect rect, const char *caption, unsigned action, Tone tone, bool cat
     palette = build->selectedColour;
   else if (tone == Tone::Header)
     palette = build->paletteHeader;
-  addItem(&page, rect, caption, action ? onButton : nullptr, action, palette,
-          category ? 4u : 0u);
+  addItem(activePaintOwner, rect, caption, action ? onButton : nullptr, action,
+          palette, category ? 4u : 0u);
 }
+
+void inlineButton(Rect rect, const char *caption, unsigned action, Tone tone) {
+  if (!installed || !build || !activePaintOwner)
+    return;
+  uintptr_t palette = build->paletteBlack;
+  if (tone == Tone::Dark)
+    palette = build->paletteNormal;
+  else if (tone == Tone::FrostedLight || tone == Tone::Info)
+    palette = build->selectedColour;
+  else if (tone == Tone::Header)
+    palette = build->paletteHeader;
+  addItem(activePaintOwner, rect, caption, action ? onInlineButton : nullptr,
+          action, palette, 0u);
+}
+
 void slider(Rect rect, unsigned slot, float value, float minValue, float maxValue) {
-  if (!installed || !build || slot >= sliderCapacity)
+  if (!installed || !build || !activePaintOwner || slot >= sliderCapacity)
     return;
   constexpr int capacity = 1024;
   auto &count = data<int>(build->buttonCount);
@@ -357,10 +683,11 @@ void slider(Rect rect, unsigned slot, float value, float minValue, float maxValu
   item.type = 28;
   item.codepage = 0;
   item.colour = reinterpret_cast<uintptr_t>(base + build->paletteNormal);
-  item.owner = reinterpret_cast<uintptr_t>(&page);
+  item.owner = reinterpret_cast<uintptr_t>(activePaintOwner);
   item.callback = reinterpret_cast<uintptr_t>(onSlider);
   function<void (__fastcall *)(NativeItem *)>(build->buttonRegister)(&item);
 }
+
 void syncSlider(unsigned slot, float value) {
   if (slot >= sliderCapacity)
     return;
@@ -368,6 +695,7 @@ void syncSlider(unsigned slot, float value) {
   sliderSynced[slot] = value;
   sliderActive[slot] = true;
 }
+
 bool takeSliderValue(unsigned slot, float &value) {
   if (slot >= sliderCapacity || !sliderActive[slot])
     return false;
@@ -377,5 +705,6 @@ bool takeSliderValue(unsigned slot, float &value) {
   value = sliderValues[slot];
   return true;
 }
+
 void resetSliders() { sliderActive = {}; }
-}
+} // namespace pad::nativeOptions

@@ -281,4 +281,226 @@ inline int directInputButtonInstance(unsigned dwType, int sequentialIndex) {
   const unsigned instance = (dwType >> 8) & 0xffffu;
   return instance == 0xffffu ? sequentialIndex : int(instance);
 }
+
+inline constexpr unsigned secondaryLayerButtonCount = 16;
+
+struct SecondaryLayerResult {
+  std::uint16_t virtualMask = 0;
+  unsigned suppressDirectInput = 0;
+};
+
+struct SecondaryLayerState {
+  static constexpr float triggerThreshold = 0.60f;
+  static constexpr float releaseThreshold = 0.25f;
+  static constexpr float axisDominance = 1.20f;
+  static constexpr double minStickPulse = 0.09;
+
+  // Slots 0..7 match XInput A, B, X, Y, LB, RB, L3, R3; slots 8..11 D-pad; 12..15 Right Stick.
+  static constexpr std::array<std::uint16_t, 8> xinputBtn{
+      0x1000, 0x2000, 0x4000, 0x8000, 0x0100, 0x0200, 0x0040, 0x0080};
+  static constexpr std::array<unsigned, 8> diBtnBit{
+      1u << 0, 1u << 1, 1u << 2, 1u << 3, 1u << 4, 1u << 5, 1u << 8, 1u << 9};
+  static constexpr std::array<std::uint16_t, 4> xinputDpad{
+      0x0001, 0x0002, 0x0004, 0x0008};
+
+  bool wasModHeld = false;
+  std::uint16_t prevButtons = 0;
+  std::uint16_t preHeld = 0;
+  std::uint16_t chordHeld = 0;
+  std::uint16_t drainButtons = 0;
+  std::array<bool, 4> stickHeld{};
+  std::array<double, 4> stickPulseUntil{};
+  bool drainRightStick = false;
+
+  void reset() {
+    wasModHeld = false;
+    prevButtons = 0;
+    preHeld = 0;
+    chordHeld = 0;
+    drainButtons = 0;
+    stickHeld = {};
+    stickPulseUntil = {};
+    drainRightStick = false;
+  }
+
+  SecondaryLayerResult update(bool enabled, std::uint16_t modifierXInputMask,
+                              unsigned modifierDirectInputBit,
+                              std::uint16_t rawButtons, float rightX,
+                              float rightY, double now) {
+    if (!enabled || !modifierXInputMask) {
+      reset();
+      return {};
+    }
+    const bool modHeld = (rawButtons & modifierXInputMask) != 0;
+    const std::uint16_t candidateButtons = std::uint16_t(rawButtons & ~modifierXInputMask);
+    drainButtons &= candidateButtons;
+    if (!modHeld) {
+      wasModHeld = false;
+      preHeld = 0;
+      chordHeld = 0;
+    } else if (!wasModHeld) {
+      wasModHeld = true;
+      preHeld = std::uint16_t(candidateButtons & prevButtons);
+      chordHeld = 0;
+    } else {
+      preHeld &= candidateButtons;
+    }
+    prevButtons = candidateButtons;
+
+    if (modHeld) {
+      const std::uint16_t activeChord = std::uint16_t(candidateButtons & ~preHeld);
+      chordHeld = activeChord;
+      drainButtons |= activeChord;
+      drainRightStick = true;
+
+      if (stickHeld[0] && rightY < releaseThreshold) stickHeld[0] = false;
+      if (stickHeld[1] && rightY > -releaseThreshold) stickHeld[1] = false;
+      if (stickHeld[2] && rightX > -releaseThreshold) stickHeld[2] = false;
+      if (stickHeld[3] && rightX < releaseThreshold) stickHeld[3] = false;
+
+      const bool trig[4] = {
+          rightY >= triggerThreshold && rightY >= std::abs(rightX) * axisDominance,
+          rightY <= -triggerThreshold && -rightY >= std::abs(rightX) * axisDominance,
+          rightX <= -triggerThreshold && -rightX >= std::abs(rightY) * axisDominance,
+          rightX >= triggerThreshold && rightX >= std::abs(rightY) * axisDominance};
+      for (int d = 0; d < 4; ++d) {
+        if (!stickHeld[d] && trig[d]) {
+          stickHeld[d] = true;
+          stickPulseUntil[d] = now + minStickPulse;
+        }
+      }
+    } else {
+      stickHeld = {};
+      if (std::abs(rightX) < releaseThreshold && std::abs(rightY) < releaseThreshold)
+        drainRightStick = false;
+    }
+
+    SecondaryLayerResult out;
+    for (int i = 0; i < 8; ++i)
+      if (chordHeld & xinputBtn[i])
+        out.virtualMask |= std::uint16_t(1u << i);
+    for (int d = 0; d < 4; ++d)
+      if (chordHeld & xinputDpad[d])
+        out.virtualMask |= std::uint16_t(1u << (8 + d));
+    for (int s = 0; s < 4; ++s)
+      if (stickHeld[s] || now < stickPulseUntil[s])
+        out.virtualMask |= std::uint16_t(1u << (12 + s));
+
+    out.suppressDirectInput = modifierDirectInputBit | (drainRightStick ? rightStickMask : 0u);
+    for (int i = 0; i < 8; ++i)
+      if (drainButtons & xinputBtn[i])
+        out.suppressDirectInput |= diBtnBit[i];
+    if (drainButtons & 0x000Fu)
+      out.suppressDirectInput |= drivingPovMask;
+    return out;
+  }
+};
+
+inline constexpr unsigned longPressButtonCount = 12;
+inline constexpr unsigned totalVirtualButtonCount = secondaryLayerButtonCount + longPressButtonCount;
+
+struct LongPressResult {
+  std::uint16_t holdVirtualMask = 0;
+  std::uint16_t tapPhysicalMask = 0;
+  unsigned suppressDirectInput = 0;
+};
+
+struct LongPressLayerState {
+  static constexpr double holdThreshold = 0.32;
+  static constexpr double minPulse = 0.09;
+
+  // Slots 0..11: A, B, X, Y, LB, RB, L3, R3, D-Up, D-Down, D-Left, D-Right
+  static constexpr std::array<std::uint16_t, 12> xiBit{
+      0x1000, 0x2000, 0x4000, 0x8000, 0x0100, 0x0200,
+      0x0040, 0x0080, 0x0001, 0x0002, 0x0004, 0x0008};
+  static constexpr std::array<unsigned, 12> diMask{
+      1u << 0, 1u << 1, 1u << 2, 1u << 3, 1u << 4, 1u << 5,
+      1u << 8, 1u << 9, drivingPovMask, drivingPovMask, drivingPovMask, drivingPovMask};
+
+  struct Slot {
+    bool down = false;
+    bool holding = false;
+    double pressedAt = 0.0;
+    double holdMinUntil = 0.0;
+    double tapPulseUntil = 0.0;
+  };
+  std::array<Slot, 12> slots{};
+  std::uint16_t preHeld = 0;
+  bool wasEnabled = false;
+
+  void reset() {
+    slots = {};
+    preHeld = 0;
+    wasEnabled = false;
+  }
+
+  LongPressResult update(bool enabled, std::uint16_t eligibleMask, bool blockNewPress,
+                         std::uint16_t rawButtons, double now) {
+    if (!enabled || !eligibleMask) {
+      reset();
+      return {};
+    }
+    if (!wasEnabled) {
+      wasEnabled = true;
+      preHeld = rawButtons;
+    }
+    std::uint16_t activeDown = 0;
+    for (int i = 0; i < 12; ++i)
+      if (slots[i].down)
+        activeDown |= xiBit[i];
+    if (blockNewPress)
+      preHeld |= std::uint16_t(rawButtons & ~activeDown);
+    preHeld &= rawButtons;
+    LongPressResult out;
+    for (int i = 0; i < 12; ++i) {
+      auto &s = slots[i];
+      if (!(eligibleMask & xiBit[i])) {
+        s = {};
+        continue;
+      }
+      const bool pressedNow = (rawButtons & xiBit[i]) != 0;
+      if (!s.down) {
+        if (pressedNow && !blockNewPress && !(preHeld & xiBit[i])) {
+          s.down = true;
+          s.holding = false;
+          s.pressedAt = now;
+        }
+      } else {
+        if (!pressedNow) {
+          if (!s.holding)
+            s.tapPulseUntil = now + minPulse;
+          s.down = false;
+          s.holding = false;
+        } else if (!s.holding && now - s.pressedAt >= holdThreshold) {
+          s.holding = true;
+          s.holdMinUntil = now + minPulse;
+        }
+      }
+      if (s.holding || now < s.holdMinUntil)
+        out.holdVirtualMask |= std::uint16_t(1u << i);
+      if (now < s.tapPulseUntil)
+        out.tapPhysicalMask |= std::uint16_t(1u << i);
+      if (s.down)
+        out.suppressDirectInput |= diMask[i];
+    }
+    return out;
+  }
+};
+
+inline std::uint64_t virtualButtonsRequest(std::uint32_t mask, bool xinput, std::uint32_t vidpid) {
+  const std::uint32_t masked = mask & ((1u << totalVirtualButtonCount) - 1u);
+  if (!masked || (!xinput && !vidpid))
+    return 0;
+  return std::uint64_t(vidpid) |
+         (xinput ? (1ull << 32) : 0ull) |
+         (std::uint64_t(masked) << 33);
+}
+
+inline std::uint32_t requestedVirtualButtons(std::uint64_t request, bool xinput,
+                                             std::uint32_t vidpid) {
+  if (!request || bool((request >> 32) & 1) != xinput ||
+      (!xinput && std::uint32_t(request) != vidpid))
+    return 0;
+  return std::uint32_t((request >> 33) & ((1ull << totalVirtualButtonCount) - 1u));
+}
 } // namespace pad

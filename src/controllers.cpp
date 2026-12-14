@@ -262,8 +262,11 @@ bool writeWgiVibrationLocked(int slot, std::uint16_t mainLeft, std::uint16_t mai
                              std::uint16_t trigLeft, std::uint16_t trigRight,
                              ULONGLONG now) {
   WgiGamepad *pad = wgiGamepadForSlotLocked(slot);
-  if (!pad)
+  if (!pad) {
+    if (trigLeft == 0 && trigRight == 0)
+      wgiCaches[slot] = {};
     return false;
+  }
   const WgiGamepadVibration vib{
       double(mainLeft) / 65535.0,
       double(mainRight) / 65535.0,
@@ -588,6 +591,7 @@ DWORD setControllerVibration(ControllerId controller, std::uint16_t left,
                                   wgiCaches[controller].trigLeft,
                                   wgiCaches[controller].trigRight, GetTickCount64()))
         return ERROR_SUCCESS;
+      wgiCaches[controller] = {};
     }
   }
   static const auto set = reinterpret_cast<decltype(&XInputSetState)>(

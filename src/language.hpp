@@ -7,6 +7,61 @@
 namespace pad {
 enum class Language { Turkish, English };
 
+inline constexpr Language languageFromLfsCodepage(unsigned char codepage) {
+  return codepage == 2 ? Language::Turkish : Language::English;
+}
+
+inline bool tryParseLfsCfgLanguage(std::string_view cfgText, Language &out) {
+  auto eqAsciiIgnoreCase = [](std::string_view a, std::string_view b) {
+    if (a.size() != b.size())
+      return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+      const char ca = (a[i] >= 'A' && a[i] <= 'Z') ? char(a[i] + 32) : a[i];
+      const char cb = (b[i] >= 'A' && b[i] <= 'Z') ? char(b[i] + 32) : b[i];
+      if (ca != cb)
+        return false;
+    }
+    return true;
+  };
+  size_t pos = 0;
+  while (pos < cfgText.size()) {
+    size_t nl = cfgText.find('\n', pos);
+    if (nl == std::string_view::npos)
+      nl = cfgText.size();
+    std::string_view line = cfgText.substr(pos, nl - pos);
+    pos = nl + 1;
+    if (!line.empty() && line.back() == '\r')
+      line.remove_suffix(1);
+    while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
+      line.remove_prefix(1);
+    if (line.empty() || line.front() == ';' || line.front() == '#' ||
+        (line.size() >= 2 && line[0] == '/' && line[1] == '/'))
+      continue;
+    if (line.size() > 8 && line.substr(0, 8) == "Language" &&
+        (line[8] == ' ' || line[8] == '\t')) {
+      std::string_view val = line.substr(8);
+      while (!val.empty() && (val.front() == ' ' || val.front() == '\t'))
+        val.remove_prefix(1);
+      size_t end = 0;
+      while (end < val.size() && val[end] != ' ' && val[end] != '\t' &&
+             val[end] != ';')
+        ++end;
+      val = val.substr(0, end);
+      if (!val.empty()) {
+        out = eqAsciiIgnoreCase(val, "turkish") ? Language::Turkish : Language::English;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+inline Language parseLfsCfgLanguage(std::string_view cfgText,
+                                    Language fallback = Language::English) {
+  Language parsed = fallback;
+  return tryParseLfsCfgLanguage(cfgText, parsed) ? parsed : fallback;
+}
+
 inline constexpr Language parseLanguage(std::wstring_view value) {
   return value == L"en" ? Language::English : Language::Turkish;
 }

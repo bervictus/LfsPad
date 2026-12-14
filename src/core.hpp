@@ -439,43 +439,100 @@ struct ButtonGate {
   }
   std::uint16_t held(std::uint16_t b) const { return b & ~blocked; }
 };
-// Both triggers must start released in an eligible menu. Once the chord is
-// used, keep its axes suppressed until both triggers are released again.
-struct SettingsTriggerChord {
-  static constexpr unsigned neutral = 30, activation = 180;
-  static constexpr double duration = .35;
-  bool armed = false, draining = false;
-  double began = -1;
-
-  bool update(unsigned left, unsigned right, double now, bool eligible) {
-    const bool released = left <= neutral && right <= neutral;
-    if (released)
-      draining = false;
-    if (!eligible) {
-      armed = false;
-      began = -1;
-      return false;
-    }
-    if (released)
-      armed = true;
-    if (!armed || left < activation || right < activation) {
-      began = -1;
-      return false;
-    }
-    if (began < 0)
-      began = now;
-    if (now - began < duration)
-      return false;
-    armed = false;
-    draining = true;
-    began = -1;
-    return true;
-  }
-};
+inline constexpr unsigned triggerNeutral = 30;
 inline bool validMenuRect(const Rect &r) {
   return std::isfinite(r.l) && std::isfinite(r.t) && std::isfinite(r.r) &&
          std::isfinite(r.b) && r.r - r.l >= .001f && r.b - r.t >= .001f &&
          r.l >= -1.01f && r.r <= 1.01f && r.t >= -1.01f && r.b <= 1.01f;
+}
+inline bool rectsOverlap(const Rect &a, const Rect &b, float pad = 0.0f) {
+  return !(a.r + pad <= b.l || b.r + pad <= a.l || a.b + pad <= b.t ||
+           b.b + pad <= a.t);
+}
+inline bool rectFreeOfItems(const Rect &cand, const Rect *items, int count,
+                            float pad = 0.008f) {
+  if (!validMenuRect(cand))
+    return false;
+  for (int i = 0; i < count; ++i) {
+    if (validMenuRect(items[i]) && rectsOverlap(cand, items[i], pad))
+      return false;
+  }
+  return true;
+}
+inline Rect findNativeFreeBlock(const Rect *items, int count, float width,
+                                float height, float minTop = -0.78f,
+                                float maxBottom = 0.74f, float gap = 0.014f,
+                                float pad = 0.008f) {
+  constexpr float cols[]{-0.62f, 0.20f, 0.30f, -0.18f};
+  for (float x : cols) {
+    const float w = std::min(width, 0.95f - x);
+    if (w < 0.20f)
+      continue;
+    float lowestBottom = minTop - gap;
+    for (int i = 0; i < count; ++i) {
+      const Rect &r = items[i];
+      if (!validMenuRect(r))
+        continue;
+      if (r.r + pad > x && r.l - pad < x + w && r.b > minTop - 0.04f)
+        lowestBottom = std::max(lowestBottom, r.b);
+    }
+    const Rect preferred{x, lowestBottom + gap, x + w,
+                         lowestBottom + gap + height};
+    if (preferred.b <= maxBottom &&
+        rectFreeOfItems(preferred, items, count, pad))
+      return preferred;
+    const Rect topSlot{x, minTop, x + w, minTop + height};
+    if (topSlot.b <= maxBottom && rectFreeOfItems(topSlot, items, count, pad))
+      return topSlot;
+    for (int i = 0; i < count; ++i) {
+      const Rect &r = items[i];
+      if (!validMenuRect(r) || r.b + gap + height > maxBottom)
+        continue;
+      const float y = std::max(minTop, r.b + gap);
+      const Rect slot{x, y, x + w, y + height};
+      if (slot.b <= maxBottom && rectFreeOfItems(slot, items, count, pad))
+        return slot;
+    }
+  }
+  return {};
+}
+inline Rect findControlsGamepadTabRect(const Rect *tabRects, int count,
+                                       float minWidth = 0.135f,
+                                       float gap = 0.008f,
+                                       float maxRight = 0.95f) {
+  if (count <= 0)
+    return {-0.56f, -0.78f, -0.56f + minWidth, -0.71f};
+  const Rect &last = tabRects[count - 1];
+  const float h = std::max(0.045f, last.b - last.t);
+  float rowMinL = last.l;
+  float rowMaxR = last.r;
+  float rowTop = last.t;
+  float rowBottom = last.b;
+  float sumW = 0.0f;
+  int rowCount = 0;
+  for (int i = 0; i < count; ++i) {
+    const Rect &r = tabRects[i];
+    if (!validMenuRect(r))
+      continue;
+    if (std::fabs(r.t - last.t) < 0.03f) {
+      rowMinL = std::min(rowMinL, r.l);
+      rowMaxR = std::max(rowMaxR, r.r);
+      rowTop = std::min(rowTop, r.t);
+      rowBottom = std::max(rowBottom, r.b);
+      sumW += r.r - r.l;
+      ++rowCount;
+    }
+  }
+  const float tabW = rowCount > 0 ? std::max(minWidth, sumW / float(rowCount))
+                                  : minWidth;
+  if (rowMaxR + gap + minWidth <= maxRight) {
+    const float r = std::min(maxRight, rowMaxR + gap + tabW);
+    const Rect sameRow{rowMaxR + gap, rowTop, r, rowBottom};
+    if (rectFreeOfItems(sameRow, tabRects, count, 0.002f))
+      return sameRow;
+  }
+  const float nextT = rowBottom + gap;
+  return {rowMinL, nextT, std::min(maxRight, rowMinL + tabW), nextT + h};
 }
 // Identifies the in-race pause menu callback structurally when AoB cannot
 // locate raceMenuCallback directly (requires Resume type 5/val 0 plus another
@@ -551,10 +608,10 @@ enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts, Driv
 enum class SettingsColumn : unsigned char { Left, Right };
 
 struct SettingsNavigation {
-  static constexpr int mainLeftCount = 13, mainRightCount = 6,
-                       bindingsLeftCount = 8, bindingsRightCount = 4,
-                       drivingLeftCount = 8, drivingRightCount = 4,
-                       drivingFeelLeftCount = 8, drivingFeelRightCount = 7;
+  static constexpr int mainLeftCount = 10, mainRightCount = 4,
+                       bindingsLeftCount = 8, bindingsRightCount = 2,
+                       drivingLeftCount = 8, drivingRightCount = 2,
+                       drivingFeelLeftCount = 8, drivingFeelRightCount = 5;
   SettingsView view = SettingsView::Main;
   SettingsColumn column = SettingsColumn::Left;
   int leftRow = 0, rightRow = 0, savedMainLeftRow = 0, returnRightRow = 0;
@@ -627,17 +684,10 @@ struct SettingsNavigation {
     if (column == SettingsColumn::Left) {
       if (leftCanAdjust)
         return true;
-      if (step > 0)
+      if (step > 0) {
         column = SettingsColumn::Right;
-      return false;
-    }
-    const int saveIdx = rightCount() - 2, cancelIdx = rightCount() - 1;
-    if (rightRow == saveIdx && step > 0) {
-      rightRow = cancelIdx;
-      return false;
-    }
-    if (rightRow == cancelIdx && step < 0) {
-      rightRow = saveIdx;
+        rightRow = std::clamp(rightRow, 0, rightCount() - 1);
+      }
       return false;
     }
     if (step < 0)

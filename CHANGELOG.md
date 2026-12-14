@@ -6,6 +6,22 @@
 
 ---
 
+## [v1.1.0] — 2026-12-14
+
+### English
+- **Native LFS Options Integration (`src/native_options.cpp`, `src/settings_ui.cpp`):** LfsPad settings are now integrated directly into LFS's own **Options → Controls → Gamepad**, **Options → Display**, and **Options → Misc** tabs with instant live saving and automatic LFS language synchronization (Turkish / English).
+- **Secondary & Long-Press DirectInput Layers — 28 Virtual Combos (`src/controller_axes.hpp`, `src/platform.cpp`, `src/runtime.cpp`):** Added a customizable secondary modifier layer (such as `LB + Right Stick Up/Down` ETS2-style shifting or `LB + any button`) and a configurable long-press layer (`14` secondary + `14` long-press virtual DirectInput buttons) assignable to any control in LFS's Controls screen.
+- **Customizable Quick Action Trigger & 38 Driving Shortcuts (`src/driving_shortcuts.hpp`, `src/runtime.cpp`):** Added a customizable Quick Action button and expanded driving shortcuts from 22 to **38 LFS commands** — bringing LFS keyboard-only functions (`F9–F12`, HUD toggle, auto/manual gear switching, chat, and votes) to the controller.
+- **LFS `0.8D` Support & Setup Diagnostics:** Full Live for Speed `0.8D` (`B6C35684…D9994A`) support, AoB scanner fallback, virtual keyboard, and Setup Diagnostics/Repair.
+
+### Türkçe
+- **Yerel LFS Seçenekler Entegrasyonu (`src/native_options.cpp`, `src/settings_ui.cpp`):** LfsPad ayarları artık doğrudan LFS'nin kendi **Seçenekler → Kontroller → Gamepad**, **Seçenekler → Görünüm** ve **Seçenekler → Diğer** sekmelerine entegre edildi; değişiklikler anında kaydedilir ve LFS diliyle (Türkçe / İngilizce) otomatik eşzamanlanır.
+- **İkincil ve Uzun Basış DirectInput Katmanları — 28 Sanal Kombinasyon (`src/controller_axes.hpp`, `src/platform.cpp`, `src/runtime.cpp`):** LFS'nin Kontroller ekranında tüm kontrollere atanabilen özelleştirilebilir ikincil kombinasyon katmanı (ör. ETS2 tarzı `LB + Sağ Analog Yukarı/Aşağı` vites veya `LB + herhangi bir tuş`) ve uzun basış katmanı (`14` ikincil + `14` uzun basış sanal tuşu) eklendi.
+- **Özelleştirilebilir Hızlı İşlem Tuşu ve 38 Sürüş Kısayolu (`src/driving_shortcuts.hpp`, `src/runtime.cpp`):** İsteğe göre atanabilen Hızlı İşlem tuşu eklendi ve sürüş kısayolları 22'den **38 LFS komutuna** çıkarıldı — LFS'nin klavyeye özel işlevleri (`F9–F12`, HUD gizleme/açma, oto/manuel vites geçişi, sohbet ve oylamalar) gamepad'e getirildi.
+- **LFS `0.8D` Desteği ve Kurulum Tanılama:** Tam Live for Speed `0.8D` (`B6C35684…D9994A`) desteği, AoB imza tarayıcısı, sanal klavye ve Kurulum Tanılama/Onarım özellikleri dahildir.
+
+---
+
 ## [v1.0.6] — 2026-12-14
 
 ### English

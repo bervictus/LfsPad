@@ -166,7 +166,7 @@ inline DrivingTelemetry selectDrivingTelemetry(const DrivingTelemetry &outSim,
 struct DrivingRumble {
   RumbleSample previous{};
   std::uint64_t lastPacket = 0;
-  float road = 0, impact = 0, shift = 0, lockup = 0, slipLevel = 0;
+  float road = 0, impact = 0, shift = 0, lockup = 0, slipLevel = 0, rearSlipLevel = 0;
 
   MotorLevels update(const RumbleSample &sample, std::uint64_t received,
                      std::uint64_t now, int strength,
@@ -210,6 +210,7 @@ struct DrivingRumble {
       lockup = 0.f;
     }
     const float slip = (lockup > 0.f ? rearSlip : std::max(rearSlip, frontSlip)) * speedScale;
+    rearSlipLevel = rearSlip * speedScale;
     slipLevel = std::max(slip, lockup);
     if (received != lastPacket) {
       const auto elapsed = sample.time - previous.time;

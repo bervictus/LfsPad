@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <winhttp.h>
 
@@ -17,30 +18,25 @@ static std::wstring updateRequest;
 std::string updateVersion;
 static std::string updateHash;
 
-static std::mutex checkMutex;
+struct CheckSession {
+  std::mutex mutex;
+  std::atomic<bool> done{false};
+  std::atomic<bool> cancel{false};
+  HINTERNET activeRequest = nullptr;
+  ReleaseCheckResult result{};
+};
+static std::shared_ptr<CheckSession> activeCheck;
 static HANDLE checkThread = nullptr;
-static std::atomic<bool> checkDone{false};
-static std::atomic<bool> checkCancel{false};
-static HINTERNET activeSession = nullptr;
-static HINTERNET activeConnect = nullptr;
-static HINTERNET activeRequest = nullptr;
-static ReleaseCheckResult checkResult{};
 
-static void closeHandleSlot(HINTERNET &slot) {
-  HINTERNET handle = nullptr;
+static void closeActiveRequest(CheckSession &session) {
+  HINTERNET req = nullptr;
   {
-    std::lock_guard<std::mutex> lock(checkMutex);
-    handle = slot;
-    slot = nullptr;
+    std::lock_guard<std::mutex> lock(session.mutex);
+    req = session.activeRequest;
+    session.activeRequest = nullptr;
   }
-  if (handle)
-    WinHttpCloseHandle(handle);
-}
-
-static void abortActiveWinHttp() {
-  closeHandleSlot(activeRequest);
-  closeHandleSlot(activeConnect);
-  closeHandleSlot(activeSession);
+  if (req)
+    WinHttpCloseHandle(req);
 }
 
 static bool isSafeExistingFilePath(const std::wstring &filePath) {
@@ -125,8 +121,10 @@ static bool crackHttpsUrl(std::wstring_view url, std::wstring &hostOut, std::wst
   return true;
 }
 
-static bool fetchGitHubReleasesJson(std::string &bodyOut) {
+static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
   bodyOut.clear();
+  if (ctx.cancel.load())
+    return false;
   std::wstring userAgent = L"LfsPad/";
   const std::string ver = LFSPAD_VERSION;
   userAgent.append(ver.begin(), ver.end());
@@ -138,16 +136,8 @@ static bool fetchGitHubReleasesJson(std::string &bodyOut) {
                           WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
   if (!session)
     return false;
-  {
-    std::lock_guard<std::mutex> lock(checkMutex);
-    if (checkCancel.load()) {
-      WinHttpCloseHandle(session);
-      return false;
-    }
-    activeSession = session;
-  }
 
-  WinHttpSetTimeouts(session, 15000, 15000, 15000, 15000);
+  WinHttpSetTimeouts(session, 4000, 5000, 5000, 5000);
   DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
   if (!WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols))) {
     protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
@@ -156,38 +146,35 @@ static bool fetchGitHubReleasesJson(std::string &bodyOut) {
 
   std::wstring currentHost = L"api.github.com";
   std::wstring currentPath = L"/repos/bervictus/LfsPad/releases?per_page=100";
-  const ULONGLONG deadline = GetTickCount64() + 30000;
+  const ULONGLONG deadline = GetTickCount64() + 20000;
   constexpr DWORD maxPayloadBytes = 1024u * 1024u;
   bool ok = false;
 
-  for (int redirect = 0; redirect < 5 && !checkCancel.load() && GetTickCount64() < deadline;
+  for (int redirect = 0; redirect < 5 && !ctx.cancel.load() && GetTickCount64() < deadline;
        ++redirect) {
     HINTERNET connect = WinHttpConnect(session, currentHost.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
     if (!connect)
       break;
-    {
-      std::lock_guard<std::mutex> lock(checkMutex);
-      if (checkCancel.load()) {
-        WinHttpCloseHandle(connect);
-        break;
-      }
-      activeConnect = connect;
+    if (ctx.cancel.load()) {
+      WinHttpCloseHandle(connect);
+      break;
     }
 
     HINTERNET request = WinHttpOpenRequest(
         connect, L"GET", currentPath.c_str(), nullptr, WINHTTP_NO_REFERER,
         WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH);
     if (!request) {
-      closeHandleSlot(activeConnect);
+      WinHttpCloseHandle(connect);
       break;
     }
     {
-      std::lock_guard<std::mutex> lock(checkMutex);
-      if (checkCancel.load()) {
+      std::lock_guard<std::mutex> lock(ctx.mutex);
+      if (ctx.cancel.load()) {
         WinHttpCloseHandle(request);
+        WinHttpCloseHandle(connect);
         break;
       }
-      activeRequest = request;
+      ctx.activeRequest = request;
     }
 
     DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
@@ -205,9 +192,9 @@ static bool fetchGitHubReleasesJson(std::string &bodyOut) {
       sent = false;
     }
 
-    if (!sent || checkCancel.load()) {
-      closeHandleSlot(activeRequest);
-      closeHandleSlot(activeConnect);
+    if (!sent || ctx.cancel.load()) {
+      closeActiveRequest(ctx);
+      WinHttpCloseHandle(connect);
       break;
     }
 
@@ -218,8 +205,8 @@ static bool fetchGitHubReleasesJson(std::string &bodyOut) {
       const bool hasLoc = WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION,
                                               WINHTTP_HEADER_NAME_BY_INDEX, location, &locBytes,
                                               WINHTTP_NO_HEADER_INDEX);
-      closeHandleSlot(activeRequest);
-      closeHandleSlot(activeConnect);
+      closeActiveRequest(ctx);
+      WinHttpCloseHandle(connect);
       if (!hasLoc || !location[0])
         break;
       std::wstring nextHost, nextPath;
@@ -235,8 +222,8 @@ static bool fetchGitHubReleasesJson(std::string &bodyOut) {
     }
 
     if (statusCode != 200) {
-      closeHandleSlot(activeRequest);
-      closeHandleSlot(activeConnect);
+      closeActiveRequest(ctx);
+      WinHttpCloseHandle(connect);
       break;
     }
 
@@ -247,14 +234,14 @@ static bool fetchGitHubReleasesJson(std::string &bodyOut) {
       wchar_t *end = nullptr;
       const unsigned long long contentLength = std::wcstoull(lenBuf, &end, 10);
       if (end != lenBuf && contentLength > maxPayloadBytes) {
-        closeHandleSlot(activeRequest);
-        closeHandleSlot(activeConnect);
+        closeActiveRequest(ctx);
+        WinHttpCloseHandle(connect);
         break;
       }
     }
 
     bool readOk = true;
-    while (!checkCancel.load() && GetTickCount64() < deadline) {
+    while (!ctx.cancel.load() && GetTickCount64() < deadline) {
       DWORD available = 0;
       if (!WinHttpQueryDataAvailable(request, &available)) {
         readOk = false;
@@ -275,28 +262,35 @@ static bool fetchGitHubReleasesJson(std::string &bodyOut) {
       }
       bodyOut.resize(oldSize + bytesRead);
     }
-    closeHandleSlot(activeRequest);
-    closeHandleSlot(activeConnect);
-    ok = readOk && !checkCancel.load() && GetTickCount64() < deadline && !bodyOut.empty();
+    closeActiveRequest(ctx);
+    WinHttpCloseHandle(connect);
+    ok = readOk && !ctx.cancel.load() && GetTickCount64() < deadline && !bodyOut.empty();
     break;
   }
 
-  abortActiveWinHttp();
+  closeActiveRequest(ctx);
+  WinHttpCloseHandle(session);
   if (!ok)
     bodyOut.clear();
   return ok;
 }
 
-static DWORD WINAPI checkThreadProc(LPVOID) {
+static DWORD WINAPI checkThreadProc(LPVOID param) {
+  std::unique_ptr<std::shared_ptr<CheckSession>> holder(
+      static_cast<std::shared_ptr<CheckSession> *>(param));
+  std::shared_ptr<CheckSession> ctx = holder ? *holder : std::shared_ptr<CheckSession>{};
+  holder.reset();
+  if (!ctx)
+    return 0;
   std::string json;
   ReleaseCheckResult outcome{};
-  if (fetchGitHubReleasesJson(json))
+  if (fetchGitHubReleasesJson(*ctx, json))
     outcome = evaluateGitHubReleasesJson(json, LFSPAD_VERSION);
-  if (!checkCancel.load()) {
-    std::lock_guard<std::mutex> lock(checkMutex);
-    checkResult = std::move(outcome);
+  if (!ctx->cancel.load()) {
+    std::lock_guard<std::mutex> lock(ctx->mutex);
+    ctx->result = std::move(outcome);
   }
-  checkDone.store(true);
+  ctx->done.store(true);
   return 0;
 }
 
@@ -319,14 +313,16 @@ static std::string readUpdateSignal(const wchar_t *suffix) {
 
 bool updateBusy() { return updateWorker != nullptr || checkThread != nullptr; }
 void closeUpdateWorker() {
-  checkCancel.store(true);
-  abortActiveWinHttp();
+  if (activeCheck) {
+    activeCheck->cancel.store(true);
+    closeActiveRequest(*activeCheck);
+  }
   if (checkThread) {
-    WaitForSingleObject(checkThread, 1500);
+    WaitForSingleObject(checkThread, 3000);
     CloseHandle(checkThread);
     checkThread = nullptr;
   }
-  checkDone.store(false);
+  activeCheck.reset();
   if (updateWorker) {
     CloseHandle(updateWorker);
     updateWorker = nullptr;
@@ -339,20 +335,18 @@ bool startUpdate(bool install, bool automatic) {
   if (!install) {
     if (automatic && !hasUpdateWorker())
       return false;
-    checkCancel.store(false);
-    checkDone.store(false);
-    {
-      std::lock_guard<std::mutex> lock(checkMutex);
-      checkResult = {};
-    }
-    HANDLE thread = CreateThread(nullptr, 0, checkThreadProc, nullptr, 0, nullptr);
+    auto session = std::make_shared<CheckSession>();
+    auto *arg = new std::shared_ptr<CheckSession>(session);
+    HANDLE thread = CreateThread(nullptr, 0, checkThreadProc, arg, 0, nullptr);
     if (thread) {
+      activeCheck = std::move(session);
       checkThread = thread;
       updateAutomatic = automatic;
       updateAccept = false;
       updateView = UpdateView::Checking;
       return true;
     }
+    delete arg;
     log("Update check thread could not start: %lu", GetLastError());
     return false;
   }
@@ -407,16 +401,16 @@ bool startUpdate(bool install, bool automatic) {
 }
 
 void pollUpdate(bool safeToExit, ULONGLONG now) {
-  if (checkThread && checkDone.load()) {
+  if (checkThread && activeCheck && activeCheck->done.load()) {
     WaitForSingleObject(checkThread, INFINITE);
     CloseHandle(checkThread);
     checkThread = nullptr;
-    checkDone.store(false);
     ReleaseCheckResult outcome{};
     {
-      std::lock_guard<std::mutex> lock(checkMutex);
-      outcome = checkResult;
+      std::lock_guard<std::mutex> lock(activeCheck->mutex);
+      outcome = std::move(activeCheck->result);
     }
+    activeCheck.reset();
     if (updateView == UpdateView::Checking) {
       if (outcome.status == ReleaseCheckStatus::Offer) {
         updateVersion = outcome.version;

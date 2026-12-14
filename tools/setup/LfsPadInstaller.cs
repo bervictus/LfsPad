@@ -559,7 +559,7 @@ namespace LfsPadSetup
             string iniPath = Path.Combine(root, "LfsPad.ini");
             AssertSafePath(iniPath, false);
             bool inGeneral = false;
-            Regex keyPattern = new Regex(@"^[ \t]*" + Regex.Escape(key) + @"[ \t]*=[ \t]*([+-]?[0-9]+)");
+            Regex keyPattern = new Regex(@"^[ \t]*" + Regex.Escape(key) + @"[ \t]*=[ \t]*([+-]?[0-9]+)", RegexOptions.IgnoreCase);
             string[] lines = Regex.Split(ReadGameText(iniPath).Text, @"\r?\n");
             for (int i = 0; i < lines.Length; i++)
             {
@@ -569,7 +569,7 @@ namespace LfsPadSetup
                 {
                     if (inGeneral)
                         break;
-                    inGeneral = String.Equals(sec.Groups[1].Value, "General", StringComparison.Ordinal);
+                    inGeneral = String.Equals(sec.Groups[1].Value, "General", StringComparison.OrdinalIgnoreCase);
                 }
                 if (inGeneral)
                 {
@@ -733,7 +733,7 @@ namespace LfsPadSetup
         {
             string raw = File.ReadAllText(manifestPath, Encoding.UTF8);
             InstallationRecord record = InstallationRecord.ParseJson(raw);
-            if (!String.Equals(record.GameDirectory, root, StringComparison.Ordinal) ||
+            if (!String.Equals(record.GameDirectory, root, StringComparison.OrdinalIgnoreCase) ||
                 !Hex64Regex.IsMatch(record.InstalledHash) ||
                 (!String.IsNullOrEmpty(record.PreviousHash) && !Hex64Regex.IsMatch(record.PreviousHash)) ||
                 !record.HasScriptChanged)
@@ -742,7 +742,7 @@ namespace LfsPadSetup
             }
             string backup = Path.GetFullPath(record.BackupDirectory);
             string backupParent = Path.Combine(root, @"addons\LfsPad\backups");
-            if (!String.Equals(Path.GetDirectoryName(backup), backupParent, StringComparison.Ordinal))
+            if (!String.Equals(Path.GetDirectoryName(backup), backupParent, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Unexpected backup location.");
             AssertSafePath(backup, true);
             if (!Directory.Exists(backup))
@@ -790,17 +790,66 @@ namespace LfsPadSetup
             return new LoadedInstallation { Record = record, CurrentHash = currentDiHash, Legacy = true };
         }
 
-        private static bool IsLikelyLfsPadOrEmpty(string root, string dxgiPath, string manifestPath)
+        private static bool ContainsAsciiMarker(byte[] haystack, byte[] needle)
+        {
+            if (haystack == null || needle == null || needle.Length == 0 || haystack.Length < needle.Length)
+                return false;
+            int limit = haystack.Length - needle.Length;
+            for (int i = 0; i <= limit; i++)
+            {
+                if (haystack[i] != needle[0])
+                    continue;
+                int j = 1;
+                while (j < needle.Length && haystack[i + j] == needle[j])
+                    j++;
+                if (j == needle.Length)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsLikelyLfsPadOrEmpty(string dxgiPath, string manifestPath, string payloadHash)
         {
             if (!File.Exists(dxgiPath))
                 return true;
-            if (File.Exists(manifestPath) || Directory.Exists(Path.Combine(root, @"addons\LfsPad\backups")))
+            string diskHash = "";
+            try
+            {
+                AssertWin32Dll(dxgiPath);
+                diskHash = Sha256Hex(dxgiPath);
+            }
+            catch { return false; }
+            if (!String.IsNullOrEmpty(payloadHash) &&
+                String.Equals(diskHash, payloadHash, StringComparison.OrdinalIgnoreCase))
                 return true;
+            if (File.Exists(manifestPath))
+            {
+                try
+                {
+                    InstallationRecord rec = InstallationRecord.ParseJson(File.ReadAllText(manifestPath, Encoding.UTF8));
+                    if (!String.IsNullOrEmpty(rec.InstalledHash) &&
+                        String.Equals(diskHash, rec.InstalledHash, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                catch { }
+            }
             try
             {
                 string prod = FileVersionInfo.GetVersionInfo(dxgiPath).ProductName ?? "";
                 if (prod.IndexOf("LfsPad", StringComparison.OrdinalIgnoreCase) >= 0)
                     return true;
+            }
+            catch { }
+            try
+            {
+                var info = new FileInfo(dxgiPath);
+                if (info.Length <= 16L * 1024L * 1024L)
+                {
+                    byte[] bytes = File.ReadAllBytes(dxgiPath);
+                    if (ContainsAsciiMarker(bytes, Encoding.Unicode.GetBytes("LfsPad.ini")) ||
+                        ContainsAsciiMarker(bytes, Encoding.ASCII.GetBytes("LfsPad.ini")))
+                        return true;
+                }
             }
             catch { }
             return false;
@@ -887,8 +936,15 @@ namespace LfsPadSetup
                     {
                         existing = null;
                         old = null;
+                        try
+                        {
+                            InstallationRecord parsed = InstallationRecord.ParseJson(File.ReadAllText(manifestPath, Encoding.UTF8));
+                            if (String.Equals(parsed.GameDirectory, root, StringComparison.OrdinalIgnoreCase))
+                                old = parsed;
+                        }
+                        catch { }
                         newLoader = !File.Exists(dxgiDest);
-                        if (!IsLikelyLfsPadOrEmpty(root, dxgiDest, manifestPath))
+                        if (!IsLikelyLfsPadOrEmpty(dxgiDest, manifestPath, newHash))
                         {
                             throw new InvalidOperationException(Msg(english,
                                 "Oyun klasöründe başka bir moda ait dxgi.dll var. Kurulum bu dosyayı değiştirmedi.",
@@ -896,7 +952,12 @@ namespace LfsPadSetup
                         }
                     }
                     scriptFile = ReadGameText(autoexecPath);
-                    if (GetStartupInSimPort(scriptFile.Text, english) == null)
+                    int? foundPort = GetStartupInSimPort(scriptFile.Text, english);
+                    if (foundPort.HasValue)
+                    {
+                        port = foundPort.Value;
+                    }
+                    else
                     {
                         port = File.Exists(Path.Combine(root, "LfsPad.ini"))
                             ? GetLfsPadGeneralInt(root, "InSimPort", 29999)
@@ -910,7 +971,7 @@ namespace LfsPadSetup
                     if (File.Exists(Path.Combine(root, "LfsPad.previous.dll")) && !repairMode)
                         throw new InvalidOperationException("LfsPad.previous.dll exists without an installation record.");
                     newLoader = !File.Exists(dxgiDest);
-                    if (File.Exists(dxgiDest) && (!repairMode || !IsLikelyLfsPadOrEmpty(root, dxgiDest, manifestPath)))
+                    if (File.Exists(dxgiDest) && (!repairMode || !IsLikelyLfsPadOrEmpty(dxgiDest, manifestPath, newHash)))
                     {
                         throw new InvalidOperationException(Msg(english,
                             "Oyun klasöründe başka bir moda ait dxgi.dll var. Kurulum bu dosyayı değiştirmedi.",
@@ -945,13 +1006,22 @@ namespace LfsPadSetup
                 {
                     string workerBackup = NewBackupFolder(root, "worker-");
                     AddUpdateWorkerChanges(root, payload, workerBackup, changes);
+                    string returnedBackup = old.BackupDirectory;
                     if (changes.Count > 0)
+                    {
                         SetInstallationFiles(root, workerBackup, changes, false);
+                        returnedBackup = workerBackup;
+                    }
+                    else
+                    {
+                        try { if (Directory.Exists(workerBackup)) Directory.Delete(workerBackup, false); }
+                        catch { }
+                    }
                     RemoveOldBackups(root, old.BackupDirectory, 3);
                     return new InstallResult
                     {
                         Outcome = InstallOutcome.AlreadyInstalled,
-                        BackupDirectory = workerBackup,
+                        BackupDirectory = returnedBackup,
                         BuildVersion = buildVersion,
                         Message = Msg(english, "Bu LfsPad sürümü zaten kurulu.", "This version is already installed.")
                     };
@@ -1031,8 +1101,19 @@ namespace LfsPadSetup
                     changes.Add(new KeyValuePair<string, string>("cfg.txt", stagedCfg));
                 }
 
-                string preservedBackup = (old != null && Directory.Exists(old.BackupDirectory))
-                    ? old.BackupDirectory : backup;
+                string preservedBackup = backup;
+                if (old != null && !String.IsNullOrEmpty(old.BackupDirectory))
+                {
+                    try
+                    {
+                        string b = Path.GetFullPath(old.BackupDirectory);
+                        string backupParent = Path.Combine(root, @"addons\LfsPad\backups");
+                        if (String.Equals(Path.GetDirectoryName(b), backupParent, StringComparison.OrdinalIgnoreCase) &&
+                            Directory.Exists(b))
+                            preservedBackup = b;
+                    }
+                    catch { }
+                }
                 var nextManifest = new InstallationRecord
                 {
                     GameDirectory = root,
@@ -1352,8 +1433,10 @@ namespace LfsPadSetup
                 {
                     AssertSafePath(dxgiPath, false);
                     AssertWin32Dll(dxgiPath);
+                    string expectedHash = (expectedDllBytes != null && expectedDllBytes.Length > 0)
+                        ? Sha256HexBytes(expectedDllBytes) : "";
                     string diskHash = Sha256Hex(dxgiPath);
-                    if (!IsLikelyLfsPadOrEmpty(root, dxgiPath, manifestPath))
+                    if (!IsLikelyLfsPadOrEmpty(dxgiPath, manifestPath, expectedHash))
                     {
                         foreignDxgi = true;
                         report.Items.Add(new DiagnosticItem
@@ -1365,9 +1448,8 @@ namespace LfsPadSetup
                                 "A dxgi.dll from another mod was detected (will not overwrite).")
                         });
                     }
-                    else if (expectedDllBytes != null && expectedDllBytes.Length > 0)
+                    else if (!String.IsNullOrEmpty(expectedHash))
                     {
-                        string expectedHash = Sha256HexBytes(expectedDllBytes);
                         if (String.Equals(diskHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                         {
                             dllHealthy = true;

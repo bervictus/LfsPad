@@ -142,34 +142,63 @@ int main() {
         "suppressed pedals return the released endpoint");
   check(pedalAxis(255, INT32_MIN, INT32_MAX, false) == INT32_MAX,
         "pedal conversion uses a wide intermediate");
-  SettingsTriggerChord settingsChord;
-  check(!settingsChord.update(255, 255, 0, false) &&
-            !settingsChord.update(255, 255, 1, true) &&
-            !settingsChord.update(255, 255, 2, true),
-        "held driving triggers cannot open settings when a menu appears");
-  settingsChord.update(0, 0, 3, true);
-  check(!settingsChord.update(255, 0, 4, true) &&
-            !settingsChord.update(255, 0, 5, true),
-        "one trigger cannot open settings");
-  check(!settingsChord.update(255, 255, 6, true) &&
-            !settingsChord.update(255, 255, 6.2, true),
-        "brief dual-trigger press does not open settings");
-  check(!settingsChord.update(255, 50, 6.3, true) &&
-            !settingsChord.update(255, 255, 6.4, true) &&
-            settingsChord.update(255, 255, 6.8, true),
-        "the chord requires both triggers held for the whole interval");
-  check(!settingsChord.update(255, 255, 7.5, true) && settingsChord.draining,
-        "a held chord toggles settings just once");
-  check(!settingsChord.update(0, 80, 8, false) && settingsChord.draining,
-        "partially released chord remains suppressed after leaving the menu");
-  check(!settingsChord.update(0, 0, 8.1, false) && !settingsChord.draining,
-        "released triggers return to normal driving input");
-  settingsChord.update(0, 0, 9, true);
-  settingsChord.update(255, 255, 10, true);
-  settingsChord.update(255, 255, 10.1, false);
-  check(!settingsChord.update(255, 255, 11, true) &&
-            !settingsChord.update(255, 255, 12, true),
-        "restoring focus cannot finish a chord that began before focus loss");
+  check(languageFromLfsCodepage(2) == Language::Turkish &&
+            languageFromLfsCodepage(0) == Language::English &&
+            languageFromLfsCodepage(1) == Language::English,
+        "LFS Options codepage maps Turkish (2) vs English");
+  {
+    Language out = Language::English;
+    check(!tryParseLfsCfgLanguage("; Language Turkish\nOutSimMode 1\n", out) &&
+              out == Language::English,
+          "commented Language line in cfg.txt is ignored");
+    check(tryParseLfsCfgLanguage("WindowLeft 0\r\n  Language   turkish\r\n", out) &&
+              out == Language::Turkish,
+          "Language Turkish in cfg.txt switches LfsPad to Turkish");
+    check(parseLfsCfgLanguage("Language French\n", Language::Turkish) ==
+              Language::English,
+          "non-Turkish cfg.txt language maps to English");
+    check(parseLfsCfgLanguage("OutSimMode 2\n", Language::Turkish) ==
+              Language::Turkish,
+          "missing cfg.txt Language preserves fallback");
+  }
+  {
+    const Rect leftItems[]{{-0.56f, -0.78f, 0.14f, -0.10f},
+                           {0.20f, -0.78f, 0.90f, -0.30f}};
+    const Rect block = findNativeFreeBlock(leftItems, 2, 0.72f, 0.16f);
+    check(validMenuRect(block) && rectFreeOfItems(block, leftItems, 2, 0.008f) &&
+              block.t > -0.10f,
+          "findNativeFreeBlock places below left items without collision");
+
+    const Rect fullLeft[]{{-0.56f, -0.78f, 0.14f, 0.66f},
+                          {0.20f, -0.78f, 0.90f, -0.40f}};
+    const Rect rightCol = findNativeFreeBlock(fullLeft, 2, 0.72f, 0.16f);
+    check(validMenuRect(rightCol) &&
+              rectFreeOfItems(rightCol, fullLeft, 2, 0.008f) &&
+              rightCol.l >= 0.19f,
+          "findNativeFreeBlock falls back to free right column");
+
+    const Rect nativeTabs[]{{-0.56f, -0.82f, -0.32f, -0.76f},
+                            {-0.31f, -0.82f, -0.07f, -0.76f}};
+    const Rect gpTab = findControlsGamepadTabRect(nativeTabs, 2);
+    check(validMenuRect(gpTab) && rectFreeOfItems(gpTab, nativeTabs, 2, 0.002f) &&
+              gpTab.l > -0.07f && std::fabs(gpTab.t - (-0.82f)) < 0.01f,
+          "Gamepad sub-tab aligns onto native Controls tab row");
+
+    const Rect fullRowTabs[]{{-0.56f, -0.82f, 0.20f, -0.76f},
+                               {0.21f, -0.82f, 0.90f, -0.76f}};
+    const Rect wrappedTab = findControlsGamepadTabRect(fullRowTabs, 2);
+    check(validMenuRect(wrappedTab) &&
+              rectFreeOfItems(wrappedTab, fullRowTabs, 2, 0.002f) &&
+              wrappedTab.t > -0.76f,
+          "Gamepad sub-tab wraps to next row when native row is full");
+
+    const Rect subTabCandidate{0.30f, -0.17f, 0.44f, -0.12f};
+    const Rect lowerLabel{0.28f, -0.12f, 0.45f, -0.07f};
+    const Rect trueOverlap{0.35f, -0.15f, 0.45f, -0.10f};
+    check(rectFreeOfItems(subTabCandidate, &lowerLabel, 1, -0.004f) &&
+              !rectFreeOfItems(subTabCandidate, &trueOverlap, 1, -0.004f),
+          "adjacent-row label does not block Gamepad sub-tab while real overlap does");
+  }
   std::array<char, 280> outSim{};
   std::memcpy(outSim.data(), "LFST", 4);
   auto putFloat = [&](int offset, float value) {
@@ -1027,40 +1056,35 @@ int main() {
         "null profile member resolves to zero");
   SettingsNavigation nav;
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 13 && nav.rightCount() == 6,
+            nav.leftRow == 0 && nav.leftCount() == 10 && nav.rightCount() == 4,
         "settings navigation initializes cleanly on main left column");
   nav.moveVertical(-1);
-  check(nav.leftRow == 12, "moving up from top main left row wraps to bottom");
+  check(nav.leftRow == 9, "moving up from top main left row wraps to bottom");
   nav.moveVertical(1);
   check(nav.leftRow == 0, "moving down from bottom main left row wraps to top");
   check(nav.moveHorizontal(1, true) && nav.column == SettingsColumn::Left,
         "horizontal input on an adjustable left row triggers adjustment");
-  nav.leftRow = 12;
+  nav.leftRow = 9;
   check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 0,
-        "pressing right on version row moves focus to right action column");
+        "pressing right on unadjustable left row moves focus to right action column");
   nav.moveVertical(-1);
-  check(nav.rightRow == 5, "right column wraps upward onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 4,
-        "pressing left on cancel moves onto save");
-  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 5,
-        "pressing right on save moves onto cancel");
-  check(!nav.moveHorizontal(-1, false) && nav.rightRow == 4,
-        "moving back left from cancel reaches save");
+  check(nav.rightRow == 3, "right column wraps upward onto test vibration");
+  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 3,
+        "pressing right inside right column stays on right column");
   check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
-        "pressing left on save returns focus to left column");
+        "pressing left in right column returns focus to left column");
   nav.switchColumn();
   check(nav.column == SettingsColumn::Right, "switchColumn toggles to right column");
   nav.leftRow = 5;
   nav.openBindings();
   check(nav.view == SettingsView::Bindings && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 4,
+            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 2,
         "openBindings enters bindings view with clean focus");
   nav.moveVertical(-1);
   check(nav.leftRow == 7, "bindings left column wraps across all 8 actions");
   nav.switchColumn();
-  nav.rightRow = 2;
-  check(!nav.moveHorizontal(1, false) && nav.rightRow == 3,
-        "bindings save moves horizontally to cancel");
+  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
+        "bindings right column moves back to left column on left input");
   nav.backToMain();
   check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
             nav.rightRow == 0 && nav.leftRow == 5,
@@ -1068,7 +1092,7 @@ int main() {
   nav.leftRow = 9;
   nav.openDrivingShortcuts();
   check(nav.view == SettingsView::DrivingShortcuts && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 4,
+            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 2,
         "openDrivingShortcuts enters driving shortcuts view cleanly");
   nav.moveVertical(-1);
   check(nav.leftRow == 7, "driving shortcuts left column wraps across all 8 slots");
@@ -1079,7 +1103,7 @@ int main() {
   nav.leftRow = 7;
   nav.openDrivingFeel();
   check(nav.view == SettingsView::DrivingFeel && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 7,
+            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 5,
         "openDrivingFeel enters driving feel & haptics view cleanly");
   nav.moveVertical(-1);
   check(nav.leftRow == 7, "driving feel left column wraps across all 8 rows");
@@ -1095,16 +1119,16 @@ int main() {
           "driving shortcut categories are contiguous");
     totalCatCount += drivingShortcutCategories[c].count;
   }
-  check(totalCatCount == int(drivingShortcuts.size()) && drivingShortcuts.size() == 22 &&
+  check(totalCatCount == int(drivingShortcuts.size()) && drivingShortcuts.size() == 38 &&
             drivingShortcutCategories.size() == 3,
-        "driving shortcut catalog covers all 22 commands cleanly");
+        "driving shortcut catalog covers all 38 commands cleanly");
   for (int i = 0; i < int(drivingShortcuts.size()); ++i) {
     const auto &sc = drivingShortcuts[i];
     const std::string_view cmd = sc.command;
     check(sc.key && *sc.key && sc.label.turkish && sc.label.english &&
               sc.keyHint && *sc.keyHint &&
               (cmd.rfind("/press ", 0) == 0 || cmd.rfind("/shift ", 0) == 0 ||
-               cmd.rfind("/light ", 0) == 0),
+               cmd.rfind("/ctrl ", 0) == 0 || cmd.rfind("/light ", 0) == 0),
           "driving shortcut has valid labels, key hint and LFS command");
     for (int j = i + 1; j < int(drivingShortcuts.size()); ++j)
       check(std::string_view(sc.key) != drivingShortcuts[j].key,
@@ -1163,15 +1187,16 @@ int main() {
   check(hub.tab == 1 && hub.activeShortcutIndex() == 0,
         "switching to Lights tab highlights first light shortcut");
   hub.moveRow(-1);
-  check(hub.activeShortcutIndex() == 8, "Lights tab wraps upward to last light shortcut (head_flash)");
+  check(hub.activeShortcutIndex() == shortcutIndexLightsOff,
+        "Lights tab wraps upward to last light shortcut (lights_off)");
   hub.switchTab(1);
-  check(hub.tab == 2 && hub.activeShortcutIndex() == 9,
+  check(hub.tab == 2 && hub.activeShortcutIndex() == 12,
         "View/HUD tab begins at first view shortcut");
   hub.switchTab(1);
-  check(hub.tab == 3 && hub.activeShortcutIndex() == 15,
+  check(hub.tab == 3 && hub.activeShortcutIndex() == shortcutIndexPitLimiter,
         "Race tab begins at first race shortcut (pit_limiter)");
   hub.moveRow(-1);
-  check(hub.activeShortcutIndex() == 21, "Race tab wraps upward to vote_restart");
+  check(hub.activeShortcutIndex() == 37, "Race tab wraps upward to vote_end");
   hub.reset();
   check(hub.tab == 0, "reset returns hub to Quick tab while preserving category cursor positions");
 
@@ -1415,6 +1440,20 @@ int main() {
               inSimDefault.left >= 10000 && inSimDefault.right >= 7000 &&
               idleDefault.left == 0 && idleDefault.right == 0,
           "50% driving strength delivers tactile OutSim/InSim rumble while idle stays silent");
+    RumbleSample frontLockSample = cruise;
+    frontLockSample.throttle = 0.f;
+    frontLockSample.brake = 1.f;
+    frontLockSample.wheels[0].slip = 0;
+    frontLockSample.wheels[1].slip = 0;
+    frontLockSample.wheels[2].slip = 220;
+    frontLockSample.wheels[3].slip = 220;
+    DrivingRumble frontLockRumble;
+    frontLockRumble.update(frontLockSample, 160, 160, 100, RumbleMode::Balanced);
+    const auto frontLockTrig =
+        computeTriggerHaptics(frontLockRumble.lockup, frontLockRumble.rearSlipLevel, 100);
+    check(frontLockRumble.lockup > 0.1f && frontLockRumble.rearSlipLevel == 0.f &&
+              frontLockTrig.left > 0 && frontLockTrig.right == 0,
+          "front brake lockup drives left trigger without vibrating right throttle trigger");
     const MotorLevels steadyMotor{12000, 8000};
     check(!rumbleWriteDue(true, steadyMotor, {12300, 7900}, 20) &&
               rumbleWriteDue(true, steadyMotor, {12600, 8000}, 20) &&
@@ -2027,12 +2066,20 @@ int main() {
               std::string(ind.commandForShortcut(1, 14.2)) == "/press 0",
           "external keyboard indicator activation allows immediate gamepad toggle OFF");
 
+    // Explicit lights-off resets tracked indicators too.
+    ind.reset();
+    ind.commandForShortcut(2, 1.0);
+    check(std::string(ind.commandForShortcut(shortcutIndexLightsOff, 1.2)) == "/light all off" &&
+              ind.state == IndicatorState::Off &&
+              std::string(ind.commandForShortcut(2, 1.4)) == "/press 9",
+          "lights-all-off clears tracked indicator state");
+
     // Category jumping across Off -> Lights -> View/HUD -> Race & Pit.
     check(jumpDrivingShortcutCategory(drivingShortcutNone, 1) == 0 &&
-              jumpDrivingShortcutCategory(4, 1) == 9 &&
-              jumpDrivingShortcutCategory(12, 1) == 15 &&
-              jumpDrivingShortcutCategory(18, 1) == drivingShortcutNone &&
-              jumpDrivingShortcutCategory(drivingShortcutNone, -1) == 15,
+              jumpDrivingShortcutCategory(4, 1) == 12 &&
+              jumpDrivingShortcutCategory(15, 1) == 25 &&
+              jumpDrivingShortcutCategory(28, 1) == drivingShortcutNone &&
+              jumpDrivingShortcutCategory(drivingShortcutNone, -1) == 25,
           "jumpDrivingShortcutCategory steps cleanly across Off and all 3 categories");
 
     // Headlight flash state machine (pulse & restore).
@@ -2057,9 +2104,12 @@ int main() {
     const int pitLimIdx = findDrivingShortcutByKey(L"pit_limiter");
     check(enterPitsIdx >= 0 && resetCarIdx >= 0 && pitLimIdx == shortcutIndexPitLimiter &&
               findDrivingShortcutByKey(L"head_flash") == shortcutIndexHeadFlash &&
+              findDrivingShortcutByKey(L"live_settings") >= 0 &&
+              findDrivingShortcutByKey(L"hud_toggle") >= 0 &&
+              findDrivingShortcutByKey(L"auto_gears") >= 0 &&
               findDrivingShortcutByKey(L"ignition") >= 0 &&
               findDrivingShortcutByKey(L"msg_f1") == -2,
-          "core driving shortcuts resolve and removed shortcuts return unknown cleanly");
+          "core and expanded driving shortcuts resolve while removed ones return unknown");
     check(guard.checkOrArm(pitLimIdx, 1.0) &&
               !guard.checkOrArm(enterPitsIdx, 1.0) &&
               guard.checkOrArm(enterPitsIdx, 2.0) &&
@@ -2076,6 +2126,7 @@ int main() {
               drivingShortcutLiveActive(5, dlFullBeam, IndicatorState::Off) &&
               drivingShortcutLiveActive(6, dlFogFront, IndicatorState::Off) &&
               drivingShortcutLiveActive(7, dlFogRear, IndicatorState::Off) &&
+              drivingShortcutLiveActive(9, dlSidelights, IndicatorState::Off) &&
               drivingShortcutLiveActive(shortcutIndexPitLimiter, dlPitSpeed, IndicatorState::Off),
           "drivingShortcutLiveActive reports live ShowLights and indicator status accurately");
 
@@ -2145,6 +2196,152 @@ int main() {
     dirtyA.triggerDeadzone = 0.f;
     dirtyA.telemetryHud = true;
     check(dirtyA != dirtyB, "editing telemetryHud marks InputSettings dirty");
+    dirtyA.telemetryHud = false;
+    dirtyA.secondaryModifier = 1;
+    check(dirtyA != dirtyB, "changing secondaryModifier marks InputSettings dirty");
+    applyDrivingPreset(DrivingPreset::RoadGt, dirtyA);
+    check(dirtyA.secondaryModifier == 1,
+          "applyDrivingPreset preserves secondaryModifier preference");
+
+    // Universal 16-button secondary driving layer & ETS2-style stick shifting.
+    SecondaryLayerState secLayer;
+    constexpr std::uint16_t xiLb = 0x0100, xiRb = 0x0200, xiA = 0x1000, xiB = 0x2000,
+                              xiDpadUp = 0x0001;
+    constexpr unsigned diLb = 1u << 4, diRb = 1u << 5, diA = 1u << 0, diB = 1u << 1;
+    {
+      const auto offRes = secLayer.update(false, xiLb, diLb, xiLb | xiA, 0.f, 0.8f, 1.0);
+      check(offRes.virtualMask == 0 && offRes.suppressDirectInput == 0,
+            "secondary layer stays inactive when disabled");
+
+      // Clutch-safe pre-held test: holding A before LB preserves A unsuppressed for clutch.
+      secLayer.update(true, xiLb, diLb, xiA, 0.f, 0.f, 1.0);
+      const auto preRes = secLayer.update(true, xiLb, diLb, xiLb | xiA, 0.f, 0.75f, 1.1);
+      check((preRes.virtualMask & (1u << 0)) == 0 &&
+                (preRes.virtualMask & (1u << 12)) != 0 &&
+                (preRes.suppressDirectInput & diA) == 0 &&
+                (preRes.suppressDirectInput & diLb) != 0 &&
+                (preRes.suppressDirectInput & rightStickMask) != 0,
+            "pre-held button stays unsuppressed while modifier + RS Up fires virtual slot 12");
+      secLayer.update(true, xiLb, diLb, 0, 0.f, 0.f, 1.3);
+      secLayer.reset();
+
+      // Modifier + A + RB + D-pad Up activates virtual slots 0, 5, 8 and suppresses raw inputs.
+      secLayer.update(true, xiLb, diLb, xiLb, 0.f, 0.f, 2.0);
+      const auto comboRes =
+          secLayer.update(true, xiLb, diLb, xiLb | xiA | xiRb | xiDpadUp, 0.f, 0.f, 2.05);
+      check(comboRes.virtualMask == ((1u << 0) | (1u << 5) | (1u << 8)) &&
+                (comboRes.suppressDirectInput & (diLb | diA | diRb | drivingPovMask)) ==
+                    (diLb | diA | diRb | drivingPovMask),
+            "modifier + buttons/D-pad maps to virtual slots 0/5/8 and suppresses raw DirectInput");
+
+      // Releasing modifier before B drains raw B until B is physically released.
+      secLayer.reset();
+      secLayer.update(true, xiLb, diLb, xiLb, 0.f, 0.f, 3.0);
+      secLayer.update(true, xiLb, diLb, xiLb | xiB, 0.f, 0.f, 3.02);
+      const auto drainRes = secLayer.update(true, xiLb, diLb, xiB, 0.f, 0.f, 3.05);
+      const auto relRes = secLayer.update(true, xiLb, diLb, 0, 0.f, 0.f, 3.08);
+      check(drainRes.virtualMask == 0 && (drainRes.suppressDirectInput & diB) != 0 &&
+                (relRes.suppressDirectInput & diB) == 0,
+            "releasing modifier early drains held chord button until physically released");
+
+      // Dominant-axis guard rejects diagonal input and enforces 90ms flick pulse.
+      secLayer.reset();
+      secLayer.update(true, xiLb, diLb, xiLb, 0.f, 0.f, 4.0);
+      const auto diagRes = secLayer.update(true, xiLb, diLb, xiLb, 0.55f, 0.62f, 4.02);
+      const auto upRes = secLayer.update(true, xiLb, diLb, xiLb, 0.0f, 0.70f, 4.04);
+      const auto snapRes = secLayer.update(true, xiLb, diLb, 0, 0.0f, 0.30f, 4.07);
+      const auto expiredRes = secLayer.update(true, xiLb, diLb, 0, 0.0f, 0.0f, 4.14);
+      check(diagRes.virtualMask == 0 &&
+                upRes.virtualMask == (1u << 12) &&
+                snapRes.virtualMask == (1u << 12) &&
+                (snapRes.suppressDirectInput & rightStickMask) != 0 &&
+                expiredRes.virtualMask == 0 &&
+                (expiredRes.suppressDirectInput & rightStickMask) == 0,
+            "dominant-axis guard and 90ms minimum pulse handle fast stick flicks cleanly");
+
+      // Pressing modifier and chord button on the same frame still fires virtual chord.
+      secLayer.reset();
+      secLayer.update(true, xiLb, diLb, 0, 0.f, 0.f, 5.0);
+      const auto sameFrame = secLayer.update(true, xiLb, diLb, xiLb | xiA, 0.f, 0.f, 5.02);
+      check((sameFrame.virtualMask & (1u << 0)) != 0 &&
+                (sameFrame.suppressDirectInput & (diLb | diA)) == (diLb | diA),
+            "same-frame modifier + button activates secondary chord instead of leaking raw button");
+    }
+    const auto xinputSecReq = virtualButtonsRequest(0x0F55A55Au, true, 0);
+    const auto dsSecReq = virtualButtonsRequest(0x01234567u, false, 0x0ce6054c);
+    check(requestedVirtualButtons(xinputSecReq, true, 0) == 0x0F55A55Au &&
+              requestedVirtualButtons(xinputSecReq, false, 0x0ce6054c) == 0u &&
+              requestedVirtualButtons(dsSecReq, false, 0x0ce6054c) == 0x01234567u &&
+              requestedVirtualButtons(dsSecReq, false, 0x05c4054c) == 0u &&
+              virtualButtonsRequest(0u, true, 0) == 0u,
+          "virtualButtonsRequest encodes 28 virtual slots and isolates device IDs");
+
+    // Shared Quick + Secondary modifier D-pad filtering.
+    DrivingShortcutSlots partialSlots = defaultDrivingShortcutSlots;
+    partialSlots[4] = drivingShortcutNone; // Chord+Up unassigned
+    check(secondaryDpadMaskFilter(true, true, DrivingShortcutMode::DirectDpad,
+                                  defaultDrivingShortcutSlots) == 0xF0FFu &&
+              secondaryDpadMaskFilter(true, true, DrivingShortcutMode::ChordOnly,
+                                      partialSlots) == 0xF1FFu &&
+              secondaryDpadMaskFilter(false, true, DrivingShortcutMode::DirectDpad,
+                                      defaultDrivingShortcutSlots) == 0xFFFFu &&
+              secondaryDpadMaskFilter(true, false, DrivingShortcutMode::DirectDpad,
+                                      defaultDrivingShortcutSlots) == 0xFFFFu &&
+              secondaryDpadMaskFilter(true, true, DrivingShortcutMode::Off,
+                                      defaultDrivingShortcutSlots) == 0xFFFFu,
+          "secondaryDpadMaskFilter masks assigned chord D-pad slots cleanly while preserving unassigned/assignment states");
+
+    // Long-press layer (Tap vs Hold >= 0.32s) + InputSettings longPressMode dirty check.
+    dirtyA = dirtyB;
+    dirtyA.longPressMode = 1;
+    check(dirtyA != dirtyB, "changing longPressMode marks InputSettings dirty");
+    applyDrivingPreset(DrivingPreset::RoadGt, dirtyA);
+    check(dirtyA.longPressMode == 1, "applyDrivingPreset preserves longPressMode preference");
+
+    LongPressLayerState lpLayer;
+    check(lpLayer.update(false, 0xF000u, false, xiA, 1.0).holdVirtualMask == 0,
+          "long-press layer stays inactive when disabled");
+    // Short tap (< 0.32s) suppresses raw input while held, then replays physical tap for 90ms.
+    lpLayer.update(true, 0xF000u, false, 0, 1.9);
+    const auto lpDown = lpLayer.update(true, 0xF000u, false, xiA, 2.0);
+    const auto lpHoldWait = lpLayer.update(true, 0xF000u, false, xiA, 2.20);
+    const auto lpTapRel = lpLayer.update(true, 0xF000u, false, 0, 2.22);
+    const auto lpTapEnd = lpLayer.update(true, 0xF000u, false, 0, 2.33);
+    check(lpDown.holdVirtualMask == 0 && lpDown.tapPhysicalMask == 0 &&
+              (lpDown.suppressDirectInput & diA) != 0 &&
+              lpHoldWait.holdVirtualMask == 0 &&
+              lpTapRel.holdVirtualMask == 0 && lpTapRel.tapPhysicalMask == (1u << 0) &&
+              (lpTapRel.suppressDirectInput & diA) == 0 &&
+              lpTapEnd.tapPhysicalMask == 0,
+          "short tap (<0.32s) suppresses early edge then replays 90ms physical tap");
+    // Long press (>= 0.32s) fires virtual Hold+A without tapping physical A.
+    const auto lpStart = lpLayer.update(true, 0xF000u, false, xiA, 3.0);
+    const auto lpHeld = lpLayer.update(true, 0xF000u, false, xiA, 3.33);
+    const auto lpHeldRel = lpLayer.update(true, 0xF000u, false, 0, 3.36);
+    const auto lpHeldEnd = lpLayer.update(true, 0xF000u, false, 0, 3.46);
+    check(lpStart.holdVirtualMask == 0 &&
+              lpHeld.holdVirtualMask == (1u << 0) && lpHeld.tapPhysicalMask == 0 &&
+              (lpHeld.suppressDirectInput & diA) != 0 &&
+              lpHeldRel.holdVirtualMask == (1u << 0) && lpHeldRel.tapPhysicalMask == 0 &&
+              lpHeldEnd.holdVirtualMask == 0 && lpHeldEnd.tapPhysicalMask == 0,
+          "long press (>=0.32s) triggers virtual Hold+A cleanly without physical tap replay");
+    // blockNewPress=true (SecondaryModifier held) ignores new presses on eligible buttons.
+    const auto lpBlocked = lpLayer.update(true, 0xF000u, true, xiB, 4.0);
+    check(lpBlocked.holdVirtualMask == 0 && lpBlocked.suppressDirectInput == 0,
+          "long-press ignores button presses while SecondaryModifier is held");
+    // A button already held when enabling after reset or across modifier drop cannot emit phantom tap.
+    lpLayer.reset();
+    const auto lpPre = lpLayer.update(true, 0xF000u, false, xiA, 5.0);
+    const auto lpPreRel = lpLayer.update(true, 0xF000u, false, 0, 5.05);
+    check(lpPre.suppressDirectInput == 0 && lpPreRel.tapPhysicalMask == 0,
+          "button held during reset cannot replay phantom tap on release");
+    lpLayer.reset();
+    lpLayer.update(true, 0xF000u, false, 0, 6.0);
+    lpLayer.update(true, 0xF000u, true, xiB, 6.02);
+    const auto lpDrop = lpLayer.update(true, 0xF000u, false, xiB, 6.05);
+    const auto lpDropRel = lpLayer.update(true, 0xF000u, false, 0, 6.08);
+    check(lpDrop.suppressDirectInput == 0 && lpDropRel.tapPhysicalMask == 0,
+          "chord button still held after modifier release cannot arm phantom tap or Hold+B");
 
     // v0.12.1: per-car redline RPM & LED scaling.
     const float bf1Redline = float(carRedlineRadPerSec("BF1"));

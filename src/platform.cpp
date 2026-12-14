@@ -28,6 +28,8 @@ std::atomic<std::uint64_t> nativePedals{0};
 std::atomic<std::uint64_t> steeringAssist{0};
 std::atomic<std::uint64_t> steeringDeadzone{0};
 std::atomic<std::uint64_t> pedalConfig{0};
+std::atomic<std::uint64_t> secondaryLayerButtons{0};
+std::atomic<std::uint64_t> tapReplayButtons{0};
 std::atomic<bool> stopping{false};
 std::wstring path(const wchar_t *name) {
   wchar_t p[32768];
@@ -249,6 +251,7 @@ using SetProperty = HRESULT(STDMETHODCALLTYPE *)(void *, REFGUID,
 using GetProperty = HRESULT(STDMETHODCALLTYPE *)(void *, REFGUID, LPDIPROPHEADER);
 using EnumObjects = HRESULT(STDMETHODCALLTYPE *)(void *, LPDIENUMDEVICEOBJECTSCALLBACKA,
                                                  void *, DWORD);
+using GetCapabilities = HRESULT(STDMETHODCALLTYPE *)(void *, LPDIDEVCAPS);
 using ReleaseDevice = ULONG(STDMETHODCALLTYPE *)(void *);
 struct DeviceHooks {
   GetState state = nullptr;
@@ -256,6 +259,7 @@ struct DeviceHooks {
   SetFormat format = nullptr;
   SetProperty property = nullptr;
   GetProperty getProperty = nullptr;
+  GetCapabilities capabilities = nullptr;
   EnumObjects enumerate = nullptr;
   ReleaseDevice release = nullptr;
 };
@@ -279,8 +283,11 @@ struct GamepadFormat {
   GUID device{};
   DWORD vidpid = 0;
   DWORD size = 0;
+  DWORD nativeButtonCount = 0;
+  DWORD shiftButtonBase = 0;
   bool xinput = false;
   bool canSplitPedals = false, splitPedals = false;
+  bool virtualShiftLogged = false;
   bool rangesKnown = false;
   bool gateLogged = false;
   DrivingInputSample sample;
@@ -316,22 +323,60 @@ static bool hasPedalOffsets(const DIDATAFORMAT &format) {
   return sliders == 3;
 }
 
-struct PedalEnumeration {
+struct ObjectEnumeration {
   LPDIENUMDEVICEOBJECTSCALLBACKA callback;
   void *context = nullptr;
   bool nativeSlider = false, stopped = false;
+  int buttonOrdinal = 0;
+  int maxButtonIndex = -1;
 };
-static BOOL CALLBACK enumPedalProbe(const DIDEVICEOBJECTINSTANCEA *item, void *context) {
-  auto &state = *static_cast<PedalEnumeration *>(context);
+static BOOL CALLBACK enumObjectProbe(const DIDEVICEOBJECTINSTANCEA *item, void *context) {
+  auto &state = *static_cast<ObjectEnumeration *>(context);
   state.nativeSlider |= IsEqualGUID(item->guidType, GUID_Slider);
+  if (item->dwType & DIDFT_BUTTON) {
+    int idx = directInputButtonInstance(item->dwType, state.buttonOrdinal++);
+    if (item->dwOfs >= offsetof(DIJOYSTATE2, rgbButtons) &&
+        item->dwOfs < offsetof(DIJOYSTATE2, rgbButtons) + 128)
+      idx = std::max(idx, int(item->dwOfs - offsetof(DIJOYSTATE2, rgbButtons)));
+    if (idx >= 0 && idx < 128)
+      state.maxButtonIndex = std::max(state.maxButtonIndex, idx);
+  }
   const BOOL result = state.callback(item, state.context);
   state.stopped = result == DIENUM_STOP;
   return result;
 }
+static HRESULT STDMETHODCALLTYPE getCapabilitiesHook(void *obj, LPDIDEVCAPS caps) {
+  GetCapabilities original = nullptr;
+  auto table = *reinterpret_cast<void ***>(obj);
+  {
+    std::lock_guard<std::mutex> lock(hooksMutex);
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      original = found->second.capabilities;
+  }
+  if (!original || original == getCapabilitiesHook)
+    return DIERR_GENERIC;
+  const auto hr = original(obj, caps);
+  if (SUCCEEDED(hr) && caps && caps->dwSize >= sizeof(DIDEVCAPS_DX3)) {
+    std::lock_guard<std::mutex> lock(hooksMutex);
+    const auto gamepad = gamepads.find(obj);
+    if (gamepad != gamepads.end() && supportedGamepad(gamepad->second) &&
+        gamepad->second.nativeButtonCount > 0 &&
+        gamepad->second.nativeButtonCount <= 100) {
+      const DWORD base =
+          std::max(gamepad->second.shiftButtonBase, gamepad->second.nativeButtonCount);
+      if (base <= 100)
+        caps->dwButtons = std::max(
+            caps->dwButtons, std::min<DWORD>(base + totalVirtualButtonCount, 128));
+    }
+  }
+  return hr;
+}
 static HRESULT STDMETHODCALLTYPE enumObjectsHook(void *obj, LPDIENUMDEVICEOBJECTSCALLBACKA callback,
                                                  void *context, DWORD flags) {
   EnumObjects original = nullptr;
-  bool tryPedals = false;
+  bool tryPedals = false, tryShiftButtons = false;
+  DWORD nativeButtons = 0;
   auto table = *reinterpret_cast<void ***>(obj);
   {
     std::lock_guard<std::mutex> lock(hooksMutex);
@@ -339,38 +384,86 @@ static HRESULT STDMETHODCALLTYPE enumObjectsHook(void *obj, LPDIENUMDEVICEOBJECT
     if (found != deviceHooks.end())
       original = found->second.enumerate;
     const auto gamepad = gamepads.find(obj);
-    tryPedals = gamepad != gamepads.end() && gamepad->second.canSplitPedals &&
-                supportedGamepad(gamepad->second);
+    if (gamepad != gamepads.end() && supportedGamepad(gamepad->second)) {
+      tryPedals = gamepad->second.canSplitPedals;
+      nativeButtons = gamepad->second.nativeButtonCount;
+      tryShiftButtons = nativeButtons > 0 && nativeButtons <= 100;
+    }
   }
   if (!original || original == enumObjectsHook)
     return DIERR_GENERIC;
   const bool acceptsAxis = (flags == DIDFT_ALL || (flags & DIDFT_ABSAXIS)) &&
                           !(flags & (DIDFT_FFACTUATOR | DIDFT_FFEFFECTTRIGGER));
-  if (!tryPedals || !acceptsAxis || !callback)
+  const bool acceptsButton = (flags == DIDFT_ALL || (flags & DIDFT_BUTTON)) &&
+                            !(flags & (DIDFT_FFACTUATOR | DIDFT_FFEFFECTTRIGGER));
+  if (!callback || !((tryPedals && acceptsAxis) || (tryShiftButtons && acceptsButton)))
     return original(obj, callback, context, flags);
-  PedalEnumeration state{callback, context};
-  const auto hr = original(obj, enumPedalProbe, &state, flags);
-  if (SUCCEEDED(hr) && !state.stopped && !state.nativeSlider) {
-    bool first = false;
+  ObjectEnumeration state{callback, context};
+  const auto hr = original(obj, enumObjectProbe, &state, flags);
+  if (SUCCEEDED(hr) && !state.stopped && tryPedals && acceptsAxis && !state.nativeSlider) {
+    bool first = false, emitSlider = false;
     {
       std::lock_guard<std::mutex> lock(hooksMutex);
       const auto gamepad = gamepads.find(obj);
-      if (gamepad == gamepads.end() || !gamepad->second.canSplitPedals)
-        return hr;
-      first = !gamepad->second.splitPedals;
-      gamepad->second.splitPedals = true;
+      if (gamepad != gamepads.end() && gamepad->second.canSplitPedals) {
+        first = !gamepad->second.splitPedals;
+        gamepad->second.splitPedals = true;
+        emitSlider = true;
+      }
     }
-    // LFS registers both DIJOYSTATE2 slider positions from one GUID_Slider.
-    DIDEVICEOBJECTINSTANCEA slider{};
-    slider.dwSize = sizeof(slider);
-    slider.guidType = GUID_Slider;
-    slider.dwOfs = pedalOffsets[0];
-    slider.dwType = pedalObject;
-    slider.dwFlags = DIDOI_ASPECTPOSITION;
-    std::strcpy(slider.tszName, "LfsPad RT / LT");
-    callback(&slider, context);
-    if (first)
-      log("DirectInput split pedals: Slider 0=throttle, Slider 1=brake");
+    if (emitSlider) {
+      // LFS registers both DIJOYSTATE2 slider positions from one GUID_Slider.
+      DIDEVICEOBJECTINSTANCEA slider{};
+      slider.dwSize = sizeof(slider);
+      slider.guidType = GUID_Slider;
+      slider.dwOfs = pedalOffsets[0];
+      slider.dwType = pedalObject;
+      slider.dwFlags = DIDOI_ASPECTPOSITION;
+      std::strcpy(slider.tszName, "LfsPad RT / LT");
+      if (callback(&slider, context) == DIENUM_STOP)
+        state.stopped = true;
+      if (first)
+        log("DirectInput split pedals: Slider 0=throttle, Slider 1=brake");
+    }
+  }
+  if (SUCCEEDED(hr) && !state.stopped && tryShiftButtons && acceptsButton) {
+    const DWORD base = std::max<DWORD>(nativeButtons, DWORD(state.maxButtonIndex + 1));
+    if (base > 0 && base <= 100) {
+      bool firstShift = false;
+      {
+        std::lock_guard<std::mutex> lock(hooksMutex);
+        const auto gamepad = gamepads.find(obj);
+        if (gamepad == gamepads.end())
+          return hr;
+        gamepad->second.shiftButtonBase = base;
+        firstShift = !gamepad->second.virtualShiftLogged;
+        gamepad->second.virtualShiftLogged = true;
+      }
+      static constexpr const char *virtualNames[totalVirtualButtonCount] = {
+          "LfsPad Mod+A",      "LfsPad Mod+B",       "LfsPad Mod+X",
+          "LfsPad Mod+Y",      "LfsPad Mod+LB",      "LfsPad Mod+RB",
+          "LfsPad Mod+L3",     "LfsPad Mod+R3",      "LfsPad Mod+D-Up",
+          "LfsPad Mod+D-Down", "LfsPad Mod+D-Left",  "LfsPad Mod+D-Right",
+          "LfsPad Mod+RS Up",  "LfsPad Mod+RS Down", "LfsPad Mod+RS Left",
+          "LfsPad Mod+RS Right",
+          "LfsPad Hold+A",      "LfsPad Hold+B",      "LfsPad Hold+X",
+          "LfsPad Hold+Y",      "LfsPad Hold+LB",     "LfsPad Hold+RB",
+          "LfsPad Hold+L3",     "LfsPad Hold+R3",     "LfsPad Hold+D-Up",
+          "LfsPad Hold+D-Down", "LfsPad Hold+D-Left", "LfsPad Hold+D-Right"};
+      DIDEVICEOBJECTINSTANCEA modBtn{};
+      modBtn.dwSize = sizeof(modBtn);
+      modBtn.guidType = GUID_Button;
+      for (DWORD i = 0; i < totalVirtualButtonCount; ++i) {
+        modBtn.dwOfs = offsetof(DIJOYSTATE2, rgbButtons) + base + i;
+        modBtn.dwType = DIDFT_PSHBUTTON | DIDFT_MAKEINSTANCE(base + i);
+        std::strcpy(modBtn.tszName, virtualNames[i]);
+        if (callback(&modBtn, context) == DIENUM_STOP)
+          break;
+      }
+      if (firstShift)
+        log("DirectInput virtual buttons: %lu..%lu (%u virtual buttons)",
+            base, base + totalVirtualButtonCount - 1, totalVirtualButtonCount);
+    }
   }
   return hr;
 }
@@ -453,9 +546,13 @@ static bool filterControl(const Control &control, bool buttons, bool axes,
 static GamepadFormat describeFormat(const DIDATAFORMAT &format, const GamepadFormat &device) {
   GamepadFormat result;
   result.size = format.dwDataSize;
+  result.nativeButtonCount = device.nativeButtonCount;
+  result.shiftButtonBase = device.shiftButtonBase;
   result.device = device.device;
   result.vidpid = device.vidpid;
   result.xinput = device.xinput;
+  result.splitPedals = device.splitPedals;
+  result.virtualShiftLogged = device.virtualShiftLogged;
   const bool knownButtons = !device.xinput && knownPlayStationButtonLayout(device.vidpid);
   int buttonOrdinal = 0;
   for (DWORD i = 0; i < format.dwNumObjs; ++i) {
@@ -562,10 +659,21 @@ static HRESULT STDMETHODCALLTYPE propertyHook(void *obj, REFGUID property,
   return hr;
 }
 
-static void readAxisRanges(void *obj, GetProperty getProperty, GamepadFormat &format) {
-  if (!getProperty)
-    return;
-  for (auto &control : format.controls) {
+static bool ensureAxisRanges(void *obj, GetProperty getProperty,
+                             std::unique_lock<std::mutex> &lock) {
+  auto it = gamepads.find(obj);
+  if (it == gamepads.end())
+    return false;
+  if (it->second.rangesKnown)
+    return true;
+  if (!getProperty) {
+    it->second.rangesKnown = true;
+    return true;
+  }
+  std::vector<Control> controlsCopy = it->second.controls;
+  const std::size_t expectedSize = controlsCopy.size();
+  lock.unlock();
+  for (auto &control : controlsCopy) {
     if (control.kind != ControlKind::CenteredAxis)
       continue;
     DIPROPRANGE range{
@@ -580,7 +688,15 @@ static void readAxisRanges(void *obj, GetProperty getProperty, GamepadFormat &fo
     control.maximum = control.rangeAvailable ? range.lMax : 65535;
     control.neutral = DWORD(axisCenter(control.minimum, control.maximum));
   }
-  format.rangesKnown = true;
+  lock.lock();
+  it = gamepads.find(obj);
+  if (it == gamepads.end())
+    return false;
+  if (!it->second.rangesKnown && it->second.controls.size() == expectedSize) {
+    it->second.controls = std::move(controlsCopy);
+    it->second.rangesKnown = true;
+  }
+  return true;
 }
 
 static void applySteeringResponse(unsigned char *value, const Control &control,
@@ -656,24 +772,51 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
 #endif
   const auto steer = steeringAssist.load();
   const auto dzReq = steeringDeadzone.load();
+  const auto secReq = secondaryLayerButtons.load();
+  const auto tapReq = tapReplayButtons.load();
   if (SUCCEEDED(hr) && data) {
-    std::lock_guard<std::mutex> lock(hooksMutex);
+    std::unique_lock<std::mutex> lock(hooksMutex);
     auto gamepad = gamepads.find(obj);
     if (gamepad == gamepads.end())
       return hr;
-    auto &format = gamepad->second;
-    if (!supportedGamepad(format))
+    auto *formatPtr = &gamepad->second;
+    if (!supportedGamepad(*formatPtr))
       return hr;
-    auto response = requestedSteering(steer, format.xinput, format.vidpid);
-    response.deadzone = requestedSteeringDeadzone(dzReq, format.xinput, format.vidpid);
-    if (!(axes || buttons || quick || observe || format.splitPedals || testPov < 36000 ||
-          response.active()))
+    auto response = requestedSteering(steer, formatPtr->xinput, formatPtr->vidpid);
+    response.deadzone = requestedSteeringDeadzone(dzReq, formatPtr->xinput, formatPtr->vidpid);
+    if (!(axes || buttons || quick || observe || formatPtr->splitPedals || testPov < 36000 ||
+          response.active() || secReq || tapReq))
       return hr;
+    if ((observe || axes || response.active() ||
+         (quick & (rightStickMask | triggerAxisMask | leftStickMask))) &&
+        !formatPtr->rangesKnown && formatPtr->size == size && !formatPtr->controls.empty()) {
+      if (!ensureAxisRanges(obj, rangeGetter, lock))
+        return hr;
+      gamepad = gamepads.find(obj);
+      if (gamepad == gamepads.end() || !supportedGamepad(gamepad->second))
+        return hr;
+      formatPtr = &gamepad->second;
+      response = requestedSteering(steer, formatPtr->xinput, formatPtr->vidpid);
+      response.deadzone = requestedSteeringDeadzone(dzReq, formatPtr->xinput, formatPtr->vidpid);
+    }
+    auto &format = *formatPtr;
+    unsigned tapDiMask = 0;
+    unsigned tapPov = 0xffffffff;
+    if (tapReq && !axes && !buttons) {
+      const std::uint32_t tapMask = requestedVirtualButtons(tapReq, format.xinput, format.vidpid);
+      static constexpr unsigned tapDiBits[8]{
+          1u << 0, 1u << 1, 1u << 2, 1u << 3, 1u << 4, 1u << 5, 1u << 8, 1u << 9};
+      for (int i = 0; i < 8; ++i)
+        if (tapMask & (1u << i))
+          tapDiMask |= tapDiBits[i];
+      static constexpr unsigned povAngles[4]{0u, 18000u, 27000u, 9000u};
+      for (int d = 0; d < 4; ++d)
+        if (tapMask & (1u << (8 + d))) {
+          tapPov = povAngles[d];
+          break;
+        }
+    }
     if (format.size == size && !format.controls.empty()) {
-      if ((observe || axes || response.active() ||
-           (quick & (rightStickMask | triggerAxisMask | leftStickMask))) &&
-          !format.rangesKnown)
-        readAxisRanges(obj, rangeGetter, format);
       DrivingInputSample sample;
       if (observe) {
         sample.tick = GetTickCount64();
@@ -692,6 +835,8 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
           }
           if (filtered)
             *dest = 0;
+          else if (!axes && !buttons && (control.quickMask & tapDiMask))
+            *dest = 0x80;
           if (observe && (*dest & 0x80))
             sample.buttonsDown |= mask;
         } else {
@@ -704,11 +849,15 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
           }
           if (filtered)
             std::memcpy(dest, &control.neutral, sizeof(control.neutral));
-          else if (control.kind == ControlKind::Pov && testPov < 36000 &&
-                   control.offset == offsetof(DIJOYSTATE2, rgdwPOV))
-            std::memcpy(dest, &testPov, sizeof(testPov));
           else
             applySteeringResponse(dest, control, response);
+          if (control.kind == ControlKind::Pov &&
+              control.offset == offsetof(DIJOYSTATE2, rgdwPOV)) {
+            if (testPov < 36000)
+              std::memcpy(dest, &testPov, sizeof(testPov));
+            else if (!axes && !buttons && tapPov < 36000)
+              std::memcpy(dest, &tapPov, sizeof(tapPov));
+          }
           if (!observe)
             continue;
           if (control.kind == ControlKind::Pov && !sample.povAvailable) {
@@ -732,6 +881,19 @@ static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
       }
       if (format.splitPedals)
         writePedals(format, data, axes || (quick & triggerAxisMask), sample);
+      if (secReq && !axes && !buttons &&
+          format.size >= offsetof(DIJOYSTATE2, rgbButtons) + 32) {
+        const std::uint32_t mask = requestedVirtualButtons(secReq, format.xinput, format.vidpid);
+        const DWORD base =
+            format.shiftButtonBase ? format.shiftButtonBase : format.nativeButtonCount;
+        if (mask && base > 0 && base <= 100 &&
+            offsetof(DIJOYSTATE2, rgbButtons) + base + totalVirtualButtonCount <= format.size) {
+          auto *bytes = static_cast<unsigned char *>(data);
+          for (DWORD i = 0; i < totalVirtualButtonCount; ++i)
+            if (mask & (1u << i))
+              bytes[offsetof(DIJOYSTATE2, rgbButtons) + base + i] = 0x80;
+        }
+      }
       if (observe)
         format.sample = sample;
       if (axes && !format.gateLogged) {
@@ -767,7 +929,7 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
   if (SUCCEEDED(hr) && (axes || buttons || quick || steer || dzReq) && count && data &&
       (size == sizeof(DIDEVICEOBJECTDATA) ||
        size == sizeof(DIDEVICEOBJECTDATA_DX3))) {
-    std::lock_guard<std::mutex> lock(hooksMutex);
+    std::unique_lock<std::mutex> lock(hooksMutex);
     auto gamepad = gamepads.find(obj);
     if (gamepad == gamepads.end() || !supportedGamepad(gamepad->second))
       return hr;
@@ -775,13 +937,22 @@ static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
       *count = 0;
       return hr;
     }
-    auto &format = gamepad->second;
-    auto response = requestedSteering(steer, format.xinput, format.vidpid);
-    response.deadzone = requestedSteeringDeadzone(dzReq, format.xinput, format.vidpid);
+    auto *formatPtr = &gamepad->second;
+    auto response = requestedSteering(steer, formatPtr->xinput, formatPtr->vidpid);
+    response.deadzone = requestedSteeringDeadzone(dzReq, formatPtr->xinput, formatPtr->vidpid);
     if (!buttons && !quick && !response.active())
       return hr;
-    if (response.active() && !format.rangesKnown)
-      readAxisRanges(obj, rangeGetter, format);
+    if (response.active() && !formatPtr->rangesKnown) {
+      if (!ensureAxisRanges(obj, rangeGetter, lock))
+        return hr;
+      gamepad = gamepads.find(obj);
+      if (gamepad == gamepads.end() || !supportedGamepad(gamepad->second))
+        return hr;
+      formatPtr = &gamepad->second;
+      response = requestedSteering(steer, formatPtr->xinput, formatPtr->vidpid);
+      response.deadzone = requestedSteeringDeadzone(dzReq, formatPtr->xinput, formatPtr->vidpid);
+    }
+    auto &format = *formatPtr;
     auto events = static_cast<unsigned char *>(data);
     const auto &controls = format.controls;
     DWORD out = 0;
@@ -841,6 +1012,9 @@ static HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
     // Fallback for XInput drivers that omit the IG_ path marker.
     const bool hasId = SUCCEEDED(dev->GetProperty(DIPROP_VIDPID, &vid.diph));
     xinput |= hasId && vid.dwData == 0xC21F046D;
+    DIDEVCAPS caps{};
+    caps.dwSize = sizeof(caps);
+    const bool hasCaps = SUCCEEDED(dev->GetCapabilities(&caps));
     auto table = *reinterpret_cast<void ***>(*out);
     std::lock_guard<std::mutex> l(hooksMutex);
     gamepads.erase(*out);
@@ -849,6 +1023,8 @@ static HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
       format.device = guid;
       format.xinput = xinput;
       format.vidpid = hasId ? vid.dwData : 0;
+      if (hasCaps && caps.dwButtons > 0 && caps.dwButtons <= 100)
+        format.nativeButtonCount = caps.dwButtons;
     }
     auto &deviceEntry = deviceHooks[table];
     bool hooked = false;
@@ -856,6 +1032,7 @@ static HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
     hooked |= hookVtableSlot(table + 10, dataHook, deviceEntry.data, patch);
     hooked |= hookVtableSlot(table + 11, formatHook, deviceEntry.format, patch);
     hooked |= hookVtableSlot(table + 6, propertyHook, deviceEntry.property, patch);
+    hooked |= hookVtableSlot(table + 3, getCapabilitiesHook, deviceEntry.capabilities, patch);
     hooked |= hookVtableSlot(table + 2, releaseDeviceHook, deviceEntry.release, patch);
     if (hooks.ansi) {
       hooked |= hookVtableSlot(table + 4, enumObjectsHook, deviceEntry.enumerate, patch);
@@ -1148,6 +1325,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, void *) {
     pad::steeringAssist.store(0);
     pad::steeringDeadzone.store(0);
     pad::pedalConfig.store(0);
+    pad::secondaryLayerButtons.store(0);
+    pad::tapReplayButtons.store(0);
   }
   return TRUE;
 }

@@ -177,11 +177,10 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
     }
     ListKind kind = ListKind::None;
     const bool active = profile.selectedColour && n.colour == uintptr_t(imageBase) + profile.selectedColour;
-    const bool optionsTab = nativeOptions::isCategory(n) ||
-                           (profile.optionsWindow &&
+    const bool optionsTab = profile.optionsWindow &&
                             n.owner == uintptr_t(imageBase) + profile.optionsWindow &&
                             hasCallback(n, profile.optionsNativeSelect) && n.type == 4 &&
-                            n.value >= 1 && n.value <= 9);
+                            n.value >= 1 && n.value <= 9;
     if (optionsTab && (active || optionsInitial < 0))
       optionsInitial = int(items.size());
     // LT+RT is a real pedal input while the native Axes / FF page is active.
@@ -451,10 +450,24 @@ POINT moveMenuCursor(float rx, float ry, float width, float height, float dt,
   POINT p{};
   GetCursorPos(&p);
   ScreenToClient(window, &p);
+  static float accX = 0.f, accY = 0.f;
+  static bool hasLast = false;
+  static LONG lastX = 0, lastY = 0;
+  if ((!rx && !ry) || !hasLast || p.x != lastX || p.y != lastY)
+    accX = accY = 0.f;
   const int initialHovered = hoverAssist ? itemAtPoint(float(p.x), float(p.y), width, height) : -1;
   const float speed = cfg.cursorSpeed * cursorSpeedScale(initialHovered >= 0);
-  p.x = LONG(std::clamp(p.x + rx * speed * dt, 0.f, width - 1));
-  p.y = LONG(std::clamp(p.y - ry * speed * dt, 0.f, height - 1));
+  accX += rx * speed * dt;
+  accY -= ry * speed * dt;
+  const LONG stepX = LONG(std::trunc(accX));
+  const LONG stepY = LONG(std::trunc(accY));
+  accX -= float(stepX);
+  accY -= float(stepY);
+  p.x = std::clamp(p.x + stepX, 0L, LONG(std::max(1.f, width)) - 1);
+  p.y = std::clamp(p.y + stepY, 0L, LONG(std::max(1.f, height)) - 1);
+  hasLast = true;
+  lastX = p.x;
+  lastY = p.y;
   const int hovered = hoverAssist ? itemAtPoint(float(p.x), float(p.y), width, height) : -1;
   if (hoveredOut)
     *hoveredOut = hovered;
@@ -467,7 +480,7 @@ POINT moveMenuCursor(float rx, float ry, float width, float height, float dt,
   }
   ImGui::GetForegroundDrawList()->AddCircle({float(p.x), float(p.y)}, 8,
                                             IM_COL32(70, 255, 205, 255), 0, 2);
-  if ((rx || ry) && GetForegroundWindow() == window) {
+  if ((stepX || stepY) && GetForegroundWindow() == window) {
     POINT screen = p;
     ClientToScreen(window, &screen);
     moveSyntheticCursor(screen.x, screen.y);

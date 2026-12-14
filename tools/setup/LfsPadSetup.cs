@@ -222,6 +222,7 @@ namespace LfsPadSetup
         private bool searching = true;
         private bool lastActionUninstall;
         private bool lastActionUpdate;
+        private InstallOutcome lastOutcome = InstallOutcome.Installed;
         private bool gameRunning;
         private bool syncLangCombo;
         private string detectedFolder;
@@ -798,13 +799,15 @@ namespace LfsPadSetup
             {
                 doneTitleLabel.Text = lastActionUninstall
                     ? Ui.T("LfsPad kaldırıldı", "LfsPad uninstalled")
-                    : (lastActionUpdate ? Ui.T("LfsPad güncellendi", "LfsPad updated") : Ui.T("LfsPad kuruldu", "LfsPad installed"));
+                    : (lastOutcome == InstallOutcome.AlreadyInstalled
+                        ? Ui.T("LfsPad zaten güncel", "LfsPad is already up to date")
+                        : (lastActionUpdate ? Ui.T("LfsPad güncellendi", "LfsPad updated") : Ui.T("LfsPad kuruldu", "LfsPad installed")));
                 doneMessageLabel.Text = finishedMessage;
                 doneHintLabel.Text = lastActionUninstall
                     ? Ui.T("Oyun klasöründeki yedek dosyalar geri yüklendi. İstediğiniz zaman bu kurulum aracıyla yeniden kurabilirsiniz.",
                            "Backed-up files in your game folder were restored. You can reinstall anytime with this setup.")
-                    : Ui.T("Live for Speed açıldığında Seçenekler → LfsPad sayfasına girin veya menüde LT + RT tuşlarını 350 ms basılı tutun.",
-                           "Launch Live for Speed and open Options → LfsPad, or hold LT + RT for 350 ms in menus.");
+                    : Ui.T("Live for Speed açıldığında Seçenekler → Kontroller → Gamepad sekmesinden tüm kol ve sürüş ayarlarını yapabilirsiniz (ek ayarlar Görünüm ve Diğer sekmelerindedir).",
+                           "Launch Live for Speed and open Options → Controls → Gamepad for controller and driving settings (extra toggles live under Display and Misc).");
                 launchCheck.Text = Ui.T("Kapatırken Live for Speed'i başlat", "Launch Live for Speed on exit");
             }
 
@@ -923,8 +926,9 @@ namespace LfsPadSetup
                 view = ViewState.Working;
                 RefreshActions();
                 UseWaitCursor = true;
-                string result = await Task.Run(() => RunOperation(root, uninstall));
-                finishedMessage = result;
+                InstallResult result = await Task.Run(() => RunOperation(root, uninstall));
+                lastOutcome = result.Outcome;
+                finishedMessage = result.Message;
                 view = ViewState.Finished;
                 RefreshActions();
                 primaryBtn.Focus();
@@ -1059,8 +1063,8 @@ namespace LfsPadSetup
             {
                 var runningBanner = new Label
                 {
-                    Text = Ui.T("Live for Speed şu an açık — Onar ve Yedekten Yükle için oyunu kapatın.",
-                                "Live for Speed is running — close it to repair or restore config."),
+                    Text = Ui.T("Live for Speed şu an açık — Onarım için oyunu kapatın.",
+                                "Live for Speed is running — close it to repair."),
                     Dock = DockStyle.Top,
                     Height = 26,
                     Padding = new Padding(12, 5, 12, 0),
@@ -1194,13 +1198,13 @@ namespace LfsPadSetup
             }
         }
 
-        private static string RunOperation(string root, bool uninstall)
+        private static InstallResult RunOperation(string root, bool uninstall)
         {
             if (root.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || root.Contains("\""))
                 throw new InvalidOperationException(Ui.T("Oyun klasörünün yolu geçersiz.", "The game folder path is invalid."));
             if (uninstall)
-                return LfsPadInstaller.Uninstall(root, Ui.English).Message;
-            return LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.English, false).Message;
+                return LfsPadInstaller.Uninstall(root, Ui.English);
+            return LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.English, false);
         }
     }
 }

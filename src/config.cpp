@@ -12,6 +12,22 @@ void loadConfig() {
                            _countof(language), ini.c_str());
   cfg = Config{};
   cfg.language = parseLanguage(language);
+  {
+    const std::wstring cfgPath = path(L"cfg.txt");
+    HANDLE f = CreateFileW(cfgPath.c_str(), GENERIC_READ,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f != INVALID_HANDLE_VALUE) {
+      std::string buf(65536, '\0');
+      DWORD readBytes = 0;
+      if (ReadFile(f, buf.data(), DWORD(buf.size()), &readBytes, nullptr) && readBytes > 0) {
+        Language cfgLang = cfg.language;
+        if (tryParseLfsCfgLanguage(std::string_view(buf.data(), readBytes), cfgLang))
+          cfg.language = cfgLang;
+      }
+      CloseHandle(f);
+    }
+  }
   cfg.autoUpdate =
       GetPrivateProfileIntW(L"General", L"AutoUpdate", 1, ini.c_str()) != 0;
   cfg.slot = std::clamp(
@@ -31,7 +47,7 @@ void loadConfig() {
   for (int i = 0; i < int(cfg.bindings.size()); ++i)
     rebind(cfg.bindings, i,
            std::clamp(get(bindingKeys[i], defaults.bindings[i]), 0, int(physical.size()) - 1));
-  cfg.quickButton = std::clamp(get(L"QuickMenu", 1), 0, 3);
+  cfg.quickButton = std::clamp(get(L"QuickMenu", 1), 0, int(quickMasks.size()) - 1);
   cfg.controllerIcons = get(L"ControllerIcons", 1) != 0;
   const int tel = get(L"TelemetryHud", -1);
   if (tel >= 0) {
@@ -48,6 +64,14 @@ void loadConfig() {
   cfg.brakeCurve = PedalCurve(std::clamp(get(L"BrakeCurve", 0), 0, 2));
   cfg.triggerDeadzone = std::clamp(get(L"TriggerDeadzonePercent", 0), 0, 15) / 100.f;
   cfg.brakeAssist = get(L"BrakeAssist", 0) != 0;
+  {
+    const int secMod = get(L"SecondaryModifier", -1);
+    if (secMod >= 0)
+      cfg.secondaryModifier = std::clamp(secMod, 0, int(secondaryModMasks.size()) - 1);
+    else
+      cfg.secondaryModifier = get(L"StickShift", 0) != 0 ? 1 : 0;
+  }
+  cfg.longPressMode = std::clamp(get(L"LongPressMode", 0), 0, 2);
   cfg.triggerFeedback = get(L"TriggerFeedback", 1) != 0;
   cfg.gamepadLed = get(L"GamepadLed", 1) != 0;
   cfg.drivingShortcutsMode =
@@ -59,7 +83,6 @@ void loadConfig() {
     if (length > 0 && length < _countof(drivingRaw) - 1)
       cfg.drivingShortcuts = parseDrivingShortcutSlots(drivingRaw);
   }
-  savedCfg = cfg;
   inputSlot = cfg.slot;
 }
 
@@ -87,6 +110,8 @@ bool saveConfig() {
   put(L"BrakeCurve", int(cfg.brakeCurve));
   put(L"TriggerDeadzonePercent", int(cfg.triggerDeadzone * 100 + .5f));
   put(L"BrakeAssist", cfg.brakeAssist);
+  put(L"SecondaryModifier", cfg.secondaryModifier);
+  put(L"LongPressMode", cfg.longPressMode);
   put(L"TriggerFeedback", cfg.triggerFeedback);
   put(L"GamepadLed", cfg.gamepadLed);
   put(L"DrivingShortcutsMode", int(cfg.drivingShortcutsMode));
@@ -96,8 +121,6 @@ bool saveConfig() {
           L"Input", L"DrivingShortcuts",
           formatDrivingShortcutSlots(cfg.drivingShortcuts).c_str(), ini.c_str()))
     inputSaved = false;
-  if (inputSaved)
-    savedCfg = cfg;
   return inputSaved;
 }
 } // namespace pad

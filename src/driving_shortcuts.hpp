@@ -32,8 +32,8 @@ struct DrivingShortcut {
 
 inline constexpr int drivingShortcutNone = -1;
 
-inline constexpr std::array<DrivingShortcut, 22> drivingShortcuts{{
-    // Lights (0..8)
+inline constexpr std::array<DrivingShortcut, 38> drivingShortcuts{{
+    // Lights (0..11)
     {"ind_left", {"Sol sinyal", "Left indicator"}, "7", "/press 7", DrivingShortcutCategory::Lights, false},
     {"ind_right", {"Sağ sinyal", "Right indicator"}, "8", "/press 8", DrivingShortcutCategory::Lights, false},
     {"ind_hazard", {"Dörtlüler", "Hazard lights"}, "9", "/press 9", DrivingShortcutCategory::Lights, false},
@@ -43,27 +43,44 @@ inline constexpr std::array<DrivingShortcut, 22> drivingShortcuts{{
     {"fog_front", {"Ön sis farları", "Front fog lights"}, "/light", "/light ffog toggle", DrivingShortcutCategory::Lights, false},
     {"fog_rear", {"Arka sis farı", "Rear fog light"}, "/light", "/light rfog toggle", DrivingShortcutCategory::Lights, false},
     {"head_flash", {"Selektör (far yak)", "Headlight flash"}, "Flash", "/light head high", DrivingShortcutCategory::Lights, false},
+    {"head_side", {"Park lambaları", "Sidelights"}, "/light", "/light head side", DrivingShortcutCategory::Lights, false},
+    {"extra_light", {"Ek ışık", "Extra light"}, "/light", "/light extra toggle", DrivingShortcutCategory::Lights, false},
+    {"lights_off", {"Tüm ışıkları kapat", "All lights off"}, "/light", "/light all off", DrivingShortcutCategory::Lights, false},
 
-    // View & HUD (9..14)
+    // View & HUD (12..24)
     {"camera", {"Görüş / Kamera", "Change view"}, "V", "/press v", DrivingShortcutCategory::ViewHud, false},
     {"mirror", {"Ayna modu", "Mirror mode"}, "Shift+M", "/shift m", DrivingShortcutCategory::ViewHud, false},
+    {"live_settings", {"Canlı araç ayarları", "Live car settings"}, "F11", "/press f11", DrivingShortcutCategory::ViewHud, false},
     {"pit_info", {"Pit talimatları", "Pit instructions"}, "F12", "/press f12", DrivingShortcutCategory::ViewHud, false},
     {"tyre_temp", {"Lastik sıcaklıkları", "Tyre temperatures"}, "F9", "/press f9", DrivingShortcutCategory::ViewHud, false},
     {"damage", {"Hasar göstergesi", "Damage display"}, "F10", "/press f10", DrivingShortcutCategory::ViewHud, false},
+    {"forces_view", {"Kuvvet görünümü", "Forces view"}, "F", "/press f", DrivingShortcutCategory::ViewHud, false},
+    {"suspension_view", {"Süspansiyon görünümü", "Suspension view"}, "Shift+L", "/shift l", DrivingShortcutCategory::ViewHud, false},
     {"names", {"Sürücü isimleri", "Driver names"}, "N", "/press n", DrivingShortcutCategory::ViewHud, false},
+    {"race_positions", {"Sıralama paneli", "Race positions"}, "Ctrl+Tab", "/ctrl tab", DrivingShortcutCategory::ViewHud, false},
+    {"hud_toggle", {"Tüm HUD gizle/göster", "Toggle all HUD"}, "Shift+F", "/shift f", DrivingShortcutCategory::ViewHud, false},
+    {"free_view", {"Serbest kamera", "Free view"}, "Shift+U", "/shift u", DrivingShortcutCategory::ViewHud, false},
+    {"screenshot", {"Ekran görüntüsü", "Save screenshot"}, "Ctrl+S", "/ctrl s", DrivingShortcutCategory::ViewHud, false},
 
-    // Race & Pit (15..21)
+    // Race & Pit (25..37)
     {"pit_limiter", {"Pit hız sınırlayıcı", "Pit speed limiter"}, "L", "/press l", DrivingShortcutCategory::RaceSystem, false},
     {"ignition", {"Kontak / Motor", "Ignition / Engine"}, "I", "/press i", DrivingShortcutCategory::RaceSystem, false},
+    {"auto_gears", {"Oto / Manuel vites", "Auto / manual gears"}, "Shift+G", "/shift g", DrivingShortcutCategory::RaceSystem, false},
+    {"chat_open", {"Sohbet aç", "Open chat"}, "T", "/press t", DrivingShortcutCategory::RaceSystem, false},
+    {"chat_history", {"Sohbet geçmişi", "Chat history"}, "H", "/press h", DrivingShortcutCategory::RaceSystem, false},
+    {"sound_toggle", {"Sesi aç / kapat", "Sound on / off"}, "Shift+N", "/shift n", DrivingShortcutCategory::RaceSystem, false},
     {"enter_pits", {"Pite dön / Garaj", "Enter pits / garage"}, "Shift+P", "/shift p", DrivingShortcutCategory::RaceSystem, true},
     {"join_race", {"Yarışa katıl", "Join race"}, "Shift+J", "/shift j", DrivingShortcutCategory::RaceSystem, false},
     {"reset_car", {"Aracı sıfırla", "Reset car"}, "Space", "/press space", DrivingShortcutCategory::RaceSystem, true},
     {"spectate", {"İzleyiciye geç", "Spectate"}, "Shift+S", "/shift s", DrivingShortcutCategory::RaceSystem, true},
     {"vote_restart", {"Yeniden başlat oyu", "Vote restart"}, "Shift+R", "/shift r", DrivingShortcutCategory::RaceSystem, true},
+    {"vote_qualify", {"Sıralama turu oyu", "Vote qualify"}, "Shift+Q", "/shift q", DrivingShortcutCategory::RaceSystem, true},
+    {"vote_end", {"Yarışı bitir oyu", "Vote end race"}, "Shift+X", "/shift x", DrivingShortcutCategory::RaceSystem, true},
 }};
 
 inline constexpr int shortcutIndexHeadFlash = 8;
-inline constexpr int shortcutIndexPitLimiter = 15;
+inline constexpr int shortcutIndexLightsOff = 11;
+inline constexpr int shortcutIndexPitLimiter = 25;
 
 inline constexpr std::uint32_t dlFullBeam = 1u << 1;
 inline constexpr std::uint32_t dlPitSpeed = 1u << 3;
@@ -81,9 +98,9 @@ struct DrivingShortcutCategoryRange {
 };
 
 inline constexpr std::array<DrivingShortcutCategoryRange, 3> drivingShortcutCategories{{
-    {{"Işıklar", "Lights"}, 0, 9},
-    {{"Görüş / HUD", "View / HUD"}, 9, 6},
-    {{"Yarış ve Pit", "Race & Pit"}, 15, 7},
+    {{"Işıklar", "Lights"}, 0, 12},
+    {{"Görüş / HUD", "View / HUD"}, 12, 13},
+    {{"Yarış ve Pit", "Race & Pit"}, 25, 13},
 }};
 
 // Slots 0..3: Direct D-pad (Up, Down, Left, Right)
@@ -193,6 +210,18 @@ inline int resolveDrivingShortcutTrigger(DrivingShortcutMode mode,
   return slotIndex;
 }
 
+inline std::uint16_t secondaryDpadMaskFilter(bool sharedButton, bool onTrackShortcutsActive,
+                                             DrivingShortcutMode mode,
+                                             const DrivingShortcutSlots &slots) {
+  std::uint16_t keep = 0xFFFFu;
+  if (!sharedButton || !onTrackShortcutsActive || mode == DrivingShortcutMode::Off)
+    return keep;
+  for (int d = 0; d < 4; ++d)
+    if (slots[4 + d] >= 0 && slots[4 + d] < int(drivingShortcuts.size()))
+      keep &= std::uint16_t(~(1u << (8 + d)));
+  return keep;
+}
+
 struct QuickHubState {
   static constexpr int tabCount = 4; // 0: Quick stick, 1: Lights, 2: View/HUD, 3: Race
   int tab = 0;
@@ -268,7 +297,7 @@ struct IndicatorToggleTracker {
     else if (shortcutIndex == 2)
       target = IndicatorState::Hazard;
     else {
-      if (shortcutIndex == 3) { // ind_off
+      if (shortcutIndex == 3 || shortcutIndex == shortcutIndexLightsOff) {
         state = IndicatorState::Off;
         lastSeenL = lastSeenR = -10.0;
         lastCommandAt = now;
@@ -363,6 +392,7 @@ inline bool drivingShortcutLiveActive(int shortcutIndex, std::uint32_t showLight
   case 5: return (showLights & dlFullBeam) != 0;
   case 6: return (showLights & dlFogFront) != 0;
   case 7: return (showLights & dlFogRear) != 0;
+  case 9: return (showLights & dlSidelights) != 0;
   case shortcutIndexPitLimiter: return (showLights & dlPitSpeed) != 0;
   default: return false;
   }

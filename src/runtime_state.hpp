@@ -39,9 +39,6 @@ enum class OverlayClick {
   None,
   UpdateAccept,
   UpdateLater,
-  UnsavedSave,
-  UnsavedDiscard,
-  UnsavedStay,
   KeyboardFirst
 };
 struct OverlayTarget {
@@ -103,18 +100,15 @@ enum PadButton {
 };
 enum SettingRow {
   controllerSetting,
-  languageSetting,
-  controllerIconsSetting,
   deadzoneSetting,
   cursorSpeedSetting,
   rumbleSetting,
   steeringSetting,
   steeringHelpSetting,
   quickMenuSetting,
+  secondaryModifierSetting,
+  longPressModeSetting,
   drivingShortcutsModeSetting,
-  telemetryHudSetting,
-  autoUpdateSetting,
-  manualUpdateSetting,
   firstBindingSetting,
   firstDrivingShortcutSetting = firstBindingSetting + 8,
   firstDrivingFeelSetting = firstDrivingShortcutSetting + 8,
@@ -145,8 +139,32 @@ inline constexpr const char *buttonNames[] = {
 inline constexpr const wchar_t *bindingKeys[] = {
     L"Confirm", L"Back", L"Secondary", L"Keyboard", L"PreviousTab",
     L"NextTab", L"Menu", L"CursorMode"};
-inline constexpr std::uint16_t quickMasks[] = {
-    0, XINPUT_GAMEPAD_BACK, XINPUT_GAMEPAD_LEFT_THUMB, XINPUT_GAMEPAD_RIGHT_THUMB};
+inline constexpr std::array<std::uint16_t, 10> quickMasks = {
+    0,
+    XINPUT_GAMEPAD_BACK,
+    XINPUT_GAMEPAD_LEFT_THUMB,
+    XINPUT_GAMEPAD_RIGHT_THUMB,
+    XINPUT_GAMEPAD_A,
+    XINPUT_GAMEPAD_B,
+    XINPUT_GAMEPAD_X,
+    XINPUT_GAMEPAD_Y,
+    XINPUT_GAMEPAD_LEFT_SHOULDER,
+    XINPUT_GAMEPAD_RIGHT_SHOULDER};
+inline constexpr std::array<unsigned, 10> quickDirectInputBits = {
+    0, 1u << 6, 1u << 8, 1u << 9, 1u << 0, 1u << 1, 1u << 2, 1u << 3, 1u << 4, 1u << 5};
+inline constexpr std::array<int, 10> quickPadButtons = {
+    -1, PadBack, PadL3, PadR3, PadA, PadB, PadX, PadY, PadLB, PadRB};
+inline constexpr std::array<std::uint16_t, 6> secondaryModMasks = {
+    0,
+    XINPUT_GAMEPAD_LEFT_SHOULDER,
+    XINPUT_GAMEPAD_RIGHT_SHOULDER,
+    XINPUT_GAMEPAD_LEFT_THUMB,
+    XINPUT_GAMEPAD_RIGHT_THUMB,
+    XINPUT_GAMEPAD_BACK};
+inline constexpr std::array<unsigned, 6> secondaryModDirectInputBits = {
+    0, 1u << 4, 1u << 5, 1u << 8, 1u << 9, 1u << 6};
+inline constexpr std::array<int, 6> secondaryModPadButtons = {
+    -1, PadLB, PadRB, PadL3, PadR3, PadBack};
 // XUSB DirectInput button instances, indexed into the physical button table.
 inline constexpr int meterButtonOrder[] = {0, 1, 2, 3, 4, 5, 7, 6, 9, 8};
 
@@ -156,18 +174,15 @@ inline constexpr ImU32 meterActive = IM_COL32(78, 223, 186, 255),
 
 inline constexpr std::array<unsigned, SettingsNavigation::mainRightCount> mainRightActions{
     nativeOptions::OpenBindings, nativeOptions::OpenDrivingShortcuts,
-    nativeOptions::OpenDrivingFeel, nativeOptions::TestVibration,
-    nativeOptions::Save, nativeOptions::Cancel};
+    nativeOptions::OpenDrivingFeel, nativeOptions::TestVibration};
 inline constexpr std::array<unsigned, SettingsNavigation::bindingsRightCount> bindingsRightActions{
-    nativeOptions::ResetBindings, nativeOptions::BackToMain,
-    nativeOptions::Save, nativeOptions::Cancel};
+    nativeOptions::ResetBindings, nativeOptions::BackToMain};
 inline constexpr std::array<unsigned, SettingsNavigation::drivingRightCount> drivingRightActions{
-    nativeOptions::ResetDrivingShortcuts, nativeOptions::BackToMain,
-    nativeOptions::Save, nativeOptions::Cancel};
+    nativeOptions::ResetDrivingShortcuts, nativeOptions::BackToMain};
 inline constexpr std::array<unsigned, SettingsNavigation::drivingFeelRightCount> drivingFeelRightActions{
     nativeOptions::ApplyPresetRoad, nativeOptions::ApplyPresetFormula,
     nativeOptions::ApplyPresetDrift, nativeOptions::ApplyPresetRaw,
-    nativeOptions::BackToMain, nativeOptions::Save, nativeOptions::Cancel};
+    nativeOptions::BackToMain};
 
 // Shared state owned by runtime.cpp
 extern unsigned char *imageBase;
@@ -179,12 +194,10 @@ extern OverlayClick overlayClick, overlayPress;
 extern bool overlayOwnsLeft;
 extern bool diagnosticsEnabled;
 extern Config cfg;
-extern Config savedCfg;
 extern int inputSlot;
 extern ControllerId activeSlot;
 extern bool playStationCaptions;
-extern bool missingSlot, settingsSaveFailed, settingsDirty, settingsUnsavedPrompt;
-extern int settingsUnsavedChoice;
+extern bool missingSlot, settingsSaveFailed;
 extern bool settings, cursorMode, keyboard, manualKeyboard, adjustingSlider;
 extern int selected;
 extern SettingsNavigation settingsNav;
@@ -265,6 +278,7 @@ inline ListView &garageList(ListKind kind) {
 const char *buttonCaption(int index);
 const char *bindingName(Action a);
 const char *quickButtonCaption();
+const char *secondaryModifierCaption();
 void blockMenuInput();
 
 // config.cpp
@@ -340,7 +354,6 @@ void clearDrivingToast();
 bool drivingToastVisible(double now);
 void drawDrivingToast(float width, float height);
 void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot &hud);
-void drawUnsavedSettingsPrompt(float width, float height, int choice);
 void drawQuickMenu(float width, float height, QuickAction selection,
                    const QuickHubState &hub, bool sticky);
 void applyQuickAction(QuickAction action);
