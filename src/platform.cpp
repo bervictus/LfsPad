@@ -1,18 +1,13 @@
-#include "core.hpp"
-#include "controller_axes.hpp"
-#include "lfs_scanner.hpp"
 #include "runtime.hpp"
+#include "dinput_hook.hpp"
+#include "core.hpp"
+#include "lfs_scanner.hpp"
 #include <bcrypt.h>
-#include <cstddef>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
-#include <cwchar>
-#include <dinput.h>
-#include <map>
 #include <mutex>
-#include <vector>
-#include <xinput.h>
 
 namespace pad {
 HMODULE self = nullptr;
@@ -31,6 +26,7 @@ std::atomic<std::uint64_t> pedalConfig{0};
 std::atomic<std::uint64_t> secondaryLayerButtons{0};
 std::atomic<std::uint64_t> tapReplayButtons{0};
 std::atomic<bool> stopping{false};
+
 std::wstring path(const wchar_t *name) {
   wchar_t p[32768];
   const DWORD length = GetModuleFileNameW(self, p, _countof(p));
@@ -39,6 +35,7 @@ std::wstring path(const wchar_t *name) {
   std::wstring s(p, length);
   return s.substr(0, s.find_last_of(L"\\/") + 1) + name;
 }
+
 static std::mutex logMutex;
 
 void log(const char *fmt, ...) {
@@ -93,6 +90,7 @@ void log(const char *fmt, ...) {
   WriteFile(file, buffer, DWORD(total), &written, nullptr);
   CloseHandle(file);
 }
+
 static const LfsBuildProfile *detectBuildProfile() {
   wchar_t exe[32768];
   const DWORD length = GetModuleFileNameW(nullptr, exe, _countof(exe));
@@ -160,12 +158,13 @@ static const LfsBuildProfile *detectBuildProfile() {
   log("LFS build validation: UNSUPPORTED - native menu disabled, driving features active");
   return nullptr;
 }
+
 const LfsBuildProfile *activeBuildProfile() {
   static const LfsBuildProfile *const profile = detectBuildProfile();
   return profile;
 }
 
-static bool patch(void **slot, void *value, void **old) {
+bool patchSlot(void **slot, void *value, void **old) {
   static std::mutex patchMutex;
   std::lock_guard<std::mutex> lock(patchMutex);
   DWORD prot;
@@ -180,27 +179,35 @@ static bool patch(void **slot, void *value, void **old) {
   VirtualProtect(slot, sizeof(void *), prot, &prot);
   return true;
 }
+
 using Present = HRESULT(STDMETHODCALLTYPE *)(IDXGISwapChain *, UINT, UINT);
 using Resize = HRESULT(STDMETHODCALLTYPE *)(IDXGISwapChain *, UINT, UINT, UINT,
                                             DXGI_FORMAT, UINT);
 static Present presentOriginal = nullptr;
 static Resize resizeOriginal = nullptr;
 static bool graphicsInstalled = false;
+static std::mutex graphicsHookMutex;
+
 static HRESULT STDMETHODCALLTYPE presentHook(IDXGISwapChain *s, UINT sync,
                                              UINT flags) {
   if (!stopping.load() && !(flags & DXGI_PRESENT_TEST))
     frame(s);
   return presentOriginal(s, sync, flags);
 }
+
 static HRESULT STDMETHODCALLTYPE resizeHook(IDXGISwapChain *s, UINT n, UINT w,
                                             UINT h, DXGI_FORMAT format,
                                             UINT flags) {
   releaseTarget();
   return resizeOriginal(s, n, w, h, format, flags);
 }
-static void installGraphicsHook() {
-  if (graphicsInstalled)
-    return;
+
+void installGraphicsHook() {
+  {
+    std::lock_guard<std::mutex> lock(graphicsHookMutex);
+    if (graphicsInstalled)
+      return;
+  }
   WNDCLASSW cls{};
   cls.lpfnWndProc = DefWindowProcW;
   cls.hInstance = self;
@@ -223,11 +230,14 @@ static void installGraphicsHook() {
       nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
       D3D11_SDK_VERSION, &desc, &swap, &dev, nullptr, &context);
   if (SUCCEEDED(hr)) {
-    auto table = *reinterpret_cast<void ***>(swap);
-    bool p = patch(table + 8, (void *)presentHook, (void **)&presentOriginal);
-    bool r = patch(table + 13, (void *)resizeHook, (void **)&resizeOriginal);
-    graphicsInstalled = p && r;
-    log("D3D11 Present/Resize hooks: %d/%d", p, r);
+    std::lock_guard<std::mutex> lock(graphicsHookMutex);
+    if (!graphicsInstalled) {
+      auto table = *reinterpret_cast<void ***>(swap);
+      const bool p = hookVtableSlot(table + 8, presentHook, presentOriginal, patchSlot);
+      const bool r = hookVtableSlot(table + 13, resizeHook, resizeOriginal, patchSlot);
+      graphicsInstalled = presentOriginal && resizeOriginal;
+      log("D3D11 Present/Resize hooks: %d/%d", p, r);
+    }
   } else
     log("D3D11 bootstrap failed: %08lx", (unsigned long)hr);
   if (context)
@@ -240,839 +250,18 @@ static void installGraphicsHook() {
     DestroyWindow(w);
   UnregisterClassW(cls.lpszClassName, self);
 }
-using GetState = HRESULT(STDMETHODCALLTYPE *)(void *, DWORD, void *);
-using GetData = HRESULT(STDMETHODCALLTYPE *)(void *, DWORD, void *, DWORD *,
-                                             DWORD);
-using CreateDevice = HRESULT(STDMETHODCALLTYPE *)(void *, REFGUID, void **,
-                                                  IUnknown *);
-using SetFormat = HRESULT(STDMETHODCALLTYPE *)(void *, LPCDIDATAFORMAT);
-using SetProperty = HRESULT(STDMETHODCALLTYPE *)(void *, REFGUID,
-                                                 LPCDIPROPHEADER);
-using GetProperty = HRESULT(STDMETHODCALLTYPE *)(void *, REFGUID, LPDIPROPHEADER);
-using EnumObjects = HRESULT(STDMETHODCALLTYPE *)(void *, LPDIENUMDEVICEOBJECTSCALLBACKA,
-                                                 void *, DWORD);
-using GetCapabilities = HRESULT(STDMETHODCALLTYPE *)(void *, LPDIDEVCAPS);
-using ReleaseDevice = ULONG(STDMETHODCALLTYPE *)(void *);
-struct DeviceHooks {
-  GetState state = nullptr;
-  GetData data = nullptr;
-  SetFormat format = nullptr;
-  SetProperty property = nullptr;
-  GetProperty getProperty = nullptr;
-  GetCapabilities capabilities = nullptr;
-  EnumObjects enumerate = nullptr;
-  ReleaseDevice release = nullptr;
-};
-struct InputHooks {
-  CreateDevice create = nullptr;
-  bool ansi = false;
-};
-enum class ControlKind { Button, Pov, CenteredAxis, ZeroAxis };
-enum class MeterAxis { None, Steering, Triggers };
-struct Control {
-  DWORD offset;
-  ControlKind kind = ControlKind::Button;
-  DWORD neutral = 0;
-  unsigned quickMask = 0;
-  MeterAxis meterAxis = MeterAxis::None;
-  bool rangeAvailable = false;
-  LONG minimum = 0, maximum = 65535;
-};
-struct GamepadFormat {
-  std::vector<Control> controls;
-  GUID device{};
-  DWORD vidpid = 0;
-  DWORD size = 0;
-  DWORD nativeButtonCount = 0;
-  DWORD shiftButtonBase = 0;
-  bool xinput = false;
-  bool canSplitPedals = false, splitPedals = false;
-  bool virtualShiftLogged = false;
-  bool rangesKnown = false;
-  bool gateLogged = false;
-  DrivingInputSample sample;
-};
-static std::map<void **, DeviceHooks> deviceHooks;
-static std::map<void **, InputHooks> inputHooks;
-static std::map<void *, GamepadFormat> gamepads;
-static std::mutex hooksMutex;
-static constexpr std::array<DWORD, 2> pedalOffsets{
-    offsetof(DIJOYSTATE2, rglSlider), offsetof(DIJOYSTATE2, rglSlider) + sizeof(LONG)};
-static constexpr DWORD pedalObject = DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE(0x7ffe);
-static constexpr LONG pedalMinimum = 0, pedalMaximum = 65535;
 
-static bool supportedGamepad(const GamepadFormat &format) {
-  return format.xinput || isMappedNativeDevice(format.vidpid);
-}
-
-static bool hasPedalOffsets(const DIDATAFORMAT &format) {
-  if (format.dwDataSize != sizeof(DIJOYSTATE2) ||
-      format.dwObjSize != sizeof(DIOBJECTDATAFORMAT) ||
-      !(format.dwFlags & DIDF_ABSAXIS))
-    return false;
-  unsigned sliders = 0;
-  for (DWORD i = 0; i < format.dwNumObjs; ++i) {
-    const auto &object = format.rgodf[i];
-    if (object.pguid && IsEqualGUID(*object.pguid, GUID_Slider) &&
-        (object.dwType & DIDFT_OPTIONAL) && (object.dwType & DIDFT_ABSAXIS)) {
-      for (std::size_t j = 0; j < pedalOffsets.size(); ++j)
-        if (object.dwOfs == pedalOffsets[j])
-          sliders |= 1u << j;
-    }
-  }
-  return sliders == 3;
-}
-
-struct ObjectEnumeration {
-  LPDIENUMDEVICEOBJECTSCALLBACKA callback;
-  void *context = nullptr;
-  bool nativeSlider = false, stopped = false;
-  int buttonOrdinal = 0;
-  int maxButtonIndex = -1;
-};
-static BOOL CALLBACK enumObjectProbe(const DIDEVICEOBJECTINSTANCEA *item, void *context) {
-  auto &state = *static_cast<ObjectEnumeration *>(context);
-  state.nativeSlider |= IsEqualGUID(item->guidType, GUID_Slider);
-  if (item->dwType & DIDFT_BUTTON) {
-    int idx = directInputButtonInstance(item->dwType, state.buttonOrdinal++);
-    if (item->dwOfs >= offsetof(DIJOYSTATE2, rgbButtons) &&
-        item->dwOfs < offsetof(DIJOYSTATE2, rgbButtons) + 128)
-      idx = std::max(idx, int(item->dwOfs - offsetof(DIJOYSTATE2, rgbButtons)));
-    if (idx >= 0 && idx < 128)
-      state.maxButtonIndex = std::max(state.maxButtonIndex, idx);
-  }
-  const BOOL result = state.callback(item, state.context);
-  state.stopped = result == DIENUM_STOP;
-  return result;
-}
-static HRESULT STDMETHODCALLTYPE getCapabilitiesHook(void *obj, LPDIDEVCAPS caps) {
-  GetCapabilities original = nullptr;
-  auto table = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    const auto found = deviceHooks.find(table);
-    if (found != deviceHooks.end())
-      original = found->second.capabilities;
-  }
-  if (!original || original == getCapabilitiesHook)
-    return DIERR_GENERIC;
-  const auto hr = original(obj, caps);
-  if (SUCCEEDED(hr) && caps && caps->dwSize >= sizeof(DIDEVCAPS_DX3)) {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    const auto gamepad = gamepads.find(obj);
-    if (gamepad != gamepads.end() && supportedGamepad(gamepad->second) &&
-        gamepad->second.nativeButtonCount > 0 &&
-        gamepad->second.nativeButtonCount <= 100) {
-      const DWORD base =
-          std::max(gamepad->second.shiftButtonBase, gamepad->second.nativeButtonCount);
-      if (base <= 100)
-        caps->dwButtons = std::max(
-            caps->dwButtons, std::min<DWORD>(base + totalVirtualButtonCount, 128));
-    }
-  }
-  return hr;
-}
-static HRESULT STDMETHODCALLTYPE enumObjectsHook(void *obj, LPDIENUMDEVICEOBJECTSCALLBACKA callback,
-                                                 void *context, DWORD flags) {
-  EnumObjects original = nullptr;
-  bool tryPedals = false, tryShiftButtons = false;
-  DWORD nativeButtons = 0;
-  auto table = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    const auto found = deviceHooks.find(table);
-    if (found != deviceHooks.end())
-      original = found->second.enumerate;
-    const auto gamepad = gamepads.find(obj);
-    if (gamepad != gamepads.end() && supportedGamepad(gamepad->second)) {
-      tryPedals = gamepad->second.canSplitPedals;
-      nativeButtons = gamepad->second.nativeButtonCount;
-      tryShiftButtons = nativeButtons > 0 && nativeButtons <= 100;
-    }
-  }
-  if (!original || original == enumObjectsHook)
-    return DIERR_GENERIC;
-  const bool acceptsAxis = (flags == DIDFT_ALL || (flags & DIDFT_ABSAXIS)) &&
-                          !(flags & (DIDFT_FFACTUATOR | DIDFT_FFEFFECTTRIGGER));
-  const bool acceptsButton = (flags == DIDFT_ALL || (flags & DIDFT_BUTTON)) &&
-                            !(flags & (DIDFT_FFACTUATOR | DIDFT_FFEFFECTTRIGGER));
-  if (!callback || !((tryPedals && acceptsAxis) || (tryShiftButtons && acceptsButton)))
-    return original(obj, callback, context, flags);
-  ObjectEnumeration state{callback, context};
-  const auto hr = original(obj, enumObjectProbe, &state, flags);
-  if (SUCCEEDED(hr) && !state.stopped && tryPedals && acceptsAxis && !state.nativeSlider) {
-    bool first = false, emitSlider = false;
-    {
-      std::lock_guard<std::mutex> lock(hooksMutex);
-      const auto gamepad = gamepads.find(obj);
-      if (gamepad != gamepads.end() && gamepad->second.canSplitPedals) {
-        first = !gamepad->second.splitPedals;
-        gamepad->second.splitPedals = true;
-        emitSlider = true;
-      }
-    }
-    if (emitSlider) {
-      // LFS registers both DIJOYSTATE2 slider positions from one GUID_Slider.
-      DIDEVICEOBJECTINSTANCEA slider{};
-      slider.dwSize = sizeof(slider);
-      slider.guidType = GUID_Slider;
-      slider.dwOfs = pedalOffsets[0];
-      slider.dwType = pedalObject;
-      slider.dwFlags = DIDOI_ASPECTPOSITION;
-      std::strcpy(slider.tszName, "LfsPad RT / LT");
-      if (callback(&slider, context) == DIENUM_STOP)
-        state.stopped = true;
-      if (first)
-        log("DirectInput split pedals: Slider 0=throttle, Slider 1=brake");
-    }
-  }
-  if (SUCCEEDED(hr) && !state.stopped && tryShiftButtons && acceptsButton) {
-    const DWORD base = std::max<DWORD>(nativeButtons, DWORD(state.maxButtonIndex + 1));
-    if (base > 0 && base <= 100) {
-      bool firstShift = false;
-      {
-        std::lock_guard<std::mutex> lock(hooksMutex);
-        const auto gamepad = gamepads.find(obj);
-        if (gamepad == gamepads.end())
-          return hr;
-        gamepad->second.shiftButtonBase = base;
-        firstShift = !gamepad->second.virtualShiftLogged;
-        gamepad->second.virtualShiftLogged = true;
-      }
-      static constexpr const char *virtualNames[totalVirtualButtonCount] = {
-          "LfsPad Mod+A",      "LfsPad Mod+B",       "LfsPad Mod+X",
-          "LfsPad Mod+Y",      "LfsPad Mod+LB",      "LfsPad Mod+RB",
-          "LfsPad Mod+L3",     "LfsPad Mod+R3",      "LfsPad Mod+D-Up",
-          "LfsPad Mod+D-Down", "LfsPad Mod+D-Left",  "LfsPad Mod+D-Right",
-          "LfsPad Mod+RS Up",  "LfsPad Mod+RS Down", "LfsPad Mod+RS Left",
-          "LfsPad Mod+RS Right",
-          "LfsPad Hold+A",      "LfsPad Hold+B",      "LfsPad Hold+X",
-          "LfsPad Hold+Y",      "LfsPad Hold+LB",     "LfsPad Hold+RB",
-          "LfsPad Hold+L3",     "LfsPad Hold+R3",     "LfsPad Hold+D-Up",
-          "LfsPad Hold+D-Down", "LfsPad Hold+D-Left", "LfsPad Hold+D-Right"};
-      DIDEVICEOBJECTINSTANCEA modBtn{};
-      modBtn.dwSize = sizeof(modBtn);
-      modBtn.guidType = GUID_Button;
-      for (DWORD i = 0; i < totalVirtualButtonCount; ++i) {
-        modBtn.dwOfs = offsetof(DIJOYSTATE2, rgbButtons) + base + i;
-        modBtn.dwType = DIDFT_PSHBUTTON | DIDFT_MAKEINSTANCE(base + i);
-        std::strcpy(modBtn.tszName, virtualNames[i]);
-        if (callback(&modBtn, context) == DIENUM_STOP)
-          break;
-      }
-      if (firstShift)
-        log("DirectInput virtual buttons: %lu..%lu (%u virtual buttons)",
-            base, base + totalVirtualButtonCount - 1, totalVirtualButtonCount);
-    }
-  }
-  return hr;
-}
-static HRESULT STDMETHODCALLTYPE getPropertyHook(void *obj, REFGUID property,
-                                                 LPDIPROPHEADER value) {
-  GetProperty original = nullptr;
-  auto table = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    const auto found = deviceHooks.find(table);
-    if (found != deviceHooks.end())
-      original = found->second.getProperty;
-    const auto gamepad = gamepads.find(obj);
-    if (&property == &DIPROP_RANGE && value &&
-        value->dwSize == sizeof(DIPROPRANGE) && value->dwHeaderSize == sizeof(DIPROPHEADER) &&
-        gamepad != gamepads.end() && gamepad->second.splitPedals &&
-        ((value->dwHow == DIPH_BYID && value->dwObj == pedalObject) ||
-         (value->dwHow == DIPH_BYOFFSET &&
-          (value->dwObj == pedalOffsets[0] || value->dwObj == pedalOffsets[1])))) {
-      auto range = reinterpret_cast<LPDIPROPRANGE>(value);
-      range->lMin = pedalMinimum;
-      range->lMax = pedalMaximum;
-      return DI_OK;
-    }
-  }
-  return original && original != getPropertyHook ? original(obj, property, value) : DIERR_GENERIC;
-}
-static ULONG STDMETHODCALLTYPE releaseDeviceHook(void *obj) {
-  ReleaseDevice original = nullptr;
-  auto table = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    const auto found = deviceHooks.find(table);
-    if (found != deviceHooks.end())
-      original = found->second.release;
-  }
-  if (!original || original == releaseDeviceHook)
-    return 0;
-  const auto count = original(obj);
-  if (!count) {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    gamepads.erase(obj);
-  }
-  return count;
-}
-
-DrivingInputSample drivingInputSample(ULONGLONG since) {
-  std::lock_guard<std::mutex> lock(hooksMutex);
-  const auto now = GetTickCount64();
-  DrivingInputSample result;
-  const GUID *device = nullptr;
-  for (const auto &entry : gamepads) {
-    const auto &format = entry.second;
-    const auto &sample = format.sample;
-    if (!sample.tick || sample.tick < since || now - sample.tick > 500)
-      continue;
-    if (device && !IsEqualGUID(*device, format.device)) {
-      result = {};
-      result.ambiguous = true;
-      break;
-    }
-    device = &format.device;
-    // Both RFS and LFS can open the same physical device. Prefer the most
-    // recent reading with a known steering axis over treating it as two pads.
-    if (!result.tick || (sample.steeringAvailable != result.steeringAvailable
-                             ? sample.steeringAvailable : sample.tick >= result.tick))
-      result = sample;
-  }
-  return result;
-}
-
-static bool isAxis(ControlKind kind) {
-  return kind == ControlKind::CenteredAxis || kind == ControlKind::ZeroAxis;
-}
-static bool filterControl(const Control &control, bool buttons, bool axes,
-                          unsigned quick) {
-  return axes || (buttons && !isAxis(control.kind)) || (control.quickMask & quick);
-}
-
-static GamepadFormat describeFormat(const DIDATAFORMAT &format, const GamepadFormat &device) {
-  GamepadFormat result;
-  result.size = format.dwDataSize;
-  result.nativeButtonCount = device.nativeButtonCount;
-  result.shiftButtonBase = device.shiftButtonBase;
-  result.device = device.device;
-  result.vidpid = device.vidpid;
-  result.xinput = device.xinput;
-  result.splitPedals = device.splitPedals;
-  result.virtualShiftLogged = device.virtualShiftLogged;
-  const bool knownButtons = !device.xinput && knownPlayStationButtonLayout(device.vidpid);
-  int buttonOrdinal = 0;
-  for (DWORD i = 0; i < format.dwNumObjs; ++i) {
-    const auto &object = format.rgodf[i];
-    Control control{object.dwOfs, ControlKind::Button};
-    if (object.dwType & DIDFT_BUTTON) {
-      int instance = directInputButtonInstance(object.dwType, buttonOrdinal++);
-      if (knownButtons)
-        instance = playStationButtonIndex(unsigned(instance));
-      if ((device.xinput || knownButtons) && instance >= 0 && instance < 10)
-        control.quickMask = 1u << instance;
-      if (control.offset < result.size)
-        result.controls.push_back(control);
-      continue;
-    }
-    if (control.offset >= result.size ||
-        result.size - control.offset < sizeof(DWORD))
-      continue;
-    if (object.dwType & DIDFT_POV) {
-      control.kind = ControlKind::Pov;
-      control.quickMask = drivingPovMask;
-      control.neutral = 0xffffffff;
-    } else if (object.dwType & DIDFT_AXIS) {
-      auto aspect = object.dwFlags & DIDOI_ASPECTMASK;
-      control.kind = (format.dwFlags & DIDF_RELAXIS) ||
-                             (aspect && aspect != DIDOI_ASPECTPOSITION)
-                         ? ControlKind::ZeroAxis
-                         : ControlKind::CenteredAxis;
-      if (object.pguid &&
-          (IsEqualGUID(*object.pguid, GUID_RxAxis) ||
-           IsEqualGUID(*object.pguid, GUID_RyAxis)))
-        control.quickMask = rightStickMask;
-      if (object.pguid && IsEqualGUID(*object.pguid, GUID_ZAxis))
-        control.quickMask = triggerAxisMask;
-      if (control.kind == ControlKind::CenteredAxis && object.pguid) {
-        if (IsEqualGUID(*object.pguid, GUID_XAxis)) {
-          control.quickMask = leftStickMask;
-          control.meterAxis = MeterAxis::Steering;
-        } else if (IsEqualGUID(*object.pguid, GUID_YAxis)) {
-          control.quickMask = leftStickMask;
-        } else if (IsEqualGUID(*object.pguid, GUID_ZAxis) && device.xinput) {
-          control.meterAxis = MeterAxis::Triggers;
-        }
-        if (!device.xinput && control.quickMask != leftStickMask)
-          control.quickMask = rightStickMask | triggerAxisMask;
-      }
-    } else {
-      continue;
-    }
-    result.controls.push_back(control);
-  }
-  return result;
-}
-
-static HRESULT STDMETHODCALLTYPE formatHook(void *obj, LPCDIDATAFORMAT format) {
-  SetFormat original = nullptr;
-  auto table = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    const auto found = deviceHooks.find(table);
-    if (found != deviceHooks.end())
-      original = found->second.format;
-  }
-  if (!original || original == formatHook)
-    return DIERR_GENERIC;
-  auto hr = original(obj, format);
-  if (SUCCEEDED(hr) && format && format->dwSize == sizeof(DIDATAFORMAT) &&
-      format->dwObjSize == sizeof(DIOBJECTDATAFORMAT) &&
-      (format->rgodf || !format->dwNumObjs)) {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    auto gamepad = gamepads.find(obj);
-    if (gamepad != gamepads.end()) {
-      auto description = describeFormat(*format, gamepad->second);
-      static const bool splitEnabled = GetPrivateProfileIntW(
-          L"Input", L"SplitTriggers", 1, path(L"LfsPad.ini").c_str()) != 0;
-      description.canSplitPedals = splitEnabled && hasPedalOffsets(*format);
-      gamepad->second = std::move(description);
-      log("DirectInput gamepad format: %lu bytes, %zu controls",
-          format->dwDataSize, gamepad->second.controls.size());
-    }
-  }
-  return hr;
-}
-
-static HRESULT STDMETHODCALLTYPE propertyHook(void *obj, REFGUID property,
-                                              LPCDIPROPHEADER value) {
-  SetProperty original = nullptr;
-  auto table = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    const auto found = deviceHooks.find(table);
-    if (found != deviceHooks.end())
-      original = found->second.property;
-  }
-  if (!original || original == propertyHook)
-    return DIERR_GENERIC;
-  auto hr = original(obj, property, value);
-  if (SUCCEEDED(hr) && &property == &DIPROP_RANGE) {
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    auto gamepad = gamepads.find(obj);
-    if (gamepad != gamepads.end())
-      gamepad->second.rangesKnown = false;
-  }
-  return hr;
-}
-
-static bool ensureAxisRanges(void *obj, GetProperty getProperty,
-                             std::unique_lock<std::mutex> &lock) {
-  auto it = gamepads.find(obj);
-  if (it == gamepads.end())
-    return false;
-  if (it->second.rangesKnown)
-    return true;
-  if (!getProperty) {
-    it->second.rangesKnown = true;
-    return true;
-  }
-  std::vector<Control> controlsCopy = it->second.controls;
-  const std::size_t expectedSize = controlsCopy.size();
-  lock.unlock();
-  for (auto &control : controlsCopy) {
-    if (control.kind != ControlKind::CenteredAxis)
-      continue;
-    DIPROPRANGE range{
-        {sizeof(range), sizeof(DIPROPHEADER), control.offset, DIPH_BYOFFSET},
-        0,
-        65535};
-    control.rangeAvailable =
-        SUCCEEDED(getProperty(obj, DIPROP_RANGE, &range.diph)) &&
-        range.lMin < range.lMax && range.lMin != DIPROPRANGE_NOMIN &&
-        range.lMax != DIPROPRANGE_NOMAX;
-    control.minimum = control.rangeAvailable ? range.lMin : 0;
-    control.maximum = control.rangeAvailable ? range.lMax : 65535;
-    control.neutral = DWORD(axisCenter(control.minimum, control.maximum));
-  }
-  lock.lock();
-  it = gamepads.find(obj);
-  if (it == gamepads.end())
-    return false;
-  if (!it->second.rangesKnown && it->second.controls.size() == expectedSize) {
-    it->second.controls = std::move(controlsCopy);
-    it->second.rangesKnown = true;
-  }
-  return true;
-}
-
-static void applySteeringResponse(unsigned char *value, const Control &control,
-                                  SteeringResponse response) {
-  if (!response.active() || control.meterAxis != MeterAxis::Steering ||
-      !control.rangeAvailable)
-    return;
-  LONG axis;
-  std::memcpy(&axis, value, sizeof(axis));
-  axis = curvedSteering(axis, control.minimum, control.maximum, response);
-  std::memcpy(value, &axis, sizeof(axis));
-}
-
-static void writePedals(const GamepadFormat &format, void *data, bool suppressed,
-                       DrivingInputSample &sample) {
-  std::uint8_t right = 0, left = 0;
-  if (!suppressed) {
-    const bool uniqueDevice = std::none_of(gamepads.begin(), gamepads.end(), [&](const auto &entry) {
-      const auto &other = entry.second;
-      const bool sameFamily = format.xinput ? other.xinput
-                                           : !other.xinput && other.vidpid == format.vidpid;
-      return sameFamily && !IsEqualGUID(format.device, other.device);
-    });
-    if (uniqueDevice && format.xinput) {
-      XINPUT_STATE state{};
-      if (readXInputController(pedalSlot.load(), state) == ERROR_SUCCESS) {
-        right = state.Gamepad.bRightTrigger;
-        left = state.Gamepad.bLeftTrigger;
-      }
-    } else if (uniqueDevice) {
-      const auto pedals = nativePedals.load();
-      if (pedals && std::uint32_t(pedals) == format.vidpid) {
-        right = std::uint8_t(pedals >> 40);
-        left = std::uint8_t(pedals >> 32);
-      }
-    }
-  }
-  const auto pcfg = requestedPedalConfig(pedalConfig.load(), format.xinput, format.vidpid);
-  const auto shapedRight = shapedPedal(right, pcfg.throttleCurve, pcfg.triggerDeadzone, 1000);
-  const auto shapedLeft = shapedPedal(left, pcfg.brakeCurve, pcfg.triggerDeadzone, pcfg.brakeCap);
-  const auto throttle = pedalAxis(shapedRight, pedalMinimum, pedalMaximum, false);
-  const auto brake = pedalAxis(shapedLeft, pedalMinimum, pedalMaximum, false);
-  auto *base = static_cast<unsigned char *>(data);
-  std::memcpy(base + pedalOffsets[0], &throttle, sizeof(throttle));
-  std::memcpy(base + pedalOffsets[1], &brake, sizeof(brake));
-  sample.splitPedals = true;
-  sample.throttle = float(throttle - pedalMinimum) / (pedalMaximum - pedalMinimum);
-  sample.brake = float(brake - pedalMinimum) / (pedalMaximum - pedalMinimum);
-}
-
-static HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
-  DeviceHooks hooks;
-  auto table = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> l(hooksMutex);
-    const auto found = deviceHooks.find(table);
-    if (found != deviceHooks.end())
-      hooks = found->second;
-  }
-  if (!hooks.state || hooks.state == stateHook)
-    return DIERR_GENERIC;
-  auto hr = hooks.state(obj, size, data);
-  const auto rangeGetter = hooks.getProperty ? hooks.getProperty
-      : (table[5] != (void *)getPropertyHook ? reinterpret_cast<GetProperty>(table[5]) : nullptr);
-  const bool axes = captureRaceAxes.load();
-  const bool buttons = captureButtons.load();
-  const auto quick = captureQuickInput.load();
-  const bool observe = monitorInput.load();
-#ifdef LFSPAD_DEV_DIAGNOSTICS
-  const unsigned testPov = diagnosticDrivingPov.load();
-#else
-  constexpr unsigned testPov = 0xffffffff;
-#endif
-  const auto steer = steeringAssist.load();
-  const auto dzReq = steeringDeadzone.load();
-  const auto secReq = secondaryLayerButtons.load();
-  const auto tapReq = tapReplayButtons.load();
-  if (SUCCEEDED(hr) && data) {
-    std::unique_lock<std::mutex> lock(hooksMutex);
-    auto gamepad = gamepads.find(obj);
-    if (gamepad == gamepads.end())
-      return hr;
-    auto *formatPtr = &gamepad->second;
-    if (!supportedGamepad(*formatPtr))
-      return hr;
-    auto response = requestedSteering(steer, formatPtr->xinput, formatPtr->vidpid);
-    response.deadzone = requestedSteeringDeadzone(dzReq, formatPtr->xinput, formatPtr->vidpid);
-    if (!(axes || buttons || quick || observe || formatPtr->splitPedals || testPov < 36000 ||
-          response.active() || secReq || tapReq))
-      return hr;
-    if ((observe || axes || response.active() ||
-         (quick & (rightStickMask | triggerAxisMask | leftStickMask))) &&
-        !formatPtr->rangesKnown && formatPtr->size == size && !formatPtr->controls.empty()) {
-      if (!ensureAxisRanges(obj, rangeGetter, lock))
-        return hr;
-      gamepad = gamepads.find(obj);
-      if (gamepad == gamepads.end() || !supportedGamepad(gamepad->second))
-        return hr;
-      formatPtr = &gamepad->second;
-      response = requestedSteering(steer, formatPtr->xinput, formatPtr->vidpid);
-      response.deadzone = requestedSteeringDeadzone(dzReq, formatPtr->xinput, formatPtr->vidpid);
-    }
-    auto &format = *formatPtr;
-    unsigned tapDiMask = 0;
-    unsigned tapPov = 0xffffffff;
-    if (tapReq && !axes && !buttons) {
-      const std::uint32_t tapMask = requestedVirtualButtons(tapReq, format.xinput, format.vidpid);
-      static constexpr unsigned tapDiBits[8]{
-          1u << 0, 1u << 1, 1u << 2, 1u << 3, 1u << 4, 1u << 5, 1u << 8, 1u << 9};
-      for (int i = 0; i < 8; ++i)
-        if (tapMask & (1u << i))
-          tapDiMask |= tapDiBits[i];
-      static constexpr unsigned povAngles[4]{0u, 18000u, 27000u, 9000u};
-      for (int d = 0; d < 4; ++d)
-        if (tapMask & (1u << (8 + d))) {
-          tapPov = povAngles[d];
-          break;
-        }
-    }
-    if (format.size == size && !format.controls.empty()) {
-      DrivingInputSample sample;
-      if (observe) {
-        sample.tick = GetTickCount64();
-        sample.buttonsFiltered = axes || buttons;
-        sample.axesFiltered = axes;
-      }
-      for (const auto &control : format.controls) {
-        auto dest = static_cast<unsigned char *>(data) + control.offset;
-        const bool filtered = filterControl(control, buttons, axes, quick);
-        if (control.kind == ControlKind::Button) {
-          const auto mask = std::uint16_t(control.quickMask);
-          if (observe && mask) {
-            sample.buttonsAvailable |= mask;
-            if (filtered && (*dest & 0x80))
-              sample.buttonsSuppressed |= mask;
-          }
-          if (filtered)
-            *dest = 0;
-          else if (!axes && !buttons && (control.quickMask & tapDiMask))
-            *dest = 0x80;
-          if (observe && (*dest & 0x80))
-            sample.buttonsDown |= mask;
-        } else {
-          const bool steerRange =
-              !filtered && control.meterAxis == MeterAxis::Steering && control.rangeAvailable;
-          if (steerRange && observe) {
-            LONG value = 0;
-            std::memcpy(&value, dest, sizeof(value));
-            sample.rawSteering = axisFraction(value, control.minimum, control.maximum);
-          }
-          if (filtered)
-            std::memcpy(dest, &control.neutral, sizeof(control.neutral));
-          else
-            applySteeringResponse(dest, control, response);
-          if (control.kind == ControlKind::Pov &&
-              control.offset == offsetof(DIJOYSTATE2, rgdwPOV)) {
-            if (testPov < 36000)
-              std::memcpy(dest, &testPov, sizeof(testPov));
-            else if (!axes && !buttons && tapPov < 36000)
-              std::memcpy(dest, &tapPov, sizeof(tapPov));
-          }
-          if (!observe)
-            continue;
-          if (control.kind == ControlKind::Pov && !sample.povAvailable) {
-            sample.povAvailable = true;
-            std::memcpy(&sample.pov, dest, sizeof(sample.pov));
-          }
-          if (control.meterAxis != MeterAxis::None && control.rangeAvailable) {
-            LONG value;
-            std::memcpy(&value, dest, sizeof(value));
-            const float normalized =
-                axisFraction(value, control.minimum, control.maximum);
-            if (control.meterAxis == MeterAxis::Steering) {
-              sample.steering = normalized;
-              sample.steeringAvailable = true;
-            } else {
-              sample.triggers = normalized;
-              sample.triggersAvailable = true;
-            }
-          }
-        }
-      }
-      if (format.splitPedals)
-        writePedals(format, data, axes || (quick & triggerAxisMask), sample);
-      if (secReq && !axes && !buttons &&
-          format.size >= offsetof(DIJOYSTATE2, rgbButtons) + 32) {
-        const std::uint32_t mask = requestedVirtualButtons(secReq, format.xinput, format.vidpid);
-        const DWORD base =
-            format.shiftButtonBase ? format.shiftButtonBase : format.nativeButtonCount;
-        if (mask && base > 0 && base <= 100 &&
-            offsetof(DIJOYSTATE2, rgbButtons) + base + totalVirtualButtonCount <= format.size) {
-          auto *bytes = static_cast<unsigned char *>(data);
-          for (DWORD i = 0; i < totalVirtualButtonCount; ++i)
-            if (mask & (1u << i))
-              bytes[offsetof(DIJOYSTATE2, rgbButtons) + base + i] = 0x80;
-        }
-      }
-      if (observe)
-        format.sample = sample;
-      if (axes && !format.gateLogged) {
-        log("DirectInput axes, buttons and POV neutralized "
-            "(%lu-byte state)",
-            size);
-        format.gateLogged = true;
-      }
-    }
-  }
-  return hr;
-}
-static HRESULT STDMETHODCALLTYPE dataHook(void *obj, DWORD size, void *data,
-                                          DWORD *count, DWORD flags) {
-  DeviceHooks hooks;
-  auto table = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> l(hooksMutex);
-    const auto found = deviceHooks.find(table);
-    if (found != deviceHooks.end())
-      hooks = found->second;
-  }
-  if (!hooks.data || hooks.data == dataHook)
-    return DIERR_GENERIC;
-  auto hr = hooks.data(obj, size, data, count, flags);
-  const auto rangeGetter = hooks.getProperty ? hooks.getProperty
-      : (table[5] != (void *)getPropertyHook ? reinterpret_cast<GetProperty>(table[5]) : nullptr);
-  const bool axes = captureRaceAxes.load();
-  const bool buttons = captureButtons.load();
-  const auto quick = captureQuickInput.load();
-  const auto steer = steeringAssist.load();
-  const auto dzReq = steeringDeadzone.load();
-  if (SUCCEEDED(hr) && (axes || buttons || quick || steer || dzReq) && count && data &&
-      (size == sizeof(DIDEVICEOBJECTDATA) ||
-       size == sizeof(DIDEVICEOBJECTDATA_DX3))) {
-    std::unique_lock<std::mutex> lock(hooksMutex);
-    auto gamepad = gamepads.find(obj);
-    if (gamepad == gamepads.end() || !supportedGamepad(gamepad->second))
-      return hr;
-    if (axes) {
-      *count = 0;
-      return hr;
-    }
-    auto *formatPtr = &gamepad->second;
-    auto response = requestedSteering(steer, formatPtr->xinput, formatPtr->vidpid);
-    response.deadzone = requestedSteeringDeadzone(dzReq, formatPtr->xinput, formatPtr->vidpid);
-    if (!buttons && !quick && !response.active())
-      return hr;
-    if (response.active() && !formatPtr->rangesKnown) {
-      if (!ensureAxisRanges(obj, rangeGetter, lock))
-        return hr;
-      gamepad = gamepads.find(obj);
-      if (gamepad == gamepads.end() || !supportedGamepad(gamepad->second))
-        return hr;
-      formatPtr = &gamepad->second;
-      response = requestedSteering(steer, formatPtr->xinput, formatPtr->vidpid);
-      response.deadzone = requestedSteeringDeadzone(dzReq, formatPtr->xinput, formatPtr->vidpid);
-    }
-    auto &format = *formatPtr;
-    auto events = static_cast<unsigned char *>(data);
-    const auto &controls = format.controls;
-    DWORD out = 0;
-    for (DWORD i = 0; i < *count; ++i) {
-      DWORD offset;
-      std::memcpy(&offset, events + i * size, sizeof(offset));
-      const bool captured = std::any_of(controls.begin(), controls.end(),
-          [=](const Control &control) {
-            return control.offset == offset && filterControl(control, buttons, axes, quick);
-          });
-      if (captured)
-        continue;
-      if (out != i)
-        std::memcpy(events + out * size, events + i * size, size);
-      if (response.active()) {
-        const auto steering = std::find_if(controls.begin(), controls.end(),
-            [=](const Control &control) {
-              return control.offset == offset && control.meterAxis == MeterAxis::Steering;
-            });
-        if (steering != controls.end()) {
-          auto *dest = events + out * size + offsetof(DIDEVICEOBJECTDATA, dwData);
-          applySteeringResponse(dest, *steering, response);
-        }
-      }
-      ++out;
-    }
-    *count = out;
-  }
-  return hr;
-}
-static HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
-                                            IUnknown *outer) {
-  InputHooks hooks;
-  auto inTable = *reinterpret_cast<void ***>(obj);
-  {
-    std::lock_guard<std::mutex> l(hooksMutex);
-    const auto found = inputHooks.find(inTable);
-    if (found != inputHooks.end())
-      hooks = found->second;
-  }
-  if (!hooks.create || hooks.create == createHook)
-    return DIERR_GENERIC;
-  HRESULT hr = hooks.create(obj, guid, out, outer);
-  if (SUCCEEDED(hr) && out && *out) {
-    std::lock_guard<std::mutex> l(hooksMutex);
-    gamepads.erase(*out);
-  }
-  if (SUCCEEDED(hr) && out && *out && guid != GUID_SysMouse &&
-      guid != GUID_SysKeyboard) {
-    auto dev = (IDirectInputDevice8W *)*out;
-    DIPROPGUIDANDPATH p{};
-    p.diph = {sizeof(p), sizeof(DIPROPHEADER), 0, DIPH_DEVICE};
-    bool xinput = SUCCEEDED(dev->GetProperty(DIPROP_GUIDANDPATH, &p.diph)) &&
-                  std::wcsstr(p.wszPath, L"IG_");
-    DIPROPDWORD vid{};
-    vid.diph = {sizeof(vid), sizeof(DIPROPHEADER), 0, DIPH_DEVICE};
-    // Fallback for XInput drivers that omit the IG_ path marker.
-    const bool hasId = SUCCEEDED(dev->GetProperty(DIPROP_VIDPID, &vid.diph));
-    xinput |= hasId && vid.dwData == 0xC21F046D;
-    DIDEVCAPS caps{};
-    caps.dwSize = sizeof(caps);
-    const bool hasCaps = SUCCEEDED(dev->GetCapabilities(&caps));
-    auto table = *reinterpret_cast<void ***>(*out);
-    std::lock_guard<std::mutex> l(hooksMutex);
-    gamepads.erase(*out);
-    if (xinput || (hasId && vid.dwData)) {
-      auto &format = gamepads[*out];
-      format.device = guid;
-      format.xinput = xinput;
-      format.vidpid = hasId ? vid.dwData : 0;
-      if (hasCaps && caps.dwButtons > 0 && caps.dwButtons <= 100)
-        format.nativeButtonCount = caps.dwButtons;
-    }
-    auto &deviceEntry = deviceHooks[table];
-    bool hooked = false;
-    hooked |= hookVtableSlot(table + 9, stateHook, deviceEntry.state, patch);
-    hooked |= hookVtableSlot(table + 10, dataHook, deviceEntry.data, patch);
-    hooked |= hookVtableSlot(table + 11, formatHook, deviceEntry.format, patch);
-    hooked |= hookVtableSlot(table + 6, propertyHook, deviceEntry.property, patch);
-    hooked |= hookVtableSlot(table + 3, getCapabilitiesHook, deviceEntry.capabilities, patch);
-    hooked |= hookVtableSlot(table + 2, releaseDeviceHook, deviceEntry.release, patch);
-    if (hooks.ansi) {
-      hooked |= hookVtableSlot(table + 4, enumObjectsHook, deviceEntry.enumerate, patch);
-      hooked |= hookVtableSlot(table + 5, getPropertyHook, deviceEntry.getProperty, patch);
-    }
-    if (hooked)
-      log("DirectInput device routed through LfsPad (XInput=%d)", xinput);
-    else if (xinput || (hasId && vid.dwData))
-      log("DirectInput device refreshed through LfsPad (XInput=%d)", xinput);
-  }
-  return hr;
-}
 using Factory = HRESULT(WINAPI *)(REFIID, void **);
-using InputFactory = HRESULT(WINAPI *)(HINSTANCE, DWORD, REFIID, void **, IUnknown *);
-static InputFactory inputOriginal = nullptr;
-static HRESULT WINAPI inputHook(HINSTANCE instance, DWORD version, REFIID iid, void **out,
-                                IUnknown *outer) {
-  const HRESULT hr = inputOriginal(instance, version, iid, out, outer);
-  (void)activeBuildProfile();
-  static const bool graphics = [] {
-    installGraphicsHook();
-    return true;
-  }();
-  (void)graphics;
-  if (SUCCEEDED(hr) && out && *out) {
-    auto table = *reinterpret_cast<void ***>(*out);
-    std::lock_guard<std::mutex> lock(hooksMutex);
-    auto &entry = inputHooks[table];
-    entry.ansi |= IsEqualGUID(iid, IID_IDirectInput8A) != 0;
-    hookVtableSlot(table + 3, createHook, entry.create, patch);
-  }
-  return hr;
-}
+
 static FARPROC systemDxgiProc(const char *name) {
   // Use an absolute system path because the game has loaded this DLL as dxgi.dll.
   static const HMODULE module = loadSystemLibrary(L"dxgi.dll");
   return module && module != self ? GetProcAddress(module, name) : nullptr;
 }
+
 using Process = decltype(&CreateProcessA);
 static Process processOriginal = nullptr;
+
 static bool automaticHelper(const char *s) {
   if (!s)
     return false;
@@ -1081,6 +270,7 @@ static bool automaticHelper(const char *s) {
       return true;
   return false;
 }
+
 static BOOL WINAPI processHook(LPCSTR app, LPSTR command,
                                LPSECURITY_ATTRIBUTES processAttributes,
                                LPSECURITY_ATTRIBUTES threadAttributes,
@@ -1097,6 +287,7 @@ static BOOL WINAPI processHook(LPCSTR app, LPSTR command,
   return processOriginal(app, command, processAttributes, threadAttributes,
                          inherit, flags, environment, directory, startup, info);
 }
+
 static void processCompatibility() {
   auto base = (unsigned char *)GetModuleHandleW(nullptr);
   auto dos = reinterpret_cast<IMAGE_DOS_HEADER *>(base);
@@ -1113,8 +304,8 @@ static void processCompatibility() {
         continue;
       auto name = (IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData);
       if (std::strcmp((char *)name->Name, "CreateProcessA") == 0) {
-        patch((void **)&addresses->u1.Function, (void *)processHook,
-              (void **)&processOriginal);
+        patchSlot((void **)&addresses->u1.Function, (void *)processHook,
+                  (void **)&processOriginal);
         return;
       }
     }
@@ -1125,11 +316,13 @@ using SendTo = decltype(&sendto);
 using Send = decltype(&send);
 static SendTo sendToOriginal = nullptr;
 static Send sendOriginal = nullptr;
+
 static int WSAAPI outSimSend(SOCKET fd, const char *data, int size, int flags,
                              const sockaddr *destination, int destinationSize) {
   observeOutSim(data, size);
   return sendToOriginal(fd, data, size, flags, destination, destinationSize);
 }
+
 static int WSAAPI outSimSendConnected(SOCKET fd, const char *data, int size, int flags) {
   observeOutSim(data, size);
   return sendOriginal(fd, data, size, flags);
@@ -1137,6 +330,7 @@ static int WSAAPI outSimSendConnected(SOCKET fd, const char *data, int size, int
 
 using Bind = decltype(&bind);
 static Bind bindOriginal = nullptr;
+
 static int WSAAPI localInSimBind(SOCKET fd, const sockaddr *address, int size) {
   if (address && size >= int(sizeof(sockaddr_in)) && address->sa_family == AF_INET) {
     const auto &requested = *reinterpret_cast<const sockaddr_in *>(address);
@@ -1174,43 +368,49 @@ static void installNetworkHooks() {
       if (byOrdinal) {
         const auto ordinal = IMAGE_ORDINAL(names->u1.Ordinal);
         if (ordinal == 19)
-          observedSend = patch(slot, reinterpret_cast<void *>(outSimSendConnected),
-                               reinterpret_cast<void **>(&sendOriginal));
+          observedSend = patchSlot(slot, reinterpret_cast<void *>(outSimSendConnected),
+                                   reinterpret_cast<void **>(&sendOriginal));
         else if (ordinal == 20)
-          observedSendTo = patch(slot, reinterpret_cast<void *>(outSimSend),
-                                 reinterpret_cast<void **>(&sendToOriginal));
+          observedSendTo = patchSlot(slot, reinterpret_cast<void *>(outSimSend),
+                                     reinterpret_cast<void **>(&sendToOriginal));
       } else {
         auto name = reinterpret_cast<const IMAGE_IMPORT_BY_NAME *>(base + names->u1.AddressOfData);
         const auto importName = reinterpret_cast<const char *>(name->Name);
         if (std::strcmp(importName, "send") == 0)
-          observedSend = patch(slot, reinterpret_cast<void *>(outSimSendConnected),
-                               reinterpret_cast<void **>(&sendOriginal));
+          observedSend = patchSlot(slot, reinterpret_cast<void *>(outSimSendConnected),
+                                   reinterpret_cast<void **>(&sendOriginal));
         else if (std::strcmp(importName, "sendto") == 0)
-          observedSendTo = patch(slot, reinterpret_cast<void *>(outSimSend),
-                                 reinterpret_cast<void **>(&sendToOriginal));
+          observedSendTo = patchSlot(slot, reinterpret_cast<void *>(outSimSend),
+                                     reinterpret_cast<void **>(&sendToOriginal));
       }
     }
     log("OutSim observer: send=%d sendto=%d", observedSend, observedSendTo);
     return;
   }
 }
+
 using CreateSwap = HRESULT(STDMETHODCALLTYPE *)(IDXGIFactory *, IUnknown *,
                                                 DXGI_SWAP_CHAIN_DESC *,
                                                 IDXGISwapChain **);
 static CreateSwap swapOriginal = nullptr;
+
 static HRESULT STDMETHODCALLTYPE swapHook(IDXGIFactory *f, IUnknown *d,
                                           DXGI_SWAP_CHAIN_DESC *desc,
                                           IDXGISwapChain **out) {
   auto hr = swapOriginal(f, d, desc, out);
-  if (SUCCEEDED(hr) && out && *out && !graphicsInstalled) {
-    auto t = *reinterpret_cast<void ***>(*out);
-    bool p = patch(t + 8, (void *)presentHook, (void **)&presentOriginal);
-    bool r = patch(t + 13, (void *)resizeHook, (void **)&resizeOriginal);
-    graphicsInstalled = p && r;
-    log("Game swapchain hooks: %d/%d", p, r);
+  if (SUCCEEDED(hr) && out && *out) {
+    std::lock_guard<std::mutex> lock(graphicsHookMutex);
+    if (!graphicsInstalled) {
+      auto t = *reinterpret_cast<void ***>(*out);
+      const bool p = hookVtableSlot(t + 8, presentHook, presentOriginal, patchSlot);
+      const bool r = hookVtableSlot(t + 13, resizeHook, resizeOriginal, patchSlot);
+      graphicsInstalled = presentOriginal && resizeOriginal;
+      log("Game swapchain hooks: %d/%d", p, r);
+    }
   }
   return hr;
 }
+
 static void hookGameFactory(void *factoryObject) {
   if (!factoryObject)
     return;
@@ -1226,15 +426,15 @@ static void hookGameFactory(void *factoryObject) {
     processCompatibility();
     installNetworkHooks();
   });
+  static std::mutex factoryHookMutex;
   {
-    std::lock_guard<std::mutex> lock(hooksMutex);
+    std::lock_guard<std::mutex> lock(factoryHookMutex);
     auto t = *reinterpret_cast<void ***>(factory1);
-    if (t[10] != reinterpret_cast<void *>(swapHook))
-      patch(t + 10, reinterpret_cast<void *>(swapHook),
-            reinterpret_cast<void **>(&swapOriginal));
+    hookVtableSlot(t + 10, swapHook, swapOriginal, patchSlot);
   }
   factory1->Release();
 }
+
 // Only exchange an already resolved import here. All loading, hashing and
 // graphics work is deferred until the game calls an import outside the
 // Windows loader lock.
@@ -1264,15 +464,15 @@ static void bootstrap() {
                       (!ordinal && std::strcmp(reinterpret_cast<const char *>(
                           reinterpret_cast<const IMAGE_IMPORT_BY_NAME *>(
                               base + names->u1.AddressOfData)->Name), "bind") == 0))) {
-        patch(slot, reinterpret_cast<void *>(localInSimBind),
-              reinterpret_cast<void **>(&bindOriginal));
+        patchSlot(slot, reinterpret_cast<void *>(localInSimBind),
+                  reinterpret_cast<void **>(&bindOriginal));
         break;
       }
       if (dinput && !ordinal) {
         auto name = reinterpret_cast<const IMAGE_IMPORT_BY_NAME *>(base + names->u1.AddressOfData);
         if (std::strcmp(reinterpret_cast<const char *>(name->Name), "DirectInput8Create") == 0) {
-          patch(slot, reinterpret_cast<void *>(inputHook),
-                reinterpret_cast<void **>(&inputOriginal));
+          patchSlot(slot, reinterpret_cast<void *>(directInputCreateHook),
+                    reinterpret_cast<void **>(&directInputCreateOriginal));
           break;
         }
       }
@@ -1280,10 +480,12 @@ static void bootstrap() {
   }
 }
 } // namespace pad
+
 extern "C" HRESULT WINAPI forwardFactory(REFIID iid, void **out) {
   static const auto factory = reinterpret_cast<pad::Factory>(pad::systemDxgiProc("CreateDXGIFactory"));
   return factory ? factory(iid, out) : DXGI_ERROR_UNSUPPORTED;
 }
+
 extern "C" HRESULT WINAPI forwardFactory1(REFIID iid, void **out) {
   static const auto factory = reinterpret_cast<pad::Factory>(pad::systemDxgiProc("CreateDXGIFactory1"));
   const HRESULT hr = factory ? factory(iid, out) : DXGI_ERROR_UNSUPPORTED;
@@ -1291,6 +493,7 @@ extern "C" HRESULT WINAPI forwardFactory1(REFIID iid, void **out) {
     pad::hookGameFactory(*out);
   return hr;
 }
+
 extern "C" HRESULT WINAPI forwardFactory2(UINT flags, REFIID iid, void **out) {
   using Fn = HRESULT(WINAPI *)(UINT, REFIID, void **);
   static const auto factory = reinterpret_cast<Fn>(pad::systemDxgiProc("CreateDXGIFactory2"));
@@ -1299,16 +502,19 @@ extern "C" HRESULT WINAPI forwardFactory2(UINT flags, REFIID iid, void **out) {
     pad::hookGameFactory(*out);
   return hr;
 }
+
 extern "C" HRESULT WINAPI forwardAdapterRemoval() {
   using Fn = HRESULT(WINAPI *)();
   static const auto declare = reinterpret_cast<Fn>(pad::systemDxgiProc("DXGIDeclareAdapterRemovalSupport"));
   return declare ? declare() : DXGI_ERROR_UNSUPPORTED;
 }
+
 extern "C" HRESULT WINAPI forwardDebugInterface(UINT flags, REFIID iid, void **out) {
   using Fn = HRESULT(WINAPI *)(UINT, REFIID, void **);
   static const auto debug = reinterpret_cast<Fn>(pad::systemDxgiProc("DXGIGetDebugInterface1"));
   return debug ? debug(flags, iid, out) : E_NOINTERFACE;
 }
+
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, void *) {
   if (reason == DLL_PROCESS_ATTACH) {
     pad::self = h;

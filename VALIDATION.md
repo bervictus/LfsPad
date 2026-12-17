@@ -4,6 +4,10 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 1.1.1
+
+- **v1.1.1 Bakım, Menü Gezinmesi & Kararlılık Doğrulaması:** İkincil katman (`LB`) sağ analog kamera dondurma/ölü-bölge serbest bırakma düzeltmesi, yardımcı okları atlayıp büyük buton önceliği + `LT`/`RT` alt köşe atlaması sunan menü gezinmesi iyileştirmeleri, paylaşımlı `SecondaryModifier` ile Hızlı Menü `LB`/`RB` sekme geçişi, duraklatma/ayarlar tetik kurma koruması, DXGI vtable kilitlemesi, DualSense/WGI titreşim güvenlik kontrolleri ve `src/` iç modülerleştirme düzenlemeleri sonrasında `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde yerel doğrulamalar yinelendi. `core_tests.exe` (**1141** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol) geçti.
+
 ## LfsPad 1.1.0
 
 - **v1.1.0 Sürüm & Live for Speed `0.8D` Doğrulaması:** Yerel **Seçenekler → Kontroller → Gamepad**, **Görünüm** ve **Diğer** sekmelerine yayılan ayar entegrasyonu, otomatik Türkçe/İngilizce dil eşzamanlaması, 28 sanal DirectInput kombinasyonunu içeren ikincil ve uzun basış katmanları, özelleştirilebilir Hızlı İşlem tuşu ve 38 sürüş kısayolu için `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde salt okunur PE AoB tarama ve RVA kontrolleri doğrulandı. `core_tests.exe` (**1124** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol) geçti.

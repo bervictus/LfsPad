@@ -6,6 +6,20 @@
 
 ---
 
+## [v1.1.1] — 2026-12-18
+
+### English
+- **Right-Stick Camera Stability on Secondary Modifier (`src/controller_axes.hpp`, `src/dinput_hook.cpp`, `src/runtime.cpp`):** Holding the secondary modifier (`LB`) while driving now freezes the right stick at its pre-hold resting value instead of snapping to raw center, uses deadzone-scaled release for worn sticks, invalidates cached values on early-return paths, and ensures suppressed POV tap-replay never leaks through active filters.
+- **Easier Gamepad Menu Navigation (`src/core.hpp`, `src/menu_nav.cpp`, `src/runtime_menu.cpp`, `src/runtime.cpp`):** Skips auxiliary slider `<`/`>` and matched scrollbar arrows automatically, prioritizes prominent menu buttons with active-card initial focus, adds `LT`/`RT` edge-triggered bottom-corner action jumps with toggle-back, and accelerates repeat scrolling across menus.
+- **Reliability & Bug Fixes (`src/platform.cpp`, `src/runtime_shortcuts.cpp`, `src/runtime_settings.cpp`, `src/controller_haptics.cpp`, `src/controller_wgi.cpp`):** Fixed Quick Hub `LB`/`RB` tab switching when sharing `SecondaryModifier`, gated menu/settings trigger repeat behind neutral arming, hardened DXGI vtable hooks with `graphicsHookMutex` + `hookVtableSlot`, added case-insensitive `ig_` XInput DirectInput path detection, fixed stale mouse wake focus and Settings-over-keyboard input priority, gated DualSense/trigger/WGI haptic state updates on device capabilities and write success, and modularized runtime/controller/DirectInput internals under `src/`.
+
+### Türkçe
+- **İkincil Tuşta (`LB`) Sağ Analog Kamera Kararlılığı (`src/controller_axes.hpp`, `src/dinput_hook.cpp`, `src/runtime.cpp`):** Sürüşte `LB` basıldığında sağ analog sabit merkeze sıçramak yerine basış öncesi değerinde dondurulur, ölü bölge ölçekli serbest bırakma ile aşınmış kollarda takılı kalmaz ve bastırılan POV tekrarları dışarı sızmaz.
+- **Daha Kolay Menü Gezinmesi (`src/core.hpp`, `src/menu_nav.cpp`, `src/runtime_menu.cpp`, `src/runtime.cpp`):** Kaydırıcı `<`/`>` okları ile eşleşmiş kaydırma çubuğu okları otomatik atlanır, büyük buton önceliği ve aktif kart başlangıç odağı uygulanır, `LT`/`RT` ile alt köşe aksiyon butonlarına tek basışla gidilip dönülebilir ve menü kaydırma hızlanır.
+- **Kararlılık ve Hata Düzeltmeleri (`src/platform.cpp`, `src/runtime_shortcuts.cpp`, `src/runtime_settings.cpp`, `src/controller_haptics.cpp`, `src/controller_wgi.cpp`):** `SecondaryModifier` ile çakışan Hızlı Menü `LB`/`RB` sekme geçişi düzeltildi, duraklatma ve ayar ekranlarında tetiklerin nötrlenmeden tetiklenmesi engellendi, DXGI vtable kancaları `graphicsHookMutex` + `hookVtableSlot` ile güçlendirildi, küçük harfli `ig_` DirectInput yolu desteği eklendi, ayarlar açıkken gizli sanal klavyenin girişi yakalaması ve eski fare konumuyla odak atlaması giderildi, DualSense/WGI titreşim kontrolleri eklendi ve `src/` modülerleştirildi.
+
+---
+
 ## [v1.1.0] — 2026-12-14
 
 ### English

@@ -302,6 +302,11 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
       list.total = fb.total;
     }
   }
+  const bool hasScrollableList =
+      list.total > 0 ||
+      std::any_of(garageLists.begin(), garageLists.end(),
+                  [](const ListView &view) { return view.total > 0; });
+  markAuxiliaryMenuItems(items, hasScrollableList);
   gatherCache.count = count;
   gatherCache.modal = modal;
   gatherCache.inGarageMode = inGarageMode;
@@ -353,9 +358,13 @@ int itemAtPoint(float clientX, float clientY, float width, float height) {
     return -1;
   const float nx = (clientX / width) * 2.f - 1.f;
   const float ny = (clientY / height) * 2.f - 1.f;
+  const bool anyFocusable =
+      std::any_of(items.begin(), items.end(), [](const Item &item) { return item.focusable; });
   int best = -1;
   float bestArea = std::numeric_limits<float>::max();
   for (int i = 0; i < int(items.size()); ++i) {
+    if (anyFocusable && !items[i].focusable)
+      continue;
     const auto &r = items[i].rect;
     if (nx >= r.l && nx <= r.r && ny >= r.t && ny <= r.b) {
       const float area = (r.r - r.l) * (r.b - r.t);
@@ -373,9 +382,13 @@ int nearestItemToPoint(float clientX, float clientY, float width, float height) 
     return -1;
   const float nx = (clientX / width) * 2.f - 1.f;
   const float ny = (clientY / height) * 2.f - 1.f;
-  int best = 0;
+  const bool anyFocusable =
+      std::any_of(items.begin(), items.end(), [](const Item &item) { return item.focusable; });
+  int best = initialMenuFocus(items);
   float bestDist = std::numeric_limits<float>::max();
   for (int i = 0; i < int(items.size()); ++i) {
+    if (anyFocusable && !items[i].focusable)
+      continue;
     const auto &r = items[i].rect;
     const float cx = std::clamp(nx, r.l, r.r);
     const float cy = std::clamp(ny, r.t, r.b);

@@ -109,7 +109,11 @@ struct Item {
   std::uint32_t signature = 0;
   unsigned nativeType = 0;
   bool tab = false, active = false;
+  bool focusable = true;
 };
+inline float rectWidth(const Rect &r) { return std::max(0.f, r.r - r.l); }
+inline float rectHeight(const Rect &r) { return std::max(0.f, r.b - r.t); }
+inline float rectArea(const Rect &r) { return rectWidth(r) * rectHeight(r); }
 enum class Direction { Up, Down, Left, Right };
 inline int menuShortcutDirection(unsigned heldDirections, unsigned pressedDirections) {
   constexpr unsigned directions = 0xf;
@@ -177,18 +181,118 @@ inline int sliderArrow(const std::vector<Item> &items, int selected,
       return i;
   return -1;
 }
-// Prefer aligned neighbours; never wrap into an unrelated control at an edge.
+inline void markAuxiliaryMenuItems(std::vector<Item> &items, bool hasScrollableList) {
+  for (int i = 0; i < int(items.size()); ++i) {
+    if (items[i].nativeType != 40)
+      continue;
+    const int dec = sliderArrow(items, i, -1);
+    if (dec >= 0)
+      items[dec].focusable = false;
+    const int inc = sliderArrow(items, i, 1);
+    if (inc >= 0)
+      items[inc].focusable = false;
+  }
+  if (hasScrollableList) {
+    for (auto &item : items)
+      if (item.nativeType == 49 || item.nativeType == 50)
+        item.focusable = false;
+  }
+  if (!items.empty() &&
+      std::none_of(items.begin(), items.end(), [](const Item &item) { return item.focusable; })) {
+    for (auto &item : items)
+      item.focusable = true;
+  }
+}
+inline bool isBottomCornerAction(const std::vector<Item> &items, int index) {
+  if (index < 0 || index >= int(items.size()) || items[index].tab)
+    return false;
+  const Rect &r = items[index].rect;
+  const float w = rectWidth(r), h = rectHeight(r);
+  if (r.b < 0.84f || r.t < 0.72f || h < 0.06f || h > 0.26f || w < 0.14f || w > 0.70f)
+    return false;
+  for (int j = 0; j < int(items.size()); ++j) {
+    if (j == index || !items[j].focusable)
+      continue;
+    const Rect &other = items[j].rect;
+    if (other.b <= r.t + 0.05f && r.t - other.b <= 0.08f &&
+        std::abs(other.l - r.l) < 0.03f && std::abs(other.r - r.r) < 0.03f &&
+        std::abs(rectHeight(other) - h) < 0.04f)
+      return false;
+  }
+  return true;
+}
+inline std::vector<int> bottomActionButtons(const std::vector<Item> &items) {
+  const bool anyFocusable =
+      std::any_of(items.begin(), items.end(), [](const Item &item) { return item.focusable; });
+  std::vector<int> bottoms;
+  for (int i = 0; i < int(items.size()); ++i)
+    if ((!anyFocusable || items[i].focusable) && isBottomCornerAction(items, i))
+      bottoms.push_back(i);
+  std::sort(bottoms.begin(), bottoms.end(), [&](int ia, int ib) {
+    const float xa = items[ia].rect.x(), xb = items[ib].rect.x();
+    return std::abs(xa - xb) > 0.002f ? xa < xb : ia < ib;
+  });
+  return bottoms;
+}
+inline int initialMenuFocus(const std::vector<Item> &items) {
+  if (items.empty())
+    return -1;
+  const bool anyFocusable =
+      std::any_of(items.begin(), items.end(), [](const Item &item) { return item.focusable; });
+  bool anyNonBottom = false;
+  for (int i = 0; i < int(items.size()); ++i)
+    if ((!anyFocusable || items[i].focusable) && !isBottomCornerAction(items, i)) {
+      anyNonBottom = true;
+      break;
+    }
+  float maxArea = 0.f;
+  for (int i = 0; i < int(items.size()); ++i)
+    if ((!anyFocusable || items[i].focusable) &&
+        (!anyNonBottom || !isBottomCornerAction(items, i)))
+      maxArea = std::max(maxArea, rectArea(items[i].rect));
+  const float threshold = maxArea > 1e-6f ? maxArea * 0.85f : -1.f;
+  int best = -1;
+  for (int i = 0; i < int(items.size()); ++i) {
+    if (anyFocusable && !items[i].focusable)
+      continue;
+    if (anyNonBottom && isBottomCornerAction(items, i))
+      continue;
+    if (rectArea(items[i].rect) < threshold)
+      continue;
+    if (best < 0) {
+      best = i;
+      continue;
+    }
+    if (items[i].active != items[best].active) {
+      if (items[i].active)
+        best = i;
+      continue;
+    }
+    const auto &a = items[i].rect, &b = items[best].rect;
+    const bool better = std::abs(a.y() - b.y()) > 0.03f ? a.y() < b.y() : a.x() < b.x();
+    if (better)
+      best = i;
+  }
+  return best >= 0 ? best : 0;
+}
+// Prefer aligned neighbours with balanced priority toward larger buttons.
 inline int neighbour(const std::vector<Item> &items, int selected,
                      Direction dir) {
   if (items.empty())
     return -1;
+  const bool anyFocusable =
+      std::any_of(items.begin(), items.end(), [](const Item &item) { return item.focusable; });
   if (selected < 0 || selected >= int(items.size()))
-    return 0;
+    return initialMenuFocus(items);
+  float maxArea = 0.f;
+  for (const auto &item : items)
+    if (!anyFocusable || item.focusable)
+      maxArea = std::max(maxArea, rectArea(item.rect));
   auto a = items[selected].rect;
   float best = std::numeric_limits<float>::max();
   int result = selected;
   for (int i = 0; i < int(items.size()); ++i) {
-    if (i == selected)
+    if (i == selected || (anyFocusable && !items[i].focusable))
       continue;
     auto b = items[i].rect;
     float dx = b.x() - a.x(), dy = b.y() - a.y();
@@ -205,13 +309,68 @@ inline int neighbour(const std::vector<Item> &items, int selected,
     if (!overlap)
       gap = vertical ? std::max(0.f, std::max(a.l - b.r, b.l - a.r))
                      : std::max(0.f, std::max(a.t - b.b, b.t - a.b));
+    const float relArea = maxArea > 1e-6f ? std::clamp(rectArea(b) / maxArea, 0.f, 1.f) : 1.f;
     float score = forward + side * 2.5f + (overlap ? 0.f : (0.35f + gap * 4.0f));
+    score -= 0.06f * std::sqrt(relArea);
+    if (!overlap && relArea < 0.14f)
+      score += 0.08f;
     if (score < best) {
       best = score;
       result = i;
     }
   }
   return result;
+}
+struct BottomJumpResult {
+  int target = -1;
+  int nextReturnItem = -1;
+};
+enum class BottomJumpHints : unsigned char { None = 0, LeftOnly = 1, RightOnly = 2, Both = 3 };
+inline BottomJumpHints bottomJumpHints(const std::vector<Item> &items) {
+  const auto bottoms = bottomActionButtons(items);
+  if (bottoms.empty())
+    return BottomJumpHints::None;
+  if (bottoms.size() >= 2)
+    return BottomJumpHints::Both;
+  return items[bottoms[0]].rect.x() < 0.f ? BottomJumpHints::LeftOnly
+                                          : BottomJumpHints::RightOnly;
+}
+inline BottomJumpResult jumpBottomAction(const std::vector<Item> &items, int selected,
+                                         int direction, int returnItem) {
+  const auto bottoms = bottomActionButtons(items);
+  if (bottoms.empty() || direction == 0)
+    return {-1, returnItem};
+  const auto validIdx = [&](int idx) {
+    return idx >= 0 && idx < int(items.size()) && items[idx].focusable;
+  };
+  if (bottoms.size() == 1) {
+    const int b = bottoms[0];
+    const bool onLeft = items[b].rect.x() < 0.f;
+    if ((onLeft && direction > 0) || (!onLeft && direction < 0))
+      return {-1, returnItem};
+    if (selected == b)
+      return (validIdx(returnItem) && returnItem != selected)
+                 ? BottomJumpResult{returnItem, -1}
+                 : BottomJumpResult{-1, -1};
+    return {b, validIdx(selected) ? selected : -1};
+  }
+  const auto found = std::find(bottoms.begin(), bottoms.end(), selected);
+  if (found == bottoms.end())
+    return {direction < 0 ? bottoms.front() : bottoms.back(),
+            validIdx(selected) ? selected : -1};
+  const std::size_t pos = std::size_t(found - bottoms.begin());
+  if (direction < 0) {
+    if (pos > 0)
+      return {bottoms[pos - 1], returnItem};
+    return (validIdx(returnItem) && returnItem != selected)
+               ? BottomJumpResult{returnItem, -1}
+               : BottomJumpResult{-1, -1};
+  }
+  if (pos + 1 < bottoms.size())
+    return {bottoms[pos + 1], returnItem};
+  return (validIdx(returnItem) && returnItem != selected)
+             ? BottomJumpResult{returnItem, -1}
+             : BottomJumpResult{-1, -1};
 }
 
 inline constexpr std::uintptr_t syntheticInputTag = 0x4C465350u;
@@ -285,11 +444,11 @@ struct Repeat {
     if (!was) {
       was = true;
       start = now;
-      next = now + .35;
+      next = now + .26;
       return true;
     }
     if (now >= next) {
-      next = now + (accelerate && now - start >= .9 ? .045 : .095);
+      next = now + (accelerate && now - start >= .75 ? .045 : .095);
       return true;
     }
     return false;

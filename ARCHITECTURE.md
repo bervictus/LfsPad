@@ -70,7 +70,7 @@ LFS **0.8C38–0.8C45 ve 0.8D** bir `GUID_Slider` nesnesi bulunduğunda `DIJOYST
 
 Telemetri HUD'u veya direksiyon yardımı etkin olduğunda `GetDeviceState` tamponu örneklenir; ham veriler günlüğe yazılmaz. [XUSB eşlemesi](https://learn.microsoft.com/en-us/windows/win32/xinput/directinput-and-xusb-devices) · [DirectInput durum tamponu](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee418260(v=vs.85))
 
-Tekrar denetimi yerel InSim'den `TINY_RIP` ile dosya türü, konum ve süreyi doğrular. `IS_RIP` sarma isteği tek seferde bir tane bekler ve duraklatma durumunu korur. Hızlı menü ve 22 sürüş klavye kısayolu (`driving_shortcuts.hpp`), yalnızca pistte yerel insan sürücü etkinken `/light`, `/press` ve `/shift` komutlarını `IS_MST` ile gönderir. `D-pad + kısayol` modunda doğrudan D-pad (`drivingPovMask`), `Back` kısayol hub'ı açıkken de `A/B/LB/RB/POV` (`quickHubDrain`) bırakılana kadar DirectInput'tan süzülür.
+Tekrar denetimi yerel InSim'den `TINY_RIP` ile dosya türü, konum ve süreyi doğrular. `IS_RIP` sarma isteği tek seferde bir tane bekler ve duraklatma durumunu korur. Hızlı menü ve 38 sürüş klavye kısayolu (`driving_shortcuts.hpp`), yalnızca pistte yerel insan sürücü etkinken `/light`, `/press` ve `/shift` komutlarını `IS_MST` ile gönderir. `D-pad + kısayol` modunda doğrudan D-pad (`drivingPovMask`), `Back` kısayol hub'ı açıkken de `A/B/LB/RB/POV` (`quickHubDrain`) bırakılana kadar DirectInput'tan süzülür.
 
 Bağlantı kurtarma, önceden bağlı etkin XInput yuvasının `ERROR_DEVICE_NOT_CONNECTED` sonucuyla başlar. Çevrimiçi yarışta uyarı gösterilir. Çevrimdışı sürüşün ayrımı için `ISS_GAME`, `ISS_MULTI`, `ISS_REPLAY` ve `TINY_RIP` yanıtı kullanılır. Oyun odaktayken güvenli yarış ekranında `/press p` bir kez gönderilir. LFS `ISS_PAUSED` ile duraklamayı bildirince A onayı beklenir. Yeniden bağlanma otomatik devam ettirmez. Mod kendi başlattığı duraklatma sırasında sürüş girişini nötr tutar ve devam eden onay basışını bırakılana kadar süzer. [InSim protokolü](https://www.lfs.net/programmer/insim) · [XInputGetState](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetstate)
 
@@ -81,8 +81,12 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 `lfs_profile.hpp`, `lfs_scanner.hpp`: desteklenen LFS sürümlerinin SHA-256 ve RVA profilleri ile bilinmeyen sürümlerde PE32 `.text` AoB tarayıcısı (`discoverLfsProfileFromImage`, `"auto (AoB)"`).
 `car_specs.hpp`: 20 resmî LFS aracı için dingil mesafesi tablosu (`carWheelbase`) ve `IS_NPL` kod çözücü.
 `controller_axes.hpp`: direksiyon eğrileri (`curvedSteering`), ayrık gaz/fren eğrileri (`shapedPedal`), `SoftAbsState`, `DIDFT_ANYINSTANCE` directInput buton indeksi çözümü.
-`driving_shortcuts.hpp`, `driving_presets.hpp`: 22 LFS sürüş komutu kataloğu (3 kategori), `IndicatorToggleTracker`, `HeadlightFlashState`, `DangerousShortcutGuard`, kilitlenebilir `QuickHubState` ve tek tıkla sürüş şablonları.
-`runtime_state.hpp`, `runtime.cpp`: çekirdek kare döngüsü (`frame()`), DX11 başlatma/kapanış, `windowProc` ve modüller arası durum.
+`driving_shortcuts.hpp`, `driving_presets.hpp`: 38 LFS sürüş komutu kataloğu (3 kategori + Ek Komutlar), `IndicatorToggleTracker`, `HeadlightFlashState`, `DangerousShortcutGuard`, kilitlenebilir `QuickHubState` ve tek tıkla sürüş şablonları.
+`runtime_state.hpp`, `runtime_internal.hpp`, `runtime.cpp`: çekirdek kare döngüsü (`frame()`), DX11 başlatma/kapanış, `windowProc` ve modüller arası paylaşılan durum.
+`runtime_shortcuts.cpp`: hızlı işlem merkezi (`QuickHubRuntime`), doğrudan D-pad ve kısayol çakışma yönetimi.
+`runtime_settings.cpp`: yerel ayar sayfası girdi işleme, anlık `LfsPad.ini` kaydetme ve kontrolcü tuş etiketleri.
+`runtime_driving.cpp`: direksiyon yardımı, Soft-ABS, sürüş titreşimi, tetik geri bildirimi ve telemetri HUD güncellemesi.
+`runtime_menu.cpp`: ekran/liste seçim eşlemesi ve yerel menü/imleç/garaj gezinimi.
 `config.cpp`: `LfsPad.ini` okuma/yazma ve eski `InputMonitor` anahtarından geriye dönük geçiş.
 `updater.cpp`: oyun içi WinHTTP + JSON GitHub güncelleme akışı ve bildirim penceresi.
 `menu_nav.cpp`: LFS menü öğe tarayıcısı, anlık görünüm/etiket önbelleği, liste kaydırma ve garaj/renk/görüntüleyici denetimi.
@@ -91,8 +95,10 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 `settings_ui.cpp`: üç sütunlu yerel ayarlar içeriği (`paintNativeSettings()`, `paintNativeDisplayExtras()`, `paintNativeMiscExtras()`), tuş atamaları, sürüş kısayolları ve sürüş hissi/donanım alt görünümleri.
 `native_options.cpp`: desteklenen LFS sürümlerinin **Seçenekler → Kontroller** alt sekme çubuğuna `Gamepad` sekmesini, **Görünüm** ve **Diğer** sekmelerine çakışmasız ek satırları enjekte eder ve `WM_CLOSE`/çıkış sarmasını yönetir.
 
-`controllers.cpp` XInput ve SDL3 gamepad’lerini okur; titreşim, SDL3 + dinamik `Windows.Gaming.Input` (Xbox Impulse Triggers) tetik geribildirimi, DualSense adaptif efektleri ve RGB LED'i yönetir.
-`platform.cpp`: yükleme zinciri, hash doğrulama, DirectInput/DXGI kancaları, pedal ve direksiyon şekillendirme.
+`controllers.cpp`, `controller_internal.hpp`: XInput ve SDL3 gamepad keşfi, yuva seçimi ve durum okuma.
+`controller_wgi.cpp`: dinamik `Windows.Gaming.Input` COM köprüsü (Xbox Impulse Triggers tetik titreşimi).
+`controller_haptics.cpp`: titreşim yönlendirme, SDL3 DualSense adaptif tetik efektleri, tetik titreşimi ve RGB LED yönetimi.
+`platform.cpp`, `dinput_hook.hpp`, `dinput_hook.cpp`: `dxgi.dll` yükleme zinciri, profil/AoB doğrulama, DXGI/InSim/OutSim kancaları ile ayrıştırılmış DirectInput8 veri biçimi, ayrık pedal, sanal tuş katmanı ve direksiyon şekillendirme kancaları.
 `insim.cpp`: süreç içi yerel durum bağlantısı (`IS_NPL` + `SMALL_AII` `ShowLights`).
 `tools/setup/LfsPadInstaller.cs`, `LfsPadSetup.cs`: sıfır PowerShell bağımlılıklı saf C# kurulum, güncelleme, kaldırma ve tanılama/onarım motoru.
 

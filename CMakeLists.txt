@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(LfsPad VERSION 1.1.0 LANGUAGES CXX)
+project(LfsPad VERSION 1.1.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(CTest)
@@ -23,9 +23,12 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
   set(HAVE_DINPUT_H TRUE)
   add_subdirectory("${SDL_DIR}" sdl EXCLUDE_FROM_ALL)
   set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/.tools/imgui-1.91.9b" CACHE PATH "Dear ImGui source")
-  add_library(LfsPad SHARED src/platform.cpp src/runtime.cpp src/config.cpp src/updater.cpp
-    src/menu_nav.cpp src/hud.cpp src/keyboard.cpp src/settings_ui.cpp
-    src/native_options.cpp src/controllers.cpp src/insim.cpp src/rumble.cpp src/dxgi.def
+  add_library(LfsPad SHARED src/platform.cpp src/dinput_hook.cpp src/runtime.cpp
+    src/runtime_shortcuts.cpp src/runtime_settings.cpp src/runtime_driving.cpp
+    src/runtime_menu.cpp src/config.cpp src/updater.cpp src/menu_nav.cpp src/hud.cpp
+    src/keyboard.cpp src/settings_ui.cpp src/native_options.cpp src/controllers.cpp
+    src/controller_wgi.cpp src/controller_haptics.cpp src/insim.cpp src/rumble.cpp
+    src/dxgi.def
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp)
   target_include_directories(LfsPad PRIVATE src ${IMGUI_DIR} ${IMGUI_DIR}/backends)
@@ -36,7 +39,8 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
   endif()
   target_link_libraries(LfsPad PRIVATE SDL3::SDL3-static d3d11 dxgi user32 gdi32 imm32 bcrypt ws2_32 dxguid winhttp)
   if(BUILD_TESTING)
-    add_executable(controller_tests tests/controller_tests.cpp src/controllers.cpp)
+    add_executable(controller_tests tests/controller_tests.cpp src/controllers.cpp
+      src/controller_wgi.cpp src/controller_haptics.cpp)
     target_include_directories(controller_tests PRIVATE src)
     target_compile_definitions(controller_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
     target_link_libraries(controller_tests PRIVATE SDL3::SDL3-static dxguid)

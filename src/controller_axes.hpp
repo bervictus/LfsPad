@@ -282,6 +282,15 @@ inline int directInputButtonInstance(unsigned dwType, int sequentialIndex) {
   return instance == 0xffffu ? sequentialIndex : int(instance);
 }
 
+inline constexpr bool shouldHoldFilteredAxis(bool centeredAxis, bool captureAllAxes,
+                                             unsigned controlQuickMask,
+                                             unsigned activeQuickMask) {
+  const unsigned activeControlMask = controlQuickMask & activeQuickMask;
+  return centeredAxis && !captureAllAxes &&
+         (activeControlMask & rightStickMask) != 0 &&
+         (activeControlMask & (leftStickMask | triggerAxisMask)) == 0;
+}
+
 inline constexpr unsigned secondaryLayerButtonCount = 16;
 
 struct SecondaryLayerResult {
@@ -292,6 +301,8 @@ struct SecondaryLayerResult {
 struct SecondaryLayerState {
   static constexpr float triggerThreshold = 0.60f;
   static constexpr float releaseThreshold = 0.25f;
+  static constexpr float drainReleaseThreshold = 0.08f;
+  static constexpr float stickMoveThreshold = 0.15f;
   static constexpr float axisDominance = 1.20f;
   static constexpr double minStickPulse = 0.09;
 
@@ -311,6 +322,8 @@ struct SecondaryLayerState {
   std::array<bool, 4> stickHeld{};
   std::array<double, 4> stickPulseUntil{};
   bool drainRightStick = false;
+  float restRightX = 0.f, restRightY = 0.f;
+  bool rightStickMoved = false;
 
   void reset() {
     wasModHeld = false;
@@ -321,12 +334,16 @@ struct SecondaryLayerState {
     stickHeld = {};
     stickPulseUntil = {};
     drainRightStick = false;
+    restRightX = 0.f;
+    restRightY = 0.f;
+    rightStickMoved = false;
   }
 
   SecondaryLayerResult update(bool enabled, std::uint16_t modifierXInputMask,
                               unsigned modifierDirectInputBit,
                               std::uint16_t rawButtons, float rightX,
-                              float rightY, double now) {
+                              float rightY, double now,
+                              float releaseDeadzone = drainReleaseThreshold) {
     if (!enabled || !modifierXInputMask) {
       reset();
       return {};
@@ -342,6 +359,9 @@ struct SecondaryLayerState {
       wasModHeld = true;
       preHeld = std::uint16_t(candidateButtons & prevButtons);
       chordHeld = 0;
+      restRightX = rightX;
+      restRightY = rightY;
+      rightStickMoved = false;
     } else {
       preHeld &= candidateButtons;
     }
@@ -369,9 +389,17 @@ struct SecondaryLayerState {
           stickPulseUntil[d] = now + minStickPulse;
         }
       }
+      rightStickMoved |= std::abs(rightX - restRightX) >= stickMoveThreshold ||
+                         std::abs(rightY - restRightY) >= stickMoveThreshold ||
+                         stickHeld[0] || stickHeld[1] || stickHeld[2] || stickHeld[3];
     } else {
       stickHeld = {};
-      if (std::abs(rightX) < releaseThreshold && std::abs(rightY) < releaseThreshold)
+      const float drainThresh = std::clamp(releaseDeadzone, drainReleaseThreshold, 0.15f);
+      const bool nearZero = std::abs(rightX) < drainThresh &&
+                            std::abs(rightY) < drainThresh;
+      const bool nearRest = std::abs(rightX - restRightX) < drainThresh &&
+                            std::abs(rightY - restRightY) < drainThresh;
+      if (!rightStickMoved || nearZero || nearRest)
         drainRightStick = false;
     }
 

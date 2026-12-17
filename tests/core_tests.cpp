@@ -2266,6 +2266,51 @@ int main() {
       check((sameFrame.virtualMask & (1u << 0)) != 0 &&
                 (sameFrame.suppressDirectInput & (diLb | diA)) == (diLb | diA),
             "same-frame modifier + button activates secondary chord instead of leaking raw button");
+
+      // Filtered right-stick hold preserves resting angle only for isolated right-stick driving filter.
+      check(shouldHoldFilteredAxis(true, false, rightStickMask, rightStickMask) &&
+                shouldHoldFilteredAxis(true, false, rightStickMask | triggerAxisMask, rightStickMask) &&
+                !shouldHoldFilteredAxis(true, false, rightStickMask | triggerAxisMask,
+                                        rightStickMask | triggerAxisMask) &&
+                !shouldHoldFilteredAxis(true, true, rightStickMask, rightStickMask) &&
+                !shouldHoldFilteredAxis(false, false, rightStickMask, rightStickMask) &&
+                !shouldHoldFilteredAxis(true, false, leftStickMask, leftStickMask),
+            "shouldHoldFilteredAxis isolates right-stick driving hold from full axis capture");
+
+      // Releasing LB alone with resting drift releases rightStickMask immediately without snapping.
+      secLayer.reset();
+      secLayer.update(true, xiLb, diLb, 0, 0.14f, -0.10f, 6.0);
+      const auto driftHold = secLayer.update(true, xiLb, diLb, xiLb, 0.14f, -0.10f, 6.02);
+      const auto driftRelease = secLayer.update(true, xiLb, diLb, 0, 0.14f, -0.10f, 6.04);
+      check((driftHold.suppressDirectInput & rightStickMask) != 0 &&
+                (driftRelease.suppressDirectInput & rightStickMask) == 0,
+            "releasing LB with unmoved drifted right stick clears suppression immediately");
+
+      // Flicking RS during LB hold continues draining through spring-back until RS returns near rest.
+      secLayer.reset();
+      secLayer.update(true, xiLb, diLb, 0, 0.06f, -0.05f, 7.0);
+      secLayer.update(true, xiLb, diLb, xiLb, 0.06f, -0.05f, 7.02);
+      const auto flickHold = secLayer.update(true, xiLb, diLb, xiLb, 0.06f, 0.75f, 7.04);
+      const auto springBackMid = secLayer.update(true, xiLb, diLb, 0, 0.06f, 0.20f, 7.06);
+      const auto springBackRest = secLayer.update(true, xiLb, diLb, 0, 0.06f, -0.04f, 7.14);
+      check((flickHold.virtualMask & (1u << 12)) != 0 &&
+                (springBackMid.suppressDirectInput & rightStickMask) != 0 &&
+                (springBackRest.suppressDirectInput & rightStickMask) == 0,
+            "drifted RS flick stays suppressed through spring-back until returning near rest");
+
+      // Deadzone-scaled release clears worn-stick hysteresis while keeping large return suppressed.
+      const float releaseDz = 0.24f * 0.6f;
+      secLayer.reset();
+      secLayer.update(true, xiLb, diLb, 0, -0.02f, 0.f, 8.0, releaseDz);
+      secLayer.update(true, xiLb, diLb, xiLb, -0.02f, 0.f, 8.02, releaseDz);
+      secLayer.update(true, xiLb, diLb, xiLb, 0.78f, 0.f, 8.04, releaseDz);
+      const auto largeReturn =
+          secLayer.update(true, xiLb, diLb, 0, 0.20f, 0.f, 8.06, releaseDz);
+      const auto settledDrift =
+          secLayer.update(true, xiLb, diLb, 0, 0.11f, 0.f, 8.10, releaseDz);
+      check((largeReturn.suppressDirectInput & rightStickMask) != 0 &&
+                (settledDrift.suppressDirectInput & rightStickMask) == 0,
+            "deadzone-scaled release clears worn-stick hysteresis after flick");
     }
     const auto xinputSecReq = virtualButtonsRequest(0x0F55A55Au, true, 0);
     const auto dsSecReq = virtualButtonsRequest(0x01234567u, false, 0x0ce6054c);
@@ -2742,12 +2787,108 @@ int main() {
               shouldRecordPhysicalMouseMove(false, false, false),
           "overlay mouse moves inside virtual keyboard do not trigger KeyboardMouse switch");
 
-    ParsedVersion v1051{}, v105{};
+    ParsedVersion v1051{}, v105{}, v111{}, v110{};
     check(validUpdateVersion("1.0.5.1") &&
               parseComparableVersion("1.0.5.1", v1051) &&
               parseComparableVersion("1.0.5", v105) &&
               compareVersions(v1051, v105) > 0,
           "1.0.5.1 4-part hotfix version validates cleanly and sorts newer than 1.0.5");
+    check(validUpdateVersion("1.1.1") &&
+              parseComparableVersion("1.1.1", v111) &&
+              parseComparableVersion("1.1.0", v110) &&
+              compareVersions(v111, v110) > 0,
+          "1.1.1 version validates cleanly and sorts newer than 1.1.0");
+  }
+
+  // Easy menu navigation: auxiliary arrow filtering, big-button priority, initial focus, and LT/RT jump.
+  {
+    std::vector<Item> sliderMenu = {
+        {{-0.60f, -0.40f, -0.56f, -0.34f}, 10, 0, 44},  // dec '<'
+        {{-0.56f, -0.40f, -0.20f, -0.34f}, 11, 0, 40},  // slider
+        {{-0.20f, -0.40f, -0.16f, -0.34f}, 12, 0, 43},  // inc '>'
+        {{0.10f, -0.45f, 0.60f, -0.29f}, 13, 0, 0},     // large right button
+        {{0.62f, -0.90f, 0.66f, -0.84f}, 14, 0, 49},    // scroll up
+        {{0.62f, 0.84f, 0.66f, 0.90f}, 15, 0, 50},      // scroll down
+    };
+    markAuxiliaryMenuItems(sliderMenu, true);
+    check(!sliderMenu[0].focusable && sliderMenu[1].focusable && !sliderMenu[2].focusable &&
+              sliderMenu[3].focusable && !sliderMenu[4].focusable && !sliderMenu[5].focusable &&
+              sliderArrow(sliderMenu, 1, -1) == 0 && sliderArrow(sliderMenu, 1, 1) == 2 &&
+              neighbour(sliderMenu, 1, Direction::Right) == 3 &&
+              neighbour(sliderMenu, 1, Direction::Left) == 1,
+          "auxiliary slider/scroll arrows are unfocusable while sliderArrow still locates them");
+
+    std::vector<Item> priorityMenu = {
+        {{-0.90f, -0.90f, -0.86f, -0.84f}, 0, 0, 0},  // tiny corner icon
+        {{-0.30f, -0.20f, 0.30f, 0.00f}, 1, 0, 0},    // large button A
+        {{0.33f, -0.16f, 0.38f, -0.10f}, 2, 0, 0},    // small '?' right of A
+        {{-0.30f, 0.05f, 0.30f, 0.25f}, 3, 0, 0},     // large button B below A
+        {{0.02f, 0.01f, 0.06f, 0.04f}, 4, 0, 0},      // tiny chip between A and B
+    };
+    check(initialMenuFocus(priorityMenu) == 1,
+          "initialMenuFocus picks prominent large button over tiny top-left corner icon");
+    check(neighbour(priorityMenu, 1, Direction::Down) == 3 &&
+              neighbour(priorityMenu, 1, Direction::Right) == 2,
+          "neighbour prefers large aligned target over off-axis micro button while keeping direct '?' reachable");
+
+    // Track Select screen: 'South City' active card + stacked column down to 'Layout Square' + bottom 'iptal'/'tamam'.
+    std::vector<Item> trackMenu = {
+        {{0.56f, -0.78f, 0.99f, -0.58f}, 0, 0, 0, false, false},  // 0: Blackwood
+        {{0.56f, -0.56f, 0.99f, -0.36f}, 1, 0, 0, false, true},   // 1: South City (active)
+        {{0.56f, 0.56f, 0.99f, 0.76f}, 2, 0, 0, false, false},    // 2: Rockingham
+        {{0.56f, 0.78f, 0.99f, 0.98f}, 3, 0, 0, false, false},    // 3: Layout Square (stacked card, NOT bottom corner)
+        {{-1.00f, 0.85f, -0.75f, 1.00f}, 4, 0, 0, false, false},  // 4: bottom-left 'iptal'
+        {{-0.75f, 0.85f, -0.51f, 1.00f}, 5, 0, 0, false, false},  // 5: bottom 'tamam'
+    };
+    const auto trackInit = initialMenuFocus(trackMenu);
+    const auto jRight = jumpBottomAction(trackMenu, trackInit, 1, -1);
+    const auto jLeftFromRight = jumpBottomAction(trackMenu, jRight.target, -1, jRight.nextReturnItem);
+    const auto jToggleBack = jumpBottomAction(trackMenu, jLeftFromRight.target, -1, jLeftFromRight.nextReturnItem);
+    check(trackInit == 1, "Track Select initial focus picks active South City");
+    check(!isBottomCornerAction(trackMenu, 3), "Track Select excludes stacked Layout Square from bottom actions");
+    check(bottomJumpHints(trackMenu) == BottomJumpHints::Both, "Track Select reports both bottom actions");
+    check(jRight.target == 5 && jRight.nextReturnItem == 1, "Track Select RT jumps to tamam");
+    check(jLeftFromRight.target == 4 && jLeftFromRight.nextReturnItem == 1, "Track Select LT steps from tamam to iptal");
+    check(jToggleBack.target == 1 && jToggleBack.nextReturnItem == -1,
+          "Track Select LT from iptal toggles back to South City");
+
+    // Main Menu with single bottom-left 'çıkış' + upper menu buttons.
+    std::vector<Item> mainMenu = {
+        {{0.55f, -0.35f, 0.98f, -0.25f}, 0, 0, 0},  // upper button
+        {{-1.00f, 0.85f, -0.75f, 1.00f}, 1, 0, 0},  // bottom-left 'çıkış'
+    };
+    const auto mainRtIgnored = jumpBottomAction(mainMenu, 0, 1, -1);
+    const auto mainLtToExit = jumpBottomAction(mainMenu, 0, -1, -1);
+    const auto mainLtBack = jumpBottomAction(mainMenu, mainLtToExit.target, -1, mainLtToExit.nextReturnItem);
+    check(initialMenuFocus(mainMenu) == 0 &&
+              bottomJumpHints(mainMenu) == BottomJumpHints::LeftOnly &&
+              mainRtIgnored.target == -1 &&
+              mainLtToExit.target == 1 && mainLtToExit.nextReturnItem == 0 &&
+              mainLtBack.target == 0 && mainLtBack.nextReturnItem == -1,
+          "Main Menu LT toggles bottom-left exit button while RT ignores nonexistent right button");
+
+    // Join Specific Server screen: bottom-left 'geri' + bottom-right 'yürü'.
+    std::vector<Item> joinMenu = {
+        {{-0.25f, -0.68f, 0.30f, -0.58f}, 0, 0, 0},  // server name field
+        {{-1.00f, 0.85f, -0.75f, 1.00f}, 1, 0, 0},   // bottom-left 'geri'
+        {{0.75f, 0.85f, 1.00f, 1.00f}, 2, 0, 0},     // bottom-right 'yürü'
+    };
+    const auto joinRtGo = jumpBottomAction(joinMenu, 0, 1, -1);
+    const auto joinRtBack = jumpBottomAction(joinMenu, joinRtGo.target, 1, joinRtGo.nextReturnItem);
+    const auto joinLtBack = jumpBottomAction(joinMenu, 0, -1, -1);
+    check(initialMenuFocus(joinMenu) == 0 &&
+              bottomJumpHints(joinMenu) == BottomJumpHints::Both &&
+              joinRtGo.target == 2 && joinRtBack.target == 0 &&
+              joinLtBack.target == 1,
+          "Join Server jumps to bottom-left geri (LT) and bottom-right yürü (RT) and toggles back");
+
+    Repeat menuRepeat;
+    check(menuRepeat.update(true, 0.0, true) &&
+              !menuRepeat.update(true, 0.20, true) &&
+              menuRepeat.update(true, 0.27, true) &&
+              menuRepeat.update(true, 0.80, true) &&
+              menuRepeat.update(true, 0.85, true),
+          "Repeat accelerates smoothly across regular menus");
   }
 
   std::cout << checks << " checks passed\n";
