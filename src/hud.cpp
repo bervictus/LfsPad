@@ -457,13 +457,22 @@ void drawQuickMenu(float width, float height, QuickAction selection,
     option(l + w * .23f, contentTop + 38.f, text("← Ayna", "← Mirrors"), QuickAction::Mirror);
     option(l + w * .77f, contentTop + 38.f, text("Pit bilgisi →", "Pit info →"), QuickAction::Pit);
     char hint[160];
-    if (sticky)
-      std::snprintf(hint, sizeof(hint),
-                    text("Sağ analog + %s: uygula   |   %s/%s: sekme   |   %s/%s: kapat",
-                         "Right stick + %s: apply   |   %s/%s: tab   |   %s/%s: close"),
-                    buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
-                    buttonCaption(PadB), quickButtonCaption());
-    else if (hasLists)
+    const bool quickCloses =
+        canCloseStickyQuickHubWithQuickButton(cfg.quickButton, cfg.drivingShortcutsMode);
+    if (sticky) {
+      if (quickCloses)
+        std::snprintf(hint, sizeof(hint),
+                      text("Sağ analog+%s: uyg. | %s/%s: sekme | %s/%s: kapat",
+                           "Right stick + %s: apply | %s/%s: tab | %s/%s: close"),
+                      buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
+                      buttonCaption(PadB), quickButtonCaption());
+      else
+        std::snprintf(hint, sizeof(hint),
+                      text("Sağ analog+%s: uyg. | %s/%s: sekme | %s: kapat",
+                           "Right stick + %s: apply | %s/%s: tab | %s: close"),
+                      buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
+                      buttonCaption(PadB));
+    } else if (hasLists)
       std::snprintf(hint, sizeof(hint),
                     text("%s bırak: uygula   |   %s/%s: tüm kısayollar",
                          "Release %s: apply   |   %s/%s: all shortcuts"),
@@ -473,7 +482,9 @@ void drawQuickMenu(float width, float height, QuickAction selection,
                     text("%s tuşunu bırak: uygula   |   Ortada: iptal",
                          "Release %s to apply   |   Center stick to cancel"),
                     quickButtonCaption());
+    draw->PushClipRect({l + 8.f, t}, {l + w - 8.f, t + h}, true);
     label(width * .5f - ImGui::CalcTextSize(hint).x * .5f, contentTop + 76.f, hint, meterMuted);
+    draw->PopClipRect();
     return;
   }
 
@@ -505,12 +516,21 @@ void drawQuickMenu(float width, float height, QuickAction selection,
     label(l + w - 24.f - keyW, y + 2.f, rightHint, keyColour);
   }
   char footer[128];
-  std::snprintf(footer, sizeof(footer),
-                text("%s Uygula   |   %s/%s Sekme   |   %s / %s Kapat",
-                     "%s Trigger   |   %s/%s Tab   |   %s / %s Close"),
-                buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
-                buttonCaption(PadB), quickButtonCaption());
+  if (canCloseStickyQuickHubWithQuickButton(cfg.quickButton, cfg.drivingShortcutsMode))
+    std::snprintf(footer, sizeof(footer),
+                  text("%s Uygula   |   %s/%s Sekme   |   %s / %s Kapat",
+                       "%s Trigger   |   %s/%s Tab   |   %s / %s Close"),
+                  buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
+                  buttonCaption(PadB), quickButtonCaption());
+  else
+    std::snprintf(footer, sizeof(footer),
+                  text("%s Uygula   |   %s/%s Sekme   |   %s Kapat",
+                       "%s Trigger   |   %s/%s Tab   |   %s Close"),
+                  buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
+                  buttonCaption(PadB));
+  draw->PushClipRect({l + 8.f, t}, {l + w - 8.f, t + h}, true);
   label(width * .5f - ImGui::CalcTextSize(footer).x * .5f, t + h - 30.f, footer, meterMuted);
+  draw->PopClipRect();
 }
 void applyQuickAction(QuickAction action) {
   switch (action) {

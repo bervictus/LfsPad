@@ -152,39 +152,56 @@ void updateDrivingAssistAndRumble(
     drivingState.hadWheelTelemetry = wheelTelemetry;
     activeMotors = drivingState.rumble.update(telemetry.sample, telemetry.received, tick,
                                               cfg.rumbleStrength, cfg.rumbleMode);
-    driveMotors(rumbleController, activeMotors, window, cfg.diagnostics);
-    if (cfg.triggerFeedback && foreground && GetForegroundWindow() == window) {
+    const bool wantTriggerFeedback =
+        cfg.triggerFeedback && foreground && GetForegroundWindow() == window;
+    const auto trig = wantTriggerFeedback
+        ? computeTriggerHaptics(drivingState.rumble.lockup, drivingState.rumble.rearSlipLevel,
+                                cfg.rumbleStrength)
+        : TriggerHaptics{};
+    const bool keepTriggersAlive =
+        wantTriggerFeedback && shouldKeepRumbleLeaseAlive({}, trig);
+    driveMotors(rumbleController, activeMotors, window, cfg.diagnostics, keepTriggersAlive);
+    if (wantTriggerFeedback) {
+      bool oldCleared = true;
       if (drivingState.triggerFeedbackActive &&
           drivingState.lastTriggerController >= 0 &&
           drivingState.lastTriggerController != rumbleController) {
-        setControllerTriggerFeedback(drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
+        oldCleared = setControllerTriggerFeedback(
+            drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
       }
-      const auto trig = computeTriggerHaptics(
-          drivingState.rumble.lockup, drivingState.rumble.rearSlipLevel, cfg.rumbleStrength);
-      setControllerTriggerFeedback(rumbleController, activeMotors.left, activeMotors.right,
-                                   trig.left, trig.right, trig.leftForce, trig.leftPulse,
-                                   trig.rightForce);
-      drivingState.lastTriggerController = rumbleController;
-      drivingState.triggerFeedbackActive = true;
+      if (oldCleared) {
+        setControllerTriggerFeedback(rumbleController, activeMotors.left, activeMotors.right,
+                                     trig.left, trig.right, trig.leftForce, trig.leftPulse,
+                                     trig.rightForce);
+        drivingState.lastTriggerController = rumbleController;
+        drivingState.triggerFeedbackActive = true;
+      }
     } else if (drivingState.triggerFeedbackActive) {
+      bool cleared = true;
       if (drivingState.lastTriggerController >= 0) {
         const bool sameSlot = drivingState.lastTriggerController == rumbleController;
-        setControllerTriggerFeedback(drivingState.lastTriggerController,
-                                     sameSlot ? activeMotors.left : 0,
-                                     sameSlot ? activeMotors.right : 0,
-                                     0, 0, 0.f, false, 0.f);
+        cleared = setControllerTriggerFeedback(drivingState.lastTriggerController,
+                                               sameSlot ? activeMotors.left : 0,
+                                               sameSlot ? activeMotors.right : 0,
+                                               0, 0, 0.f, false, 0.f);
       }
-      drivingState.lastTriggerController = -1;
-      drivingState.triggerFeedbackActive = false;
+      if (cleared) {
+        drivingState.lastTriggerController = -1;
+        drivingState.triggerFeedbackActive = false;
+      }
     }
   } else {
     drivingState.rumble = {};
     drivingState.hadTelemetry = false;
     if (drivingState.triggerFeedbackActive) {
+      bool cleared = true;
       if (drivingState.lastTriggerController >= 0)
-        setControllerTriggerFeedback(drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
-      drivingState.lastTriggerController = -1;
-      drivingState.triggerFeedbackActive = false;
+        cleared = setControllerTriggerFeedback(
+            drivingState.lastTriggerController, 0, 0, 0, 0, 0.f, false, 0.f);
+      if (cleared) {
+        drivingState.lastTriggerController = -1;
+        drivingState.triggerFeedbackActive = false;
+      }
     }
     const bool preview = foreground && !lostAssignmentFocus && settings &&
         cfg.rumbleStrength && drivingState.rumblePreviewSlot >= 0 &&

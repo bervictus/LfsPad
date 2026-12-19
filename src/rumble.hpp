@@ -282,6 +282,12 @@ inline TriggerHaptics computeTriggerHaptics(float lockup, float rearSlip, int st
   };
 }
 
+inline bool shouldKeepRumbleLeaseAlive(MotorLevels levels, const TriggerHaptics &trig) {
+  return levels.left != 0 || levels.right != 0 ||
+         trig.left != 0 || trig.right != 0 ||
+         trig.leftForce > 0.05f || trig.rightForce > 0.05f;
+}
+
 struct LedColor {
   std::uint8_t r = 0, g = 0, b = 0;
   bool operator==(const LedColor &other) const {

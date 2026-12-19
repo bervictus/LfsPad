@@ -29,14 +29,14 @@ struct ControllerHardwareCaps {
 ControllerHardwareCaps controllerHardwareCaps(ControllerId controller);
 DWORD setControllerVibration(ControllerId controller, std::uint16_t left,
                              std::uint16_t right);
-void setControllerTriggerFeedback(ControllerId controller,
+bool setControllerTriggerFeedback(ControllerId controller,
                                   std::uint16_t mainLeft,
                                   std::uint16_t mainRight,
                                   std::uint16_t leftRumble,
                                   std::uint16_t rightRumble,
                                   float leftForce, bool leftPulse,
                                   float rightForce);
-void stopAllTriggerFeedback(bool blocking = false);
+bool stopAllTriggerFeedback(bool blocking = false);
 void setControllerLed(ControllerId controller, std::uint8_t r,
                       std::uint8_t g, std::uint8_t b);
 std::uint32_t controllerVidPid(ControllerId controller);

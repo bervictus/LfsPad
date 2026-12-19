@@ -77,10 +77,7 @@ void updateQuickHubAndDrivingShortcuts(
 #endif
   } else if (quickState.sticky) {
     const bool stickyCloseByQuick =
-        quickMask != XINPUT_GAMEPAD_A &&
-        !(cfg.drivingShortcutsMode != DrivingShortcutMode::Off &&
-          (quickMask == XINPUT_GAMEPAD_LEFT_SHOULDER ||
-           quickMask == XINPUT_GAMEPAD_RIGHT_SHOULDER)) &&
+        canCloseStickyQuickHubWithQuickButton(cfg.quickButton, cfg.drivingShortcutsMode) &&
         (in.pressed & quickMask);
     if ((in.pressed & XINPUT_GAMEPAD_B) || stickyCloseByQuick) {
       if (in.pressed & XINPUT_GAMEPAD_B)

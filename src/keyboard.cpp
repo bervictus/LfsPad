@@ -46,10 +46,16 @@ void closeGameKeyboard(bool submit) {
 void keyAction() {
   auto &keys = gameKeys;
   const auto rows = keyboardRows(cfg.language, keys.upper, keys.symbols);
+  keys.row = std::clamp(keys.row, 0, 4);
   if (keys.row < 4) {
+    const int count = int(rows[keys.row].size());
+    if (keys.col < 0 || keys.col >= count)
+      return;
     character(rows[keys.row][keys.col]);
     return;
   }
+  if (keys.col < 0 || keys.col >= 6)
+    return;
   switch (keys.col) {
   case 0:
     character(L' ');
@@ -76,8 +82,14 @@ bool selectClickedKey(KeyboardSelection &keys, OverlayClick click) {
   const int key = int(click) - int(OverlayClick::KeyboardFirst);
   if (key < 0 || key >= 60)
     return false;
-  keys.row = key / 12;
-  keys.col = key % 12;
+  const int row = key / 12;
+  const int col = key % 12;
+  const auto rows = keyboardRows(cfg.language, keys.upper, keys.symbols);
+  const int count = row == 4 ? 6 : int(rows[row].size());
+  if (col >= count)
+    return false;
+  keys.row = row;
+  keys.col = col;
   keys.preferredX = -1;
   return true;
 }

@@ -43,7 +43,8 @@ void releaseTarget();
 void observeOutSim(const char *data, int size);
 DrivingTelemetry drivingTelemetry();
 DrivingTelemetry pollInSimCarTelemetry(bool enabled);
-DWORD driveMotors(ControllerId slot, MotorLevels levels, HWND window, bool diagnostic);
+DWORD driveMotors(ControllerId slot, MotorLevels levels, HWND window, bool diagnostic,
+                  bool keepAliveForTriggers = false);
 void stopMotors();
 void shutdownMotors();
 struct DrivingInputSample {

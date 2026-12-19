@@ -492,6 +492,8 @@ HRESULT STDMETHODCALLTYPE formatHook(void *obj, LPCDIDATAFORMAT format) {
       static const bool splitEnabled = GetPrivateProfileIntW(
           L"Input", L"SplitTriggers", 1, path(L"LfsPad.ini").c_str()) != 0;
       description.canSplitPedals = splitEnabled && hasPedalOffsets(*format);
+      if (!description.canSplitPedals)
+        description.splitPedals = false;
       gamepad->second = std::move(description);
       log("DirectInput gamepad format: %lu bytes, %zu controls",
           format->dwDataSize, gamepad->second.controls.size());
@@ -768,7 +770,7 @@ HRESULT STDMETHODCALLTYPE stateHook(void *obj, DWORD size, void *data) {
           }
         }
       }
-      if (format.splitPedals)
+      if (format.splitPedals && format.size >= pedalOffsets[1] + sizeof(LONG))
         writePedals(format, data, axes || (quick & triggerAxisMask), sample);
       if (secReq && !axes && !buttons &&
           format.size >= offsetof(DIJOYSTATE2, rgbButtons) + 32) {
@@ -906,6 +908,8 @@ HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
     DIDEVCAPS caps{};
     caps.dwSize = sizeof(caps);
     const bool hasCaps = SUCCEEDED(dev->GetCapabilities(&caps));
+    if (!xinput && hasId && vid.dwData && !isMappedNativeDevice(vid.dwData))
+      updateNativeControllers(0.0);
     auto table = *reinterpret_cast<void ***>(*out);
     std::lock_guard<std::mutex> l(hooksMutex);
     gamepads.erase(*out);

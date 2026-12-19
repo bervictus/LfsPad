@@ -2909,6 +2909,35 @@ int main() {
               parseComparableVersion("1.1.1.1", v1111) &&
               compareVersions(v1111, v111) > 0,
           "1.1.1.1 version validates cleanly and sorts newer than 1.1.1");
+
+    const auto lowStrengthTrig = computeTriggerHaptics(0.90f, 0.f, 5);
+    const auto lowStrengthMain = motorLevels(0.5f, 0.5f, 5);
+    TriggerHaptics dsOnlyActive{};
+    dsOnlyActive.leftForce = 0.2f;
+    TriggerHaptics dsOnlyIdle{};
+    dsOnlyIdle.leftForce = 0.04f;
+    check(lowStrengthMain.left == 0 && lowStrengthMain.right == 0 &&
+              lowStrengthTrig.left != 0 &&
+              shouldKeepRumbleLeaseAlive(lowStrengthMain, lowStrengthTrig) &&
+              shouldKeepRumbleLeaseAlive({}, dsOnlyActive) &&
+              !shouldKeepRumbleLeaseAlive({}, dsOnlyIdle) &&
+              !shouldKeepRumbleLeaseAlive({}, {}),
+          "shouldKeepRumbleLeaseAlive retains watchdog for trigger-only haptics and clears idle state");
+
+    check(!canCloseStickyQuickHubWithQuickButton(0, DrivingShortcutMode::Off) &&
+              !canCloseStickyQuickHubWithQuickButton(4, DrivingShortcutMode::Off) &&
+              !canCloseStickyQuickHubWithQuickButton(4, DrivingShortcutMode::DirectDpad) &&
+              canCloseStickyQuickHubWithQuickButton(8, DrivingShortcutMode::Off) &&
+              canCloseStickyQuickHubWithQuickButton(9, DrivingShortcutMode::Off) &&
+              !canCloseStickyQuickHubWithQuickButton(8, DrivingShortcutMode::DirectDpad) &&
+              !canCloseStickyQuickHubWithQuickButton(9, DrivingShortcutMode::ChordOnly) &&
+              canCloseStickyQuickHubWithQuickButton(1, DrivingShortcutMode::DirectDpad) &&
+              canCloseStickyQuickHubWithQuickButton(2, DrivingShortcutMode::DirectDpad) &&
+              canCloseStickyQuickHubWithQuickButton(3, DrivingShortcutMode::DirectDpad) &&
+              canCloseStickyQuickHubWithQuickButton(5, DrivingShortcutMode::DirectDpad) &&
+              canCloseStickyQuickHubWithQuickButton(6, DrivingShortcutMode::DirectDpad) &&
+              canCloseStickyQuickHubWithQuickButton(7, DrivingShortcutMode::DirectDpad),
+          "canCloseStickyQuickHubWithQuickButton matches sticky Quick Hub close rules");
   }
 
   std::cout << checks << " checks passed\n";

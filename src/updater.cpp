@@ -22,22 +22,14 @@ struct CheckSession {
   std::mutex mutex;
   std::atomic<bool> done{false};
   std::atomic<bool> cancel{false};
-  HINTERNET activeRequest = nullptr;
   ReleaseCheckResult result{};
+};
+struct CheckThreadArg {
+  std::shared_ptr<CheckSession> session;
+  HMODULE moduleRef = nullptr;
 };
 static std::shared_ptr<CheckSession> activeCheck;
 static HANDLE checkThread = nullptr;
-
-static void closeActiveRequest(CheckSession &session) {
-  HINTERNET req = nullptr;
-  {
-    std::lock_guard<std::mutex> lock(session.mutex);
-    req = session.activeRequest;
-    session.activeRequest = nullptr;
-  }
-  if (req)
-    WinHttpCloseHandle(req);
-}
 
 static bool isSafeExistingFilePath(const std::wstring &filePath) {
   if (filePath.empty())
@@ -137,7 +129,7 @@ static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
   if (!session)
     return false;
 
-  WinHttpSetTimeouts(session, 4000, 5000, 5000, 5000);
+  WinHttpSetTimeouts(session, 2500, 3500, 3500, 3500);
   DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
   if (!WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols))) {
     protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
@@ -167,14 +159,10 @@ static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
       WinHttpCloseHandle(connect);
       break;
     }
-    {
-      std::lock_guard<std::mutex> lock(ctx.mutex);
-      if (ctx.cancel.load()) {
-        WinHttpCloseHandle(request);
-        WinHttpCloseHandle(connect);
-        break;
-      }
-      ctx.activeRequest = request;
+    if (ctx.cancel.load()) {
+      WinHttpCloseHandle(request);
+      WinHttpCloseHandle(connect);
+      break;
     }
 
     DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
@@ -182,18 +170,21 @@ static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
     static constexpr wchar_t headers[] =
         L"Accept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n";
 
-    bool sent = WinHttpSendRequest(request, headers, DWORD(-1), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+    bool sent = !ctx.cancel.load() &&
+                WinHttpSendRequest(request, headers, DWORD(-1), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                !ctx.cancel.load() &&
                 WinHttpReceiveResponse(request, nullptr);
     DWORD statusCode = 0;
     DWORD statusSize = sizeof(statusCode);
-    if (sent && !WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                     WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize,
-                                     WINHTTP_NO_HEADER_INDEX)) {
+    if (sent && !ctx.cancel.load() &&
+        !WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                             WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize,
+                             WINHTTP_NO_HEADER_INDEX)) {
       sent = false;
     }
 
     if (!sent || ctx.cancel.load()) {
-      closeActiveRequest(ctx);
+      WinHttpCloseHandle(request);
       WinHttpCloseHandle(connect);
       break;
     }
@@ -202,10 +193,11 @@ static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
         statusCode == 307 || statusCode == 308) {
       wchar_t location[2048]{};
       DWORD locBytes = sizeof(location);
-      const bool hasLoc = WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION,
+      const bool hasLoc = !ctx.cancel.load() &&
+                          WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION,
                                               WINHTTP_HEADER_NAME_BY_INDEX, location, &locBytes,
                                               WINHTTP_NO_HEADER_INDEX);
-      closeActiveRequest(ctx);
+      WinHttpCloseHandle(request);
       WinHttpCloseHandle(connect);
       if (!hasLoc || !location[0])
         break;
@@ -222,19 +214,20 @@ static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
     }
 
     if (statusCode != 200) {
-      closeActiveRequest(ctx);
+      WinHttpCloseHandle(request);
       WinHttpCloseHandle(connect);
       break;
     }
 
     wchar_t lenBuf[32]{};
     DWORD lenBufBytes = sizeof(lenBuf);
-    if (WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX,
+    if (!ctx.cancel.load() &&
+        WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX,
                             lenBuf, &lenBufBytes, WINHTTP_NO_HEADER_INDEX)) {
       wchar_t *end = nullptr;
       const unsigned long long contentLength = std::wcstoull(lenBuf, &end, 10);
       if (end != lenBuf && contentLength > maxPayloadBytes) {
-        closeActiveRequest(ctx);
+        WinHttpCloseHandle(request);
         WinHttpCloseHandle(connect);
         break;
       }
@@ -253,6 +246,10 @@ static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
         readOk = false;
         break;
       }
+      if (ctx.cancel.load()) {
+        readOk = false;
+        break;
+      }
       const std::size_t oldSize = bodyOut.size();
       bodyOut.resize(oldSize + available);
       DWORD bytesRead = 0;
@@ -262,13 +259,12 @@ static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
       }
       bodyOut.resize(oldSize + bytesRead);
     }
-    closeActiveRequest(ctx);
+    WinHttpCloseHandle(request);
     WinHttpCloseHandle(connect);
     ok = readOk && !ctx.cancel.load() && GetTickCount64() < deadline && !bodyOut.empty();
     break;
   }
 
-  closeActiveRequest(ctx);
   WinHttpCloseHandle(session);
   if (!ok)
     bodyOut.clear();
@@ -276,21 +272,26 @@ static bool fetchGitHubReleasesJson(CheckSession &ctx, std::string &bodyOut) {
 }
 
 static DWORD WINAPI checkThreadProc(LPVOID param) {
-  std::unique_ptr<std::shared_ptr<CheckSession>> holder(
-      static_cast<std::shared_ptr<CheckSession> *>(param));
-  std::shared_ptr<CheckSession> ctx = holder ? *holder : std::shared_ptr<CheckSession>{};
-  holder.reset();
-  if (!ctx)
-    return 0;
-  std::string json;
-  ReleaseCheckResult outcome{};
-  if (fetchGitHubReleasesJson(*ctx, json))
-    outcome = evaluateGitHubReleasesJson(json, LFSPAD_VERSION);
-  if (!ctx->cancel.load()) {
-    std::lock_guard<std::mutex> lock(ctx->mutex);
-    ctx->result = std::move(outcome);
+  HMODULE moduleRef = nullptr;
+  {
+    std::unique_ptr<CheckThreadArg> holder(static_cast<CheckThreadArg *>(param));
+    std::shared_ptr<CheckSession> ctx = holder ? std::move(holder->session) : nullptr;
+    moduleRef = holder ? holder->moduleRef : nullptr;
+    holder.reset();
+    if (ctx) {
+      std::string json;
+      ReleaseCheckResult outcome{};
+      if (fetchGitHubReleasesJson(*ctx, json))
+        outcome = evaluateGitHubReleasesJson(json, LFSPAD_VERSION);
+      if (!ctx->cancel.load()) {
+        std::lock_guard<std::mutex> lock(ctx->mutex);
+        ctx->result = std::move(outcome);
+      }
+      ctx->done.store(true);
+    }
   }
-  ctx->done.store(true);
+  if (moduleRef)
+    FreeLibraryAndExitThread(moduleRef, 0);
   return 0;
 }
 
@@ -313,12 +314,10 @@ static std::string readUpdateSignal(const wchar_t *suffix) {
 
 bool updateBusy() { return updateWorker != nullptr || checkThread != nullptr; }
 void closeUpdateWorker() {
-  if (activeCheck) {
+  if (activeCheck)
     activeCheck->cancel.store(true);
-    closeActiveRequest(*activeCheck);
-  }
   if (checkThread) {
-    WaitForSingleObject(checkThread, 3000);
+    WaitForSingleObject(checkThread, 4500);
     CloseHandle(checkThread);
     checkThread = nullptr;
   }
@@ -336,7 +335,10 @@ bool startUpdate(bool install, bool automatic) {
     if (automatic && !hasUpdateWorker())
       return false;
     auto session = std::make_shared<CheckSession>();
-    auto *arg = new std::shared_ptr<CheckSession>(session);
+    HMODULE moduleRef = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                       reinterpret_cast<LPCWSTR>(&checkThreadProc), &moduleRef);
+    auto *arg = new CheckThreadArg{session, moduleRef};
     HANDLE thread = CreateThread(nullptr, 0, checkThreadProc, arg, 0, nullptr);
     if (thread) {
       activeCheck = std::move(session);
@@ -346,8 +348,11 @@ bool startUpdate(bool install, bool automatic) {
       updateView = UpdateView::Checking;
       return true;
     }
+    const DWORD err = GetLastError();
     delete arg;
-    log("Update check thread could not start: %lu", GetLastError());
+    if (moduleRef)
+      FreeLibrary(moduleRef);
+    log("Update check thread could not start: %lu", err);
     return false;
   }
 

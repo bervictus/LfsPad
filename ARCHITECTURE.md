@@ -18,9 +18,9 @@ Doğrulanmış LFS **0.8C38–0.8C45 ve 0.8D** çalıştırılabilir dosyaların
 
 `insim.cpp` sürüş sırasında `SMALL_AII` ile etkin yerel aracın hız, ivme, devir ve vites verisini sorgular. OutSim 65 ms içinde güncellenmezse taze InSim yanıtı devreye girer. Geri dönüşte türev tabanlı darbe hesabı eski kaynağın zamanını ve süspansiyon değerlerini kullanmaz. XInput motor komutu aynı şiddette kalsa da 100 ms'de bir yenilenir.
 
-## Ayar kısayolu
+## Yerel ayarlar entegrasyonu
 
-LT ve RT, uygun bir menüde nötr konumdan sonra 350 ms boyunca birlikte basılı kaldığında ayarlar bir kez açılır veya kapanır. Odak kaybı ve ekran bağlamı değişimi tamamlanmamış basışı iptal eder. Kısayol kullanıldıktan sonra tetikler bırakılana kadar eşleşen DirectInput eksenleri süzülür.
+LfsPad ayarları doğrudan LFS’nin **Seçenekler → Kontroller → Gamepad** alt sekmesi ile **Seçenekler → Görünüm** ve **Seçenekler → Diğer** sekmelerine entegre edilir. Değişiklikler anında `LfsPad.ini` dosyasına yazılır (kaydırıcılar kısa gecikmeyle) ve arayüz dili otomatik olarak LFS’nin canlı dil kod sayfasını izler.
 
 ## Menü profili (0.8C38 referansı)
 
@@ -56,7 +56,7 @@ XInput Windows sistem DLL'inden okunur. XInput dışında tanınan gamepad’ler
 
 Sürüş LFS’nin kendi DirectInput aygıtı üzerinden devam eder. Benzersiz yerel gamepad VID/PID eşleşmesi varsa SDL’nin tetik değerleri LFS’nin ayrı kaydırıcılarına iletilir. Bluetooth’un gelişmiş rapor modu, yerel DirectInput okumalarının devam etmesi için kapalı tutulur. [SDL’nin rapor modları](https://wiki.libsdl.org/SDL3/SDL_HINT_JOYSTICK_ENHANCED_REPORTS)
 
-Doğrudan tuş ataması, atanabilen tüm tuşlar bırakılınca tek bir yeni tuş basışını kabul eder. Aynı örnekte birden çok tuş varsa atama, tuşlar bırakılana kadar bekler. Atama sırasında normal ayar ve menü komutları bekler. Odak kaybı, cihaz kaybı veya yuva değişimi bekleyen atamayı iptal eder. Dolu atamalar mevcut eşleme değiştirme yordamını kullanır. Eşlemeler A onayında INI'ye yazılır.
+Doğrudan tuş ataması, atanabilen tüm tuşlar bırakılınca tek bir yeni tuş basışını kabul eder. Aynı örnekte birden çok tuş varsa atama, tuşlar bırakılana kadar bekler. Atama sırasında normal ayar ve menü komutları bekler. Odak kaybı, cihaz kaybı veya yuva değişimi bekleyen atamayı iptal eder. Dolu atamalar mevcut eşleme değiştirme yordamını kullanır. Eşlemeler anında INI'ye yazılır.
 
 ### InSim bağlantısı
 
@@ -81,7 +81,7 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 `lfs_profile.hpp`, `lfs_scanner.hpp`: desteklenen LFS sürümlerinin SHA-256 ve RVA profilleri ile bilinmeyen sürümlerde PE32 `.text` AoB tarayıcısı (`discoverLfsProfileFromImage`, `"auto (AoB)"`).
 `car_specs.hpp`: 20 resmî LFS aracı için dingil mesafesi tablosu (`carWheelbase`) ve `IS_NPL` kod çözücü.
 `controller_axes.hpp`: direksiyon eğrileri (`curvedSteering`), ayrık gaz/fren eğrileri (`shapedPedal`), `SoftAbsState`, `DIDFT_ANYINSTANCE` directInput buton indeksi çözümü.
-`driving_shortcuts.hpp`, `driving_presets.hpp`: 38 LFS sürüş komutu kataloğu (3 kategori + Ek Komutlar), `IndicatorToggleTracker`, `HeadlightFlashState`, `DangerousShortcutGuard`, kilitlenebilir `QuickHubState` ve tek tıkla sürüş şablonları.
+`driving_shortcuts.hpp`, `driving_presets.hpp`: 38 LFS sürüş komutu kataloğu (3 kategori), `IndicatorToggleTracker`, `HeadlightFlashState`, `DangerousShortcutGuard`, kilitlenebilir `QuickHubState` ve tek tıkla sürüş şablonları.
 `runtime_state.hpp`, `runtime_internal.hpp`, `runtime.cpp`: çekirdek kare döngüsü (`frame()`), DX11 başlatma/kapanış, `windowProc` ve modüller arası paylaşılan durum.
 `runtime_shortcuts.cpp`: hızlı işlem merkezi (`QuickHubRuntime`), doğrudan D-pad ve kısayol çakışma yönetimi.
 `runtime_settings.cpp`: yerel ayar sayfası girdi işleme, anlık `LfsPad.ini` kaydetme ve kontrolcü tuş etiketleri.
@@ -123,10 +123,10 @@ Kurucu, eski kurulumları kayıtlı SHA-256 özetleriyle doğrular. Eski LfsPad 
 
 ## Otomatik güncellemeler
 
-Oyun açıldığında veya kullanıcı elle denetim istediğinde `addons/LfsPad/update` altındaki betik GitHub sürüm bilgilerini okur. Onaydan sonra ayrı bir işlem, belirli sürümün Windows ZIP dosyasını indirir ve gösterilen paketin boyutunu ve SHA-256 özetini doğrular. Yalnızca beklenen DLL ve güncelleme betikleri çıkarılır. DLL’nin x86 biçimi doğrulandıktan sonra LFS’ye InSim üzerinden temiz kapanma isteği gönderilir. Kurulum kilidi altında DLL, güncelleme betikleri ve kurulum kaydı hep birlikte değiştirilir. İşlem ardından LFS’yi aynı klasörden yeniden açar.
+Oyun açıldığında veya kullanıcı elle denetim istediğinde oyun içi güncelleyici (`src/updater.cpp`), WinHTTP + TLS 1.2/1.3 ile GitHub sürüm bilgilerini doğrudan bellek içinde okur ve doğrular. Kullanıcı onayından sonra ayrı bir süreç (`addons/LfsPad/update/update.ps1 -Phase Install`), belirli sürümün Windows ZIP dosyasını indirip beklenen boyut ve SHA-256 özetini doğrular. Yalnızca beklenen DLL ve güncelleme betikleri çıkarılır. DLL’nin x86 biçimi doğrulandıktan sonra LFS’ye InSim üzerinden temiz kapanma isteği gönderilir. Kurulum kilidi altında DLL, güncelleme betikleri ve kurulum kaydı hep birlikte değiştirilir. İşlem ardından LFS’yi aynı klasörden yeniden açar.
 
-Son denetimin sonucu `addons/LfsPad/update/status.log` dosyasındadır. **Seçenekler → Diğer → Açılışta güncelleme** seçeneği `LfsPad.ini` içindeki `[General]` bölümüne kaydedilir. Oyun içi güncelleyici GitHub’daki `LfsPad-<sürüm>-win32.zip` dosyasını kullanır (eski paket adlarıyla da geriye dönük uyumludur).
+**Seçenekler → Diğer → Açılışta güncelleme** seçeneği `LfsPad.ini` içindeki `[General]` bölümüne kaydedilir. Oyun içi güncelleyici GitHub’daki `LfsPad-<sürüm>-win32.zip` dosyasını kullanır (eski paket adlarıyla da geriye dönük uyumludur).
 
-Yedekler oyun klasöründe `addons/LfsPad/backups` altında tutulur; güncellemeler özgün yedek klasörünü koruyarak son 3 `update-*` / `worker-*` yedeğini saklar ve daha eskilerini temizler.
+Yedekler oyun klasöründe `addons/LfsPad/backups` altında tutulur; güncellemeler özgün yedek klasörünü koruyarak son 3 `update-*` / `worker-*` / `repair-*` yedeğini saklar ve daha eskilerini temizler.
 
 Fiziksel kontrolcü, çekirdek ve kurulum testleri [VALIDATION.md](VALIDATION.md) dosyasında kayıtlıdır.

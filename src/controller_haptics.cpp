@@ -112,7 +112,7 @@ ControllerHardwareCaps controllerHardwareCaps(ControllerId controller) {
   return caps;
 }
 
-void setControllerTriggerFeedback(ControllerId controller,
+bool setControllerTriggerFeedback(ControllerId controller,
                                   std::uint16_t mainLeft,
                                   std::uint16_t mainRight,
                                   std::uint16_t leftRumble,
@@ -120,18 +120,18 @@ void setControllerTriggerFeedback(ControllerId controller,
                                   float leftForce, bool leftPulse,
                                   float rightForce) {
   if (controller < 0)
-    return;
+    return true;
   if (!isNativeController(controller)) {
     setWgiTriggerVibration(int(controller), mainLeft, mainRight, leftRumble, rightRumble);
-    return;
+    return true;
   }
   std::unique_lock<std::mutex> lock(controllerMutex, std::try_to_lock);
   if (!lock.owns_lock())
-    return;
+    return false;
   const auto found = controllers.find(joystickId(controller));
   if (found == controllers.end() || !found->second.gamepad ||
       !SDL_GamepadConnected(found->second.gamepad))
-    return;
+    return true;
   auto &device = found->second;
   const auto now = GetTickCount64();
   const auto props = SDL_GetGamepadProperties(device.gamepad);
@@ -147,6 +147,7 @@ void setControllerTriggerFeedback(ControllerId controller,
   };
   const bool trigChanged = diff16(leftRumble, device.lastTrigLeft) > 2048 ||
                            diff16(rightRumble, device.lastTrigRight) > 2048;
+  bool ok = true;
   if (!hasTriggerRumble) {
     device.trigActive = false;
   } else if ((wantTrig && (trigChanged || now - device.lastTrigTick >= 50)) ||
@@ -157,6 +158,8 @@ void setControllerTriggerFeedback(ControllerId controller,
       device.lastTrigRight = rightRumble;
       device.lastTrigTick = now;
       device.trigActive = wantTrig;
+    } else if (!wantTrig) {
+      ok = false;
     }
   }
   if (device.type == SDL_GAMEPAD_TYPE_PS5 && (!wireless || rgbLed)) {
@@ -173,12 +176,15 @@ void setControllerTriggerFeedback(ControllerId controller,
         device.lastLeftForce = leftForce;
         device.lastRightForce = rightForce;
         device.lastLeftPulse = leftPulse;
+      } else if (turningOff) {
+        ok = false;
       }
     }
   }
+  return ok;
 }
 
-void stopAllTriggerFeedback(bool blocking) {
+bool stopAllTriggerFeedback(bool blocking) {
   stopAllWgiTriggerFeedback();
   std::unique_lock<std::mutex> lock(controllerMutex, std::defer_lock);
   if (blocking)
@@ -186,25 +192,33 @@ void stopAllTriggerFeedback(bool blocking) {
   else
     lock.try_lock();
   if (!lock.owns_lock())
-    return;
+    return false;
+  bool allOk = true;
   for (auto &entry : controllers) {
     auto &device = entry.second;
     if (!device.gamepad || !SDL_GamepadConnected(device.gamepad))
       continue;
     if (device.trigActive) {
-      SDL_RumbleGamepadTriggers(device.gamepad, 0, 0, 0);
-      device.lastTrigLeft = device.lastTrigRight = 0;
-      device.trigActive = false;
+      if (SDL_RumbleGamepadTriggers(device.gamepad, 0, 0, 0)) {
+        device.lastTrigLeft = device.lastTrigRight = 0;
+        device.trigActive = false;
+      } else {
+        allOk = false;
+      }
     }
     if (device.type == SDL_GAMEPAD_TYPE_PS5 &&
         (device.lastLeftForce > 0.05f || device.lastRightForce > 0.05f)) {
       const auto effect = buildDualSenseTriggerEffect(0.f, false, 0.f);
-      SDL_SendGamepadEffect(device.gamepad, effect.data(), int(effect.size()));
-      device.lastLeftForce = 0.f;
-      device.lastRightForce = 0.f;
-      device.lastLeftPulse = false;
+      if (SDL_SendGamepadEffect(device.gamepad, effect.data(), int(effect.size()))) {
+        device.lastLeftForce = 0.f;
+        device.lastRightForce = 0.f;
+        device.lastLeftPulse = false;
+      } else {
+        allOk = false;
+      }
     }
   }
+  return allOk;
 }
 
 void setControllerLed(ControllerId controller, std::uint8_t r,

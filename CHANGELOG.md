@@ -2,7 +2,21 @@
 
 **Türkçe / English** · [Ana Sayfa (TR)](README.md) · [Home (EN)](README.en.md)
 
-> **SemVer:** Sürümler 3 basamaklı (MAJOR.MINOR.PATCH) olarak ilerler.
+> **SemVer:** Sürümler 3 basamaklı (MAJOR.MINOR.PATCH), acil düzeltmelerde 4 basamaklı (MAJOR.MINOR.PATCH.HOTFIX) olarak ilerler.
+
+---
+
+## [v1.1.2] — 2026-12-19
+
+### English
+- **Haptics & Trigger Reliability (`src/controller_haptics.cpp`, `src/rumble.cpp`, `src/rumble.hpp`, `src/runtime_driving.cpp`, `src/runtime.cpp`):** `setControllerTriggerFeedback()` and `stopAllTriggerFeedback()` now report completion status so lock contention or transient SDL write failures never silently leave DualSense adaptive triggers or trigger rumble stuck on (retried on the next frame, including after focus loss). Added `shouldKeepRumbleLeaseAlive()` so low `RumbleStrength` values keep the 40 ms watchdog alive while trigger haptics remain active without oscillating Xbox WGI triggers.
+- **DirectInput & Updater Hardening (`src/dinput_hook.cpp`, `src/updater.cpp`):** Triggered startup native controller discovery in `createHook` for non-Sony mapped gamepads before LFS finishes DirectInput setup, reset `splitPedals` when a new data format omits sliders with a buffer-size guard in `stateHook`, and moved WinHTTP request ownership strictly onto the worker thread with `2500/3500/3500/3500` ms timeouts, per-call cancel checks, and `FreeLibraryAndExitThread` DLL pinning.
+- **UI, Keyboard, CI & Packaging (`src/hud.cpp`, `src/runtime_shortcuts.cpp`, `src/driving_shortcuts.hpp`, `src/keyboard.cpp`, `src/runtime.cpp`, `.github/workflows/ci.yml`, `tools/install-common.ps1`, `tools/package.ps1`):** Added `canCloseStickyQuickHubWithQuickButton()` to keep Quick Hub close logic and footer hints consistent with clipped rendering, added row/column bounds checks in the virtual keyboard, guarded `shutdownRuntime()` and `previousWndProc` cleanup during window destruction, propagated `$LASTEXITCODE` in CI steps, extended backup pruning to `repair-*` folders, included `VALIDATION.md` in binary ZIP packages, and refreshed docs/templates (`banner.svg`, `bug_report.yml`, `ARCHITECTURE.md`, `KONTROLLER.md`, `CHANGELOG.md`, `README.md`).
+
+### Türkçe
+- **Haptik ve Tetik Güvenilirliği (`src/controller_haptics.cpp`, `src/rumble.cpp`, `src/rumble.hpp`, `src/runtime_driving.cpp`, `src/runtime.cpp`):** `setControllerTriggerFeedback()` ve `stopAllTriggerFeedback()` artık başarı durumu döndürerek kilit çakışması veya geçici SDL yazma hatalarında DualSense adaptif tetiklerin ve tetik titreşiminin açık takılı kalmasını önlüyor (odak kaybı dahil sonraki karede yeniden deneniyor). `shouldKeepRumbleLeaseAlive()` ile düşük `RumbleStrength` değerlerinde tetik haptiği aktifken 40 ms watchdog korunarak Xbox WGI tetik salınımı engelleniyor.
+- **DirectInput ve Güncelleyici Sertleştirmesi (`src/dinput_hook.cpp`, `src/updater.cpp`):** Sony dışı yerel gamepad'lerde açılışta DirectInput kurulumundan önce `createHook` içinden kontrolcü taraması başlatılıyor, kaydırıcı içermeyen yeni veri biçimlerinde `splitPedals` sıfırlanıp `stateHook` tampon boyutu doğrulanıyor ve WinHTTP istek sahipliği `2500/3500/3500/3500` ms zaman aşımı, çağrı öncesi iptal kontrolü ve `FreeLibraryAndExitThread` DLL kilitlemesiyle tek thread'e taşınıyor.
+- **Arayüz, Klavye, CI ve Paketleme (`src/hud.cpp`, `src/runtime_shortcuts.cpp`, `src/driving_shortcuts.hpp`, `src/keyboard.cpp`, `src/runtime.cpp`, `.github/workflows/ci.yml`, `tools/install-common.ps1`, `tools/package.ps1`):** `canCloseStickyQuickHubWithQuickButton()` ile Hızlı Menü kapatma kuralı ve alt bilgi metinleri kırpma (`PushClipRect`) korumasıyla eşitlendi, sanal klavyeye satır/sütun sınır kontrolleri eklendi, pencere kapanışında `shutdownRuntime()` ve `previousWndProc` temizliği güvenli hâle getirildi, CI adımlarında `$LASTEXITCODE` kontrolü eklendi, yedek temizliği `repair-*` klasörlerini kapsayacak şekilde genişletildi, `VALIDATION.md` ikili ZIP paketine eklendi ve belgeler/şablonlar (`banner.svg`, `bug_report.yml`, `ARCHITECTURE.md`, `KONTROLLER.md`, `CHANGELOG.md`, `README.md`) güncellendi.
 
 ---
 
@@ -34,13 +48,13 @@
 
 ### English
 - **Native LFS Options Integration (`src/native_options.cpp`, `src/settings_ui.cpp`):** LfsPad settings are now integrated directly into LFS's own **Options → Controls → Gamepad**, **Options → Display**, and **Options → Misc** tabs with instant live saving and automatic LFS language synchronization (Turkish / English).
-- **Secondary & Long-Press DirectInput Layers — 28 Virtual Combos (`src/controller_axes.hpp`, `src/platform.cpp`, `src/runtime.cpp`):** Added a customizable secondary modifier layer (such as `LB + Right Stick Up/Down` ETS2-style shifting or `LB + any button`) and a configurable long-press layer (`14` secondary + `14` long-press virtual DirectInput buttons) assignable to any control in LFS's Controls screen.
+- **Secondary & Long-Press DirectInput Layers — 28 Virtual Combos (`src/controller_axes.hpp`, `src/platform.cpp`, `src/runtime.cpp`):** Added a customizable secondary modifier layer (such as `LB + Right Stick Up/Down` ETS2-style shifting or `LB + any button`) and a configurable long-press layer (`16` secondary + `12` long-press virtual DirectInput buttons) assignable to any control in LFS's Controls screen.
 - **Customizable Quick Action Trigger & 38 Driving Shortcuts (`src/driving_shortcuts.hpp`, `src/runtime.cpp`):** Added a customizable Quick Action button and expanded driving shortcuts from 22 to **38 LFS commands** — bringing LFS keyboard-only functions (`F9–F12`, HUD toggle, auto/manual gear switching, chat, and votes) to the controller.
 - **LFS `0.8D` Support & Setup Diagnostics:** Full Live for Speed `0.8D` (`B6C35684…D9994A`) support, AoB scanner fallback, virtual keyboard, and Setup Diagnostics/Repair.
 
 ### Türkçe
 - **Yerel LFS Seçenekler Entegrasyonu (`src/native_options.cpp`, `src/settings_ui.cpp`):** LfsPad ayarları artık doğrudan LFS'nin kendi **Seçenekler → Kontroller → Gamepad**, **Seçenekler → Görünüm** ve **Seçenekler → Diğer** sekmelerine entegre edildi; değişiklikler anında kaydedilir ve LFS diliyle (Türkçe / İngilizce) otomatik eşzamanlanır.
-- **İkincil ve Uzun Basış DirectInput Katmanları — 28 Sanal Kombinasyon (`src/controller_axes.hpp`, `src/platform.cpp`, `src/runtime.cpp`):** LFS'nin Kontroller ekranında tüm kontrollere atanabilen özelleştirilebilir ikincil kombinasyon katmanı (ör. ETS2 tarzı `LB + Sağ Analog Yukarı/Aşağı` vites veya `LB + herhangi bir tuş`) ve uzun basış katmanı (`14` ikincil + `14` uzun basış sanal tuşu) eklendi.
+- **İkincil ve Uzun Basış DirectInput Katmanları — 28 Sanal Kombinasyon (`src/controller_axes.hpp`, `src/platform.cpp`, `src/runtime.cpp`):** LFS'nin Kontroller ekranında tüm kontrollere atanabilen özelleştirilebilir ikincil kombinasyon katmanı (ör. ETS2 tarzı `LB + Sağ Analog Yukarı/Aşağı` vites veya `LB + herhangi bir tuş`) ve uzun basış katmanı (`16` ikincil + `12` uzun basış sanal tuşu) eklendi.
 - **Özelleştirilebilir Hızlı İşlem Tuşu ve 38 Sürüş Kısayolu (`src/driving_shortcuts.hpp`, `src/runtime.cpp`):** İsteğe göre atanabilen Hızlı İşlem tuşu eklendi ve sürüş kısayolları 22'den **38 LFS komutuna** çıkarıldı — LFS'nin klavyeye özel işlevleri (`F9–F12`, HUD gizleme/açma, oto/manuel vites geçişi, sohbet ve oylamalar) gamepad'e getirildi.
 - **LFS `0.8D` Desteği ve Kurulum Tanılama:** Tam Live for Speed `0.8D` (`B6C35684…D9994A`) desteği, AoB imza tarayıcısı, sanal klavye ve Kurulum Tanılama/Onarım özellikleri dahildir.
 

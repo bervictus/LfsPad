@@ -191,6 +191,11 @@ inline bool drivingShortcutsUseDirectDpad(DrivingShortcutMode mode,
   return false;
 }
 
+inline bool canCloseStickyQuickHubWithQuickButton(int quickButton, DrivingShortcutMode mode) {
+  return quickButton > 0 && quickButton != 4 &&
+         !(mode != DrivingShortcutMode::Off && (quickButton == 8 || quickButton == 9));
+}
+
 inline int resolveDrivingShortcutTrigger(DrivingShortcutMode mode,
                                          const DrivingShortcutSlots &slots,
                                          bool chordHeld, unsigned heldDpad,

@@ -42,7 +42,8 @@ static DWORD clearMotors() {
   const DWORD result = setControllerVibration(motorSlot, 0, 0);
   if (result == ERROR_BUSY)
     return result; // Retry on the next frame or watchdog callback.
-  setControllerTriggerFeedback(motorSlot, 0, 0, 0, 0, 0.f, false, 0.f);
+  if (!setControllerTriggerFeedback(motorSlot, 0, 0, 0, 0, 0.f, false, 0.f))
+    return ERROR_BUSY; // Retry clearing triggers on the next frame or watchdog callback.
   if (diagnosticLease)
     log("Rumble stop: device=%lld status=%lu", static_cast<long long>(motorSlot), result);
   motorSlot = -1;
@@ -79,8 +80,9 @@ void shutdownMotors() {
     DeleteTimerQueueTimer(nullptr, timer, INVALID_HANDLE_VALUE);
 }
 
-DWORD driveMotors(ControllerId slot, MotorLevels levels, HWND window, bool diagnostic) {
-  if (slot < 0 || (!levels.left && !levels.right)) {
+DWORD driveMotors(ControllerId slot, MotorLevels levels, HWND window, bool diagnostic,
+                  bool keepAliveForTriggers) {
+  if (slot < 0 || (!levels.left && !levels.right && !keepAliveForTriggers)) {
     stopMotors();
     return ERROR_SUCCESS;
   }
@@ -108,7 +110,24 @@ DWORD driveMotors(ControllerId slot, MotorLevels levels, HWND window, bool diagn
   }
   lastCommand = now;
   DWORD result = ERROR_SUCCESS;
-  if (rumbleWriteDue(motorSlot >= 0, motorLevelsSent, levels, now - lastWrite)) {
+  if (keepAliveForTriggers && !levels.left && !levels.right) {
+    if (motorSlot == slot && (motorLevelsSent.left || motorLevelsSent.right)) {
+      result = setControllerVibration(slot, 0, 0);
+      if (result == ERROR_SUCCESS) {
+        motorLevelsSent = {};
+        lastWrite = now;
+      } else if (result != ERROR_BUSY) {
+        declinedSlot = slot;
+        declinedAt = now;
+        declinedError = result;
+        clearMotors();
+      }
+    } else if (motorSlot < 0) {
+      motorSlot = slot;
+      diagnosticLease = diagnostic;
+      motorLevelsSent = {};
+    }
+  } else if (rumbleWriteDue(motorSlot >= 0, motorLevelsSent, levels, now - lastWrite)) {
     result = setControllerVibration(slot, levels.left, levels.right);
     if (diagnostic && motorSlot != slot)
       log("Rumble start: device=%lld left=%u right=%u status=%lu", static_cast<long long>(slot),

@@ -31,14 +31,18 @@ jobs:
         shell: pwsh
         run: |
           powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./build/core_tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build LfsPadSetup.exe
         shell: pwsh
         run: |
           powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tools/build-setup.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run installation & repair verification suite
         shell: pwsh
         run: |
           powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/install_tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

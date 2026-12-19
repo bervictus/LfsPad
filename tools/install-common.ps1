@@ -122,7 +122,7 @@ function Remove-OldBackups([string]$Root, [string]$KeepBackupDirectory='', [int]
     $keep=if ($KeepBackupDirectory) { [IO.Path]::GetFullPath($KeepBackupDirectory).TrimEnd('\') } else { '' }
     $entries=@(Get-ChildItem -LiteralPath $backupsDir -Directory | Where-Object {
         !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
-        $_.Name -cmatch '^(update|worker)-' -and
+        $_.Name -cmatch '^(update|worker|repair)-' -and
         (!$keep -or ![String]::Equals([IO.Path]::GetFullPath($_.FullName).TrimEnd('\'), $keep, [StringComparison]::OrdinalIgnoreCase))
     } | Sort-Object @{Expression={$_.LastWriteTimeUtc}; Descending=$true}, @{Expression={$_.Name}; Descending=$true})
     if ($entries.Count -le $MaxUpdateBackups) { return }

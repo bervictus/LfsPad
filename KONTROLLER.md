@@ -103,17 +103,15 @@ Ayarların sağ sütunundaki **Sürüş hissi ve donanım** sayfasından şu öz
 
 `LfsPad.log` yükleme zincirini, sürüm denetimini, XInput bağlantısını ve etkinleştirilen öğeleri içerir. Parola ve yazılan metin kaydedilmez.
 
-`LfsPad.ini` içinde `Diagnostics=1` yalnızca geliştirme doğrulaması içindir. **Ctrl+Shift** basılıyken üst sayı sırasındaki 1/2/3/4 yukarı/aşağı/sol/sağ, 5 ayarlar, 6 sonraki öğe, 7 onay, 8 klavye, 9 geri, M Start, H/N önceki/sonraki sekme yolunu çalıştırır. F tuşları ve Ctrl+Shift+0 sistem kısayollarıyla çakıştığı için kullanılmaz. Eylem, değiştirici tuşlar bırakılınca yürütülür. Bunlar aynı gezinme/etkinleştirme kodunu kullanır. Tanılama kapalıyken mod eylemi üretmezler. Tanılama, fiziksel kontrolcü testinin yerine geçmez.
+`LfsPad.ini` içinde `Diagnostics=1` yalnızca geliştirme doğrulaması içindir. **Ctrl+Shift** basılıyken üst sayı sırasındaki 1/2/3/4 yukarı/aşağı/sol/sağ, 6 sonraki öğe, 7 onay, 8 klavye, 9 geri, M Start, H/N önceki/sonraki sekme yolunu çalıştırır. F tuşları ve Ctrl+Shift+0 sistem kısayollarıyla çakıştığı için kullanılmaz. Eylem, değiştirici tuşlar bırakılınca yürütülür. Bunlar aynı gezinme/etkinleştirme kodunu kullanır. Tanılama kapalıyken mod eylemi üretmezler. Tanılama, fiziksel kontrolcü testinin yerine geçmez.
 
 Tekrarda **Ctrl+Shift+U/I** geri/ileri sarar. Yarışta **Ctrl+Shift+J** hızlı menüyü açar. Menüde 1/3/4 yönü seçer, 7 uygular, 9 iptal eder. Bu tuşlar da Ctrl+Shift gerektirir. **Yarışı bitir** hedefindeyken **Ctrl+Shift+7** kısa basışı ve **Ctrl+Shift+K** basılı onayı sınar.
 
 Sürüş ekranında **Ctrl+Shift+6** etkin kontrolcünün koptuğunu simüle eder. Aynı kısayola tekrar basmak yeniden bağlanmayı simüle eder. **Ctrl+Shift+7** ise **Devam et** onayını sınar.
 
-Kontrolcü ayarlarında **Ctrl+Shift+Q** seçili tuş eşlemesi için doğrudan atamayı başlatır. Atama beklerken 7, 9, M ve Q sırasıyla A, B, Start ve X tuşlarını sınar. 3 bekleyen atamayı iptal eder.
+Kontrolcü ayarlarında **Ctrl+Shift+Q** seçili tuş eşlemesi için doğrudan atamayı başlatır. Atama beklerken 7, 9, M ve Q sırasıyla A, B, Start ve X tuşlarını sınar.
 
 Garaj görüntüleyicisinde **Ctrl+Shift+T** kısa bir sağ analog hareketi üretir. **Ctrl+Shift+U/I** uzaklaştırma ve yakınlaştırma yolunu sınar.
-
-**Ctrl+Shift+G** desteklenen ekranlarda kısayol panelini açar veya kapatır. Panel açıkken **Ctrl+Shift+1/2/3/4** odağı kısayol hedeflerine taşır.
 
 Otomatik kontroller:
 

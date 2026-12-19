@@ -17,6 +17,7 @@ bool overlayOwnsLeft = false;
 RECT overlayShield{}, nextOverlayShield{};
 static std::atomic<bool> assignmentFocusLost{false};
 static std::atomic<bool> focusLostPending{false};
+static std::atomic<bool> pendingTriggerStop{false};
 static std::atomic<bool> physicalKeyOrClick{false};
 static std::atomic<bool> physicalMouseMoved{false};
 static std::atomic<int> physicalMouseClientX{0}, physicalMouseClientY{0};
@@ -163,7 +164,8 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
   // must leave the mod running; only destruction actually ends the session.
   if (message == WM_DESTROY || message == WM_NCDESTROY) {
     const WNDPROC orig = previousWndProc;
-    shutdownRuntime();
+    if (!stopping.load())
+      shutdownRuntime();
     return orig ? CallWindowProcA(orig, h, message, w, l)
                 : DefWindowProcA(h, message, w, l);
   }
@@ -177,7 +179,8 @@ static LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l) {
     focusLostPending.store(true);
     physicalMouseHasPos.store(false);
     stopMotors();
-    stopAllTriggerFeedback();
+    if (!stopAllTriggerFeedback(false))
+      pendingTriggerStop.store(true);
 #ifdef LFSPAD_DEV_DIAGNOSTICS
     diagnosticKeys.store(0);
     diagnosticDrivingPov.store(0xffffffff);
@@ -828,9 +831,10 @@ static void shutdownRuntime() {
     flushPendingSliderSave(0.0, true);
     nativeOptions::uninstall();
     if (window && previousWndProc &&
-        GetWindowLongPtrA(window, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(windowProc))
+        GetWindowLongPtrA(window, GWLP_WNDPROC) == reinterpret_cast<LONG_PTR>(windowProc)) {
       SetWindowLongPtrA(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(previousWndProc));
-    previousWndProc = nullptr;
+      previousWndProc = nullptr;
+    }
     {
       std::lock_guard<std::mutex> lock(overlayMutex);
       overlayTargets = {};
@@ -941,6 +945,8 @@ void frame(IDXGISwapChain *swap) {
   ImGui::NewFrame();
   if (focusLostPending.exchange(false))
     cancelFinishHold();
+  if (pendingTriggerStop.load() && stopAllTriggerFeedback(true))
+    pendingTriggerStop.store(false);
   const double time = ImGui::GetTime();
   if (mouseDown && !cursorDragging && time >= mouseRelease)
     releaseMouse();
