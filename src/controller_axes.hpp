@@ -291,6 +291,24 @@ inline constexpr bool shouldHoldFilteredAxis(bool centeredAxis, bool captureAllA
          (activeControlMask & (leftStickMask | triggerAxisMask)) == 0;
 }
 
+inline constexpr std::uint32_t diCoopExclusive = 0x00000001u;
+inline constexpr std::uint32_t diCoopNonExclusive = 0x00000002u;
+inline constexpr std::uint32_t diCoopForeground = 0x00000004u;
+inline constexpr std::uint32_t diCoopBackground = 0x00000008u;
+
+inline constexpr std::uint32_t nonExclusiveFallbackFlags(
+    bool supportedPad, bool hasCoopLevel, std::uint32_t currentFlags,
+    bool accessDenied, bool windowIsForeground) {
+  if (!supportedPad || !hasCoopLevel || !accessDenied)
+    return 0u;
+  if (!(currentFlags & diCoopExclusive))
+    return 0u;
+  if ((currentFlags & diCoopForeground) && !(currentFlags & diCoopBackground) &&
+      !windowIsForeground)
+    return 0u;
+  return (currentFlags & ~diCoopExclusive) | diCoopNonExclusive;
+}
+
 inline constexpr unsigned secondaryLayerButtonCount = 16;
 
 struct SecondaryLayerResult {

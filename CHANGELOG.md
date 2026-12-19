@@ -6,6 +6,16 @@
 
 ---
 
+## [v1.1.1.1] — 2026-12-19
+
+### English
+- **DirectInput Non-Exclusive Acquisition Fallback (`src/controller_axes.hpp`, `src/dinput_hook.cpp`):** Hooked `IDirectInputDevice8::Acquire` and `SetCooperativeLevel` for supported gamepads. When an external background app (such as Steam) holds exclusive priority and `Acquire()` returns `E_ACCESSDENIED` / `DIERR_OTHERAPPHASPRIO`, LfsPad automatically switches the device to `DISCL_NONEXCLUSIVE` (preserving other cooperative flags and leaving unfocused `DISCL_FOREGROUND` windows untouched) and retries `Acquire()` so driving and `Axes / FF` inputs never stall.
+
+### Türkçe
+- **DirectInput Özel-Olmayan Erişim Geri Dönüş Koruması (`src/controller_axes.hpp`, `src/dinput_hook.cpp`):** Desteklenen gamepad'ler için `IDirectInputDevice8::Acquire` ve `SetCooperativeLevel` çağrıları hook'landı. Arka plandaki bir uygulama (ör. Steam) özel erişim önceliğini tuttuğunda ve `Acquire()` `E_ACCESSDENIED` / `DIERR_OTHERAPPHASPRIO` döndürdüğünde, LfsPad cihazı otomatik olarak `DISCL_NONEXCLUSIVE` moduna geçirip (diğer bayrakları koruyarak ve ön planda olmayan `DISCL_FOREGROUND` pencerelere dokunmadan) `Acquire()` çağrısını yeniden dener; böylece sürüş ve `Eksenler / FF` girişleri kilitlenmez.
+
+---
+
 ## [v1.1.1] — 2026-12-18
 
 ### English

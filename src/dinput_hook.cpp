@@ -31,6 +31,8 @@ using EnumObjects = HRESULT(STDMETHODCALLTYPE *)(void *, LPDIENUMDEVICEOBJECTSCA
                                                  void *, DWORD);
 using GetCapabilities = HRESULT(STDMETHODCALLTYPE *)(void *, LPDIDEVCAPS);
 using ReleaseDevice = ULONG(STDMETHODCALLTYPE *)(void *);
+using AcquireDevice = HRESULT(STDMETHODCALLTYPE *)(void *);
+using SetCoopLevel = HRESULT(STDMETHODCALLTYPE *)(void *, HWND, DWORD);
 struct DeviceHooks {
   GetState state = nullptr;
   GetData data = nullptr;
@@ -40,6 +42,8 @@ struct DeviceHooks {
   GetCapabilities capabilities = nullptr;
   EnumObjects enumerate = nullptr;
   ReleaseDevice release = nullptr;
+  AcquireDevice acquire = nullptr;
+  SetCoopLevel setCoop = nullptr;
 };
 struct InputHooks {
   CreateDevice create = nullptr;
@@ -70,6 +74,10 @@ struct GamepadFormat {
   bool virtualShiftLogged = false;
   bool rangesKnown = false;
   bool gateLogged = false;
+  HWND coopHwnd = nullptr;
+  DWORD coopFlags = 0;
+  bool hasCoopLevel = false;
+  bool coopFallbackLogged = false;
   DrivingInputSample sample;
 };
 std::map<void **, DeviceHooks> deviceHooks;
@@ -80,6 +88,10 @@ constexpr std::array<DWORD, 2> pedalOffsets{
     offsetof(DIJOYSTATE2, rglSlider), offsetof(DIJOYSTATE2, rglSlider) + sizeof(LONG)};
 constexpr DWORD pedalObject = DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE(0x7ffe);
 constexpr LONG pedalMinimum = 0, pedalMaximum = 65535;
+static_assert(diCoopExclusive == DISCL_EXCLUSIVE, "DISCL_EXCLUSIVE mismatch");
+static_assert(diCoopNonExclusive == DISCL_NONEXCLUSIVE, "DISCL_NONEXCLUSIVE mismatch");
+static_assert(diCoopForeground == DISCL_FOREGROUND, "DISCL_FOREGROUND mismatch");
+static_assert(diCoopBackground == DISCL_BACKGROUND, "DISCL_BACKGROUND mismatch");
 
 bool supportedGamepad(const GamepadFormat &format) {
   return format.xinput || isMappedNativeDevice(format.vidpid);
@@ -295,6 +307,91 @@ ULONG STDMETHODCALLTYPE releaseDeviceHook(void *obj) {
   return count;
 }
 
+HRESULT STDMETHODCALLTYPE setCooperativeLevelHook(void *obj, HWND hwnd, DWORD flags) {
+  SetCoopLevel original = nullptr;
+  auto table = *reinterpret_cast<void ***>(obj);
+  {
+    std::lock_guard<std::mutex> lock(hooksMutex);
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end())
+      original = found->second.setCoop;
+  }
+  if (!original || original == setCooperativeLevelHook)
+    return DIERR_GENERIC;
+  const HRESULT hr = original(obj, hwnd, flags);
+  if (SUCCEEDED(hr)) {
+    std::lock_guard<std::mutex> lock(hooksMutex);
+    const auto it = gamepads.find(obj);
+    if (it != gamepads.end()) {
+      it->second.coopHwnd = hwnd;
+      it->second.coopFlags = flags;
+      it->second.hasCoopLevel = true;
+      if ((flags & DISCL_EXCLUSIVE) != 0)
+        it->second.coopFallbackLogged = false;
+    }
+  }
+  return hr;
+}
+
+HRESULT STDMETHODCALLTYPE acquireHook(void *obj) {
+  AcquireDevice originalAcquire = nullptr;
+  SetCoopLevel originalSetCoop = nullptr;
+  auto table = *reinterpret_cast<void ***>(obj);
+  {
+    std::lock_guard<std::mutex> lock(hooksMutex);
+    const auto found = deviceHooks.find(table);
+    if (found != deviceHooks.end()) {
+      originalAcquire = found->second.acquire;
+      originalSetCoop = found->second.setCoop;
+    }
+  }
+  if (!originalAcquire || originalAcquire == acquireHook)
+    return DIERR_GENERIC;
+  const HRESULT hr = originalAcquire(obj);
+  if (hr == E_ACCESSDENIED) {
+    bool supported = false, hasCoop = false;
+    HWND hwnd = nullptr;
+    DWORD flags = 0;
+    {
+      std::lock_guard<std::mutex> lock(hooksMutex);
+      const auto it = gamepads.find(obj);
+      if (it != gamepads.end()) {
+        supported = supportedGamepad(it->second);
+        hasCoop = it->second.hasCoopLevel;
+        hwnd = it->second.coopHwnd;
+        flags = it->second.coopFlags;
+      }
+    }
+    const HWND fg = GetForegroundWindow();
+    const bool isFg = hwnd && fg && (fg == hwnd || GetAncestor(fg, GA_ROOT) == hwnd);
+    const DWORD fallbackFlags =
+        nonExclusiveFallbackFlags(supported, hasCoop, flags, true, isFg);
+    if (fallbackFlags != 0 && originalSetCoop && originalSetCoop != setCooperativeLevelHook) {
+      const HRESULT coopHr = originalSetCoop(obj, hwnd, fallbackFlags);
+      if (SUCCEEDED(coopHr)) {
+        const HRESULT retryHr = originalAcquire(obj);
+        bool shouldLog = false;
+        {
+          std::lock_guard<std::mutex> lock(hooksMutex);
+          const auto it = gamepads.find(obj);
+          if (it != gamepads.end()) {
+            it->second.coopFlags = fallbackFlags;
+            if (SUCCEEDED(retryHr) && !it->second.coopFallbackLogged) {
+              it->second.coopFallbackLogged = true;
+              shouldLog = true;
+            }
+          }
+        }
+        if (shouldLog)
+          log("DirectInput Acquire denied (0x%08lx); switched gamepad to non-exclusive mode (flags=0x%lx -> 0x%lx)",
+              (unsigned long)hr, (unsigned long)flags, (unsigned long)fallbackFlags);
+        return retryHr;
+      }
+    }
+  }
+  return hr;
+}
+
 bool isAxis(ControlKind kind) {
   return kind == ControlKind::CenteredAxis || kind == ControlKind::ZeroAxis;
 }
@@ -313,6 +410,10 @@ GamepadFormat describeFormat(const DIDATAFORMAT &format, const GamepadFormat &de
   result.xinput = device.xinput;
   result.splitPedals = device.splitPedals;
   result.virtualShiftLogged = device.virtualShiftLogged;
+  result.coopHwnd = device.coopHwnd;
+  result.coopFlags = device.coopFlags;
+  result.hasCoopLevel = device.hasCoopLevel;
+  result.coopFallbackLogged = device.coopFallbackLogged;
   const bool knownButtons = !device.xinput && knownPlayStationButtonLayout(device.vidpid);
   int buttonOrdinal = 0;
   for (DWORD i = 0; i < format.dwNumObjs; ++i) {
@@ -824,6 +925,8 @@ HRESULT STDMETHODCALLTYPE createHook(void *obj, REFGUID guid, void **out,
     hooked |= hookVtableSlot(table + 6, propertyHook, deviceEntry.property, patchSlot);
     hooked |= hookVtableSlot(table + 3, getCapabilitiesHook, deviceEntry.capabilities, patchSlot);
     hooked |= hookVtableSlot(table + 2, releaseDeviceHook, deviceEntry.release, patchSlot);
+    hooked |= hookVtableSlot(table + 7, acquireHook, deviceEntry.acquire, patchSlot);
+    hooked |= hookVtableSlot(table + 13, setCooperativeLevelHook, deviceEntry.setCoop, patchSlot);
     if (hooks.ansi) {
       hooked |= hookVtableSlot(table + 4, enumObjectsHook, deviceEntry.enumerate, patchSlot);
       hooked |= hookVtableSlot(table + 5, getPropertyHook, deviceEntry.getProperty, patchSlot);

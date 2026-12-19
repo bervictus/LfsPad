@@ -4,6 +4,10 @@
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
+## LfsPad 1.1.1.1
+
+- **v1.1.1.1 DirectInput Özel-Olmayan Erişim Geri Dönüş Doğrulaması:** Desteklenen gamepad'lerde `IDirectInputDevice8::Acquire` `E_ACCESSDENIED` / `DIERR_OTHERAPPHASPRIO` döndürdüğünde (ör. Steam arka plan önceliği) otomatik `DISCL_NONEXCLUSIVE` geri dönüş koruması (`src/controller_axes.hpp`, `src/dinput_hook.cpp`) ve `1.1.1.1` sürüm doğrulaması eklendi. `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde `core_tests.exe` (**1143** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol) geçti. `build\dxgi.dll` içinde `"LfsPad 1.1.1.1 active:"` dizesi doğrulandı.
+
 ## LfsPad 1.1.1
 
 - **v1.1.1 Bakım, Menü Gezinmesi & Kararlılık Doğrulaması:** İkincil katman (`LB`) sağ analog kamera dondurma/ölü-bölge serbest bırakma düzeltmesi, yardımcı okları atlayıp büyük buton önceliği + `LT`/`RT` alt köşe atlaması sunan menü gezinmesi iyileştirmeleri, paylaşımlı `SecondaryModifier` ile Hızlı Menü `LB`/`RB` sekme geçişi, duraklatma/ayarlar tetik kurma koruması, DXGI vtable kilitlemesi, DualSense/WGI titreşim güvenlik kontrolleri ve `src/` iç modülerleştirme düzenlemeleri sonrasında `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde yerel doğrulamalar yinelendi. `core_tests.exe` (**1141** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol) geçti.

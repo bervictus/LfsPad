@@ -2891,5 +2891,25 @@ int main() {
           "Repeat accelerates smoothly across regular menus");
   }
 
+  {
+    check(nonExclusiveFallbackFlags(true, true, 0x09u, true, false) == 0x0Au &&
+              nonExclusiveFallbackFlags(true, true, 0x19u, true, false) == 0x1Au &&
+              nonExclusiveFallbackFlags(true, true, 0x05u, true, true) == 0x06u &&
+              nonExclusiveFallbackFlags(true, true, 0x05u, true, false) == 0u &&
+              nonExclusiveFallbackFlags(true, true, 0x0Au, true, true) == 0u &&
+              nonExclusiveFallbackFlags(true, true, 0x06u, true, true) == 0u &&
+              nonExclusiveFallbackFlags(false, true, 0x09u, true, true) == 0u &&
+              nonExclusiveFallbackFlags(true, false, 0x09u, true, true) == 0u &&
+              nonExclusiveFallbackFlags(true, true, 0x09u, false, true) == 0u,
+          "nonExclusiveFallbackFlags strips DISCL_EXCLUSIVE only for denied supported gamepads");
+
+    ParsedVersion v111{}, v1111{};
+    check(validUpdateVersion("1.1.1.1") &&
+              parseComparableVersion("1.1.1", v111) &&
+              parseComparableVersion("1.1.1.1", v1111) &&
+              compareVersions(v1111, v111) > 0,
+          "1.1.1.1 version validates cleanly and sorts newer than 1.1.1");
+  }
+
   std::cout << checks << " checks passed\n";
 }
