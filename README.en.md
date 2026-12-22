@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg?v=1.1.2" alt="LfsPad - Gamepad support for Live for Speed" width="100%" />
+<img src="docs/assets/banner.svg?v=1.1.3" alt="LfsPad - Gamepad support for Live for Speed" width="100%" />
 
 **English** | [Türkçe](docs/i18n/README.tr.md) | [Deutsch](docs/i18n/README.de.md) | [Français](docs/i18n/README.fr.md) | [Español](docs/i18n/README.es.md) | [Português (BR)](docs/i18n/README.pt-BR.md) | [Polski](docs/i18n/README.pl.md) | [Русский](docs/i18n/README.ru.md)
 
@@ -40,7 +40,7 @@ LfsPad loads as `dxgi.dll`, so it does not conflict with `dinput8.dll` plugins. 
 
 ## Installation
 
-1. Close LFS, download `LfsPad-1.1.2-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest), and run it.
+1. Close LFS, download `LfsPad-1.1.3-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest), and run it.
 2. Pick your language at the top right if needed, then confirm your LFS folder (the one with `LFS.exe`).
 3. Click **Install** (or **Update**), then start LFS. Your existing `LfsPad.ini` and bindings are kept, and `OutSim` in `cfg.txt` is turned on if it is currently set to `0`.
 

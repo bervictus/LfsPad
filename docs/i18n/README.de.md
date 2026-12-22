@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../docs/assets/banner.svg?v=1.1.2" alt="LfsPad - Gamepad-Support für Live for Speed" width="100%" />
+<img src="../../docs/assets/banner.svg?v=1.1.3" alt="LfsPad - Gamepad-Support für Live for Speed" width="100%" />
 
 [English](../../README.md) | [Türkçe](README.tr.md) | **Deutsch** | [Français](README.fr.md) | [Español](README.es.md) | [Português (BR)](README.pt-BR.md) | [Polski](README.pl.md) | [Русский](README.ru.md)
 
@@ -22,7 +22,7 @@ Oberfläche und Installer sind in 8 Sprachen enthalten: **English, Türkçe, Deu
 
 ## Installation
 
-1. LFS schließen, `LfsPad-1.1.2-setup.exe` von den [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) herunterladen und starten.
+1. LFS schließen, `LfsPad-1.1.3-setup.exe` von den [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) herunterladen und starten.
 2. Oben rechts bei Bedarf die Sprache wählen und den LFS-Ordner (`LFS.exe`) bestätigen.
 3. **Installieren** (oder **Aktualisieren**) klicken und LFS starten. `LfsPad.ini` und Tastenbelegungen bleiben erhalten; `OutSim Mode 0` in `cfg.txt` wird automatisch aktiviert.
 

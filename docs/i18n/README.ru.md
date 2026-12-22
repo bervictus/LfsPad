@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../docs/assets/banner.svg?v=1.1.2" alt="LfsPad - Поддержка геймпадов для Live for Speed" width="100%" />
+<img src="../../docs/assets/banner.svg?v=1.1.3" alt="LfsPad - Поддержка геймпадов для Live for Speed" width="100%" />
 
 [English](../../README.md) | [Türkçe](README.tr.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Español](README.es.md) | [Português (BR)](README.pt-BR.md) | [Polski](README.pl.md) | **Русский**
 
@@ -22,7 +22,7 @@ LfsPad добавляет полную поддержку геймпадов в 
 
 ## Установка
 
-1. Закройте LFS, скачайте `LfsPad-1.1.2-setup.exe` со страницы [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) и запустите.
+1. Закройте LFS, скачайте `LfsPad-1.1.3-setup.exe` со страницы [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) и запустите.
 2. При необходимости выберите язык справа вверху и укажите папку с `LFS.exe`.
 3. Нажмите **Установить** (или **Обновить**) и запустите LFS. Файл `LfsPad.ini` сохраняется, а `OutSim Mode 0` в `cfg.txt` включается автоматически.
 

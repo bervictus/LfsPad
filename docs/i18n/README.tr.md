@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../docs/assets/banner.svg?v=1.1.2" alt="LfsPad - Live for Speed gamepad desteği" width="100%" />
+<img src="../../docs/assets/banner.svg?v=1.1.3" alt="LfsPad - Live for Speed gamepad desteği" width="100%" />
 
 [English](../../README.md) | **Türkçe** | [Deutsch](README.de.md) | [Français](README.fr.md) | [Español](README.es.md) | [Português (BR)](README.pt-BR.md) | [Polski](README.pl.md) | [Русский](README.ru.md)
 
@@ -36,7 +36,7 @@ LfsPad `dxgi.dll` üzerinden yüklendiği için `dinput8.dll` eklentileriyle ça
 
 ## Kurulum
 
-1. LFS'yi kapatın, [Son Sürüm sayfasından](https://github.com/bervictus/LfsPad/releases/latest) `LfsPad-1.1.2-setup.exe` dosyasını indirip çalıştırın.
+1. LFS'yi kapatın, [Son Sürüm sayfasından](https://github.com/bervictus/LfsPad/releases/latest) `LfsPad-1.1.3-setup.exe` dosyasını indirip çalıştırın.
 2. Gerekirse sağ üstten dil seçin ve `LFS.exe` dosyasının bulunduğu klasörü doğrulayın.
 3. **Kur** (zaten yüklüyse **Güncelle**) düğmesine basın ve oyunu başlatın. Mevcut `LfsPad.ini` ve tuş atamalarınız korunur; `cfg.txt` içinde `OutSim Mode 0` varsa otomatik açılır.
 

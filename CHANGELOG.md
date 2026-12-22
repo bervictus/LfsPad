@@ -6,6 +6,24 @@
 
 ---
 
+## [v1.1.3] - 2026-12-22
+
+### English
+- Added 8-language support (**EN, TR, DE, FR, ES, PT-BR, PL, RU**) across the in-game UI, Windows Setup utility, and `docs/i18n/` documentation (`src/language.hpp`, `src/i18n.hpp`, `src/i18n.cpp`, `tools/setup/LfsPadInstaller.cs`, `tools/setup/LfsPadSetup.cs`).
+- Added LFS codepage encoding (`CP1252/1250/1254/1251`), Cyrillic ImGui font glyphs, `Language=auto` detection from `cfg.txt` and the Options sidebar, a manual **Language** selector under **Options -> Misc**, and 8 localized virtual keyboard layouts (`src/native_options.cpp`, `src/runtime.cpp`, `src/keyboard.cpp`, `src/settings_ui.cpp`, `LfsPad.ini`).
+- Simplified **Options -> Controls -> Gamepad** into 4 flat tabs (`General & Haptics`, `Driving & Pedals`, `Shortcuts`, `Menu Buttons`) with a live help panel while keeping LFS's native top controls and right key legend visible (`src/native_options.cpp`, `src/settings_ui.cpp`, `src/runtime_settings.cpp`).
+- Added direct slider editing (`Left/Right` 1x, `LT/RT` 4x), `Y` quick jump to Search on Mods/Servers, `Start` primary confirm on sub-screens, and a one-tap sticky Quick Hub with a `Quick` favorites tab (`src/menu_nav.cpp`, `src/runtime_menu.cpp`, `src/runtime_shortcuts.cpp`, `src/driving_shortcuts.hpp`, `src/hud.cpp`).
+- Rewrote EN/TR strings and documentation in plain language and removed outdated PNG screenshots (`README.md`, `README.en.md`, `CONTROLS.md`, `KONTROLLER.md`, `SECURITY.md`, `.github/`).
+
+### Türkçe
+- Oyun içi arayüz, Windows kurulum aracı ve `docs/i18n/` belgelerine 8 dil desteği (**EN, TR, DE, FR, ES, PT-BR, PL, RU**) eklendi (`src/language.hpp`, `src/i18n.hpp`, `src/i18n.cpp`, `tools/setup/LfsPadInstaller.cs`, `tools/setup/LfsPadSetup.cs`).
+- LFS kod sayfası dönüşümü (`CP1252/1250/1254/1251`), ImGui Kiril yazı tipi aralığı, `cfg.txt` ve Seçenekler yan menüsünden `Language=auto` algılama, **Seçenekler -> Diğer** altında manuel **Dil** seçici ve 8 yerel sanal klavye düzeni eklendi (`src/native_options.cpp`, `src/runtime.cpp`, `src/keyboard.cpp`, `src/settings_ui.cpp`, `LfsPad.ini`).
+- **Seçenekler -> Kontroller -> Gamepad** ekranı LFS'nin üst ayarlarını ve sağdaki tuş listesini gizlemeden 4 düz sekmeye (**Genel & Titreşim**, **Sürüş & Pedallar**, **Kısayollar**, **Menü Tuşları**) ve sağ yardım paneline taşındı (`src/native_options.cpp`, `src/settings_ui.cpp`, `src/runtime_settings.cpp`).
+- Doğrudan kaydırıcı ayarı (`Sol/Sağ` 1x, `LT/RT` 4x), Modlar/Sunucular'da `Y` ile Arama kutusuna atlama, alt ekranlarda `Start` ile birincil onay ve **Sık Kullanılan** sekmeli tek dokunuşlu Hızlı Menü eklendi (`src/menu_nav.cpp`, `src/runtime_menu.cpp`, `src/runtime_shortcuts.cpp`, `src/driving_shortcuts.hpp`, `src/hud.cpp`).
+- İngilizce ve Türkçe metinler sadeleştirildi; eski PNG ekran görüntüleri kaldırıldı (`README.md`, `README.en.md`, `CONTROLS.md`, `KONTROLLER.md`, `SECURITY.md`, `.github/`).
+
+---
+
 ## [v1.1.2] - 2026-12-19
 
 ### English

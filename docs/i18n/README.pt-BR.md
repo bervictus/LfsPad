@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../docs/assets/banner.svg?v=1.1.2" alt="LfsPad - Suporte a controle para Live for Speed" width="100%" />
+<img src="../../docs/assets/banner.svg?v=1.1.3" alt="LfsPad - Suporte a controle para Live for Speed" width="100%" />
 
 [English](../../README.md) | [Türkçe](README.tr.md) | [Deutsch](README.de.md) | [Français](README.fr.md) | [Español](README.es.md) | **Português (BR)** | [Polski](README.pl.md) | [Русский](README.ru.md)
 
@@ -22,7 +22,7 @@ A interface e o instalador têm 8 idiomas: **English, Türkçe, Deutsch, França
 
 ## Instalação
 
-1. Feche o LFS, baixe `LfsPad-1.1.2-setup.exe` em [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) e execute.
+1. Feche o LFS, baixe `LfsPad-1.1.3-setup.exe` em [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) e execute.
 2. Escolha o idioma no canto superior direito se precisar e confirme a pasta com `LFS.exe`.
 3. Clique em **Instalar** (ou **Atualizar**) e abra o LFS. Seu `LfsPad.ini` é mantido e `OutSim Mode 0` no `cfg.txt` é ativado automaticamente.
 

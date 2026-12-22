@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../../docs/assets/banner.svg?v=1.1.2" alt="LfsPad - Support manette pour Live for Speed" width="100%" />
+<img src="../../docs/assets/banner.svg?v=1.1.3" alt="LfsPad - Support manette pour Live for Speed" width="100%" />
 
 [English](../../README.md) | [Türkçe](README.tr.md) | [Deutsch](README.de.md) | **Français** | [Español](README.es.md) | [Português (BR)](README.pt-BR.md) | [Polski](README.pl.md) | [Русский](README.ru.md)
 
@@ -22,7 +22,7 @@ L'interface et l'installateur sont disponibles en 8 langues : **English, Türkç
 
 ## Installation
 
-1. Fermez LFS, téléchargez `LfsPad-1.1.2-setup.exe` depuis les [Releases GitHub](https://github.com/bervictus/LfsPad/releases/latest) et lancez-le.
+1. Fermez LFS, téléchargez `LfsPad-1.1.3-setup.exe` depuis les [Releases GitHub](https://github.com/bervictus/LfsPad/releases/latest) et lancez-le.
 2. Choisissez votre langue en haut à droite si besoin et confirmez le dossier de `LFS.exe`.
 3. Cliquez sur **Installer** (ou **Mettre à jour**) puis démarrez LFS. `LfsPad.ini` est conservé et `OutSim Mode 0` est activé automatiquement dans `cfg.txt`.
 
