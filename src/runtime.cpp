@@ -404,36 +404,27 @@ void drawFrameOverlay(
             pixel(settingsFocusRect.r, settingsFocusRect.b),
             IM_COL32(65, 255, 196, 255), 3, 0, 3);
       if (gamepadMenuActive && cfg.controllerIcons) {
-        if (settingsNav.view == SettingsView::Main)
-          drawCornerHints(width, height, false, {
-              {PadA, text("Seç / değiştir", "Select / adjust")},
-              {PadB, text("Geri", "Back")},
-              {PadLB, text("Sütun", "Column"), PadRB}});
+        const int cur = settingsNav.currentRow();
+        const bool onSlider = (settingsNav.view == SettingsView::General && cur >= 1 && cur <= 3) ||
+                              (settingsNav.view == SettingsView::Driving && (cur == 3 || cur == 6));
+        drawCornerHints(width, height, false, {
+            {PadLB, text("Sekme", "Tab"), PadRB},
+            settingsNav.view == SettingsView::Bindings
+                ? HudHint{PadA, text("Tuş ata", "Assign")}
+                : HudHint{PadLeft, text("Ayarla", "Adjust"), PadRight},
+            {PadB, text("Geri", "Back")}});
+        if (settingsNav.view == SettingsView::General)
+          drawCornerHints(width, height, true, {
+              {PadX, text("Titreşimi dene", "Test")},
+              onSlider ? HudHint{PadLT, text("Hızlı", "Fast"), PadRT} : HudHint{-1, nullptr}});
+        else if (settingsNav.view == SettingsView::Driving && onSlider)
+          drawCornerHints(width, height, true, {{PadLT, text("Hızlı", "Fast"), PadRT}});
+        else if (settingsNav.view == SettingsView::Shortcuts)
+          drawCornerHints(width, height, true, {
+              cur >= 4 ? HudHint{PadX, text("Kategori", "Category")} : HudHint{-1, nullptr},
+              {PadY, text("Sıfırla", "Reset")}});
         else if (settingsNav.view == SettingsView::Bindings)
-          drawCornerHints(width, height, false, {
-              {PadA, settingsNav.column == SettingsColumn::Left ? text("Tuş ata", "Assign")
-                                                                : text("Seç", "Select")},
-              {PadB, text("Ayarlara dön", "Back to settings")},
-              {PadLB, text("Sütun", "Column"), PadRB}});
-        else if (settingsNav.view == SettingsView::DrivingShortcuts) {
-          if (settingsNav.column == SettingsColumn::Left)
-            drawCornerHints(width, height, false, {
-                {PadA, text("Değiştir", "Cycle")},
-                {PadX, text("Kategori", "Category")},
-                {PadB, text("Ayarlara dön", "Back to settings")},
-                {PadLB, text("Sütun", "Column"), PadRB}});
-          else
-            drawCornerHints(width, height, false, {
-                {PadA, text("Seç", "Select")},
-                {PadB, text("Ayarlara dön", "Back to settings")},
-                {PadLB, text("Sütun", "Column"), PadRB}});
-        } else {
-          drawCornerHints(width, height, false, {
-              {PadA, settingsNav.column == SettingsColumn::Left
-                         ? text("Değiştir", "Cycle") : text("Uygula", "Apply")},
-              {PadB, text("Ayarlara dön", "Back to settings")},
-              {PadLB, text("Sütun", "Column"), PadRB}});
-        }
+          drawCornerHints(width, height, true, {{PadY, text("Sıfırla", "Reset")}});
       }
     } else if (keyboard)
       drawKeyboard(width, height);
@@ -454,9 +445,9 @@ void drawFrameOverlay(
       }
       if (assigningDrivingButton) {
         drawCornerHints(width, height, false, {
-            {PadDirections, text("Atamak için bir tuşa ya da yöne bas",
+            {PadDirections, text("Atamak için bir tuşa veya yöne basın",
                                  "Press a button or direction to assign")}});
-        drawCornerHints(width, height, true, {{-1, text("Esc · İptal", "Esc · Cancel")}});
+        drawCornerHints(width, height, true, {{-1, text("Esc / İptal", "Esc / Cancel")}});
       } else if (gamepadMenuActive && !ctrl.connected && !cfg.diagnostics) {
         drawCornerHints(width, height, false,
                         {{-1, text("Kontrolcü bekleniyor", "Waiting for controller")}});
@@ -468,41 +459,69 @@ void drawFrameOverlay(
           drawCornerHints(width, height, true, {
               {PadRightStick, text("Döndür", "Rotate")},
               {PadLT, text("Yakınlaştır", "Zoom"), PadRT}});
-      } else if (gamepadMenuActive && cfg.controllerIcons && adjustingSlider) {
-        drawCornerHints(width, height, false, {
-            {PadLeft, text("Değiştir", "Adjust"), PadRight},
-            editingGarageColour ? HudHint{PadLT, text("Hızlı", "Fast"), PadRT}
-                                : HudHint{-1, nullptr}});
-        drawCornerHints(width, height, true, {
-            {cfg.bindings[Confirm], text("Bitir", "Finish")},
-            {cfg.bindings[Back], text("Geri", "Back")}});
       } else if (gamepadMenuActive && cfg.controllerIcons) {
-        drawCornerHints(width, height, false, {
-            {cfg.bindings[Confirm], cursorMode ? text("Tıkla", "Click") : text("Seç", "Select")},
-            {cfg.bindings[Back], text("Geri", "Back")},
-            {cfg.bindings[CursorMode], cursorMode ? text("Seçim", "Selection") : text("İmleç", "Cursor")}});
-        if (inList && !cursorMode)
-          drawCornerHints(width, height, true, {
-              {PadLT, text("Sayfa", "Page"), PadRT},
-              {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
-        else if (pedalCalibration)
-          drawCornerHints(width, height, true, {{cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
-        else {
-          const auto bottomHints =
-              !cursorMode ? bottomJumpHints(items) : BottomJumpHints::None;
-          const HudHint jumpHint =
-              bottomHints == BottomJumpHints::Both
-                  ? HudHint{PadLT, text("Alt butonlar", "Actions"), PadRT}
-              : bottomHints == BottomJumpHints::LeftOnly
-                  ? HudHint{PadLT, text("Alt buton", "Action")}
-              : bottomHints == BottomJumpHints::RightOnly
-                  ? HudHint{PadRT, text("Alt buton", "Action")}
-                  : HudHint{-1, nullptr};
-          const HudHint modHint = (rfsAvailable && optionsInitial >= 0)
-              ? HudHint{PadLB, text("Eklenti imleci", "Mod cursor"), PadRB}
-              : HudHint{-1, nullptr};
-          drawCornerHints(width, height, true, {
-              jumpHint, modHint, {cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
+        const bool onSlider = !cursorMode && selected >= 0 && selected < int(items.size()) &&
+            (items[selected].nativeType == 40 ||
+             (profile && isGarageColourSlider(*profile, items[selected])));
+        const bool hasSearch = !cursorMode && searchFieldItem >= 0 &&
+            searchFieldItem < int(items.size());
+        const bool isRacePause = !items.empty() && raceResumeItem >= 0;
+        const int quickConfirm = !cursorMode
+            ? primaryBottomConfirmAction(items, mainMenuInitial >= 0, isRacePause,
+                                         false, optionsInitial >= 0)
+            : -1;
+        if (onSlider) {
+          drawCornerHints(width, height, false, {
+              {PadLeft, text("Ayarla", "Adjust"), PadRight},
+              {cfg.bindings[Back], text("Geri", "Back")}});
+          drawCornerHints(width, height, true, {{PadLT, text("Hızlı", "Fast"), PadRT}});
+        } else if (cursorMode) {
+          drawCornerHints(width, height, false, {
+              {cfg.bindings[Confirm], text("Tıkla", "Click")},
+              {cfg.bindings[Back], text("Geri", "Back")},
+              {cfg.bindings[CursorMode], text("Seçim", "Selection")}});
+        } else {
+          drawCornerHints(width, height, false, {
+              {cfg.bindings[Confirm], text("Seç", "Select")},
+              {cfg.bindings[Back], text("Geri", "Back")}});
+          if (inList) {
+            drawCornerHints(width, height, true, {
+                {PadLT, text("Sayfa", "Page"), PadRT},
+                hasSearch ? HudHint{cfg.bindings[Keyboard], text("Ara", "Search")}
+                          : (quickConfirm >= 0
+                                 ? HudHint{cfg.bindings[Menu], text("Tamam", "OK")}
+                                 : HudHint{-1, nullptr})});
+          } else if (pedalCalibration) {
+            drawCornerHints(width, height, true, {{cfg.bindings[Keyboard], text("Klavye", "Keyboard")}});
+          } else {
+            const auto bottomHints = bottomJumpHints(items);
+            const HudHint jumpHint =
+                bottomHints == BottomJumpHints::Both
+                    ? HudHint{PadLT, text("Alt butonlar", "Actions"), PadRT}
+                : bottomHints == BottomJumpHints::LeftOnly
+                    ? HudHint{PadLT, text("Alt buton", "Action")}
+                : bottomHints == BottomJumpHints::RightOnly
+                    ? HudHint{PadRT, text("Alt buton", "Action")}
+                    : HudHint{-1, nullptr};
+            const HudHint modHint = (rfsAvailable && optionsInitial >= 0)
+                ? HudHint{PadLB, text("Eklenti imleci", "Mod cursor"), PadRB}
+                : HudHint{-1, nullptr};
+            if (quickConfirm >= 0) {
+              drawCornerHints(width, height, true, {
+                  {cfg.bindings[Menu], text("Tamam", "OK")},
+                  bottomHints == BottomJumpHints::Both ? jumpHint : HudHint{-1, nullptr},
+                  hasSearch ? HudHint{cfg.bindings[Keyboard], text("Ara", "Search")}
+                            : HudHint{-1, nullptr}});
+            } else {
+              drawCornerHints(width, height, true, {
+                  jumpHint,
+                  modHint,
+                  hasSearch ? HudHint{cfg.bindings[Keyboard], text("Ara", "Search")}
+                            : ((jumpHint.action == nullptr && modHint.action == nullptr)
+                                   ? HudHint{cfg.bindings[Keyboard], text("Klavye", "Keyboard")}
+                                   : HudHint{-1, nullptr})});
+            }
+          }
         }
       }
       if (finishHint && (ctrl.connected || cfg.diagnostics))
@@ -514,7 +533,7 @@ void drawFrameOverlay(
   if (foreground && onTrack && recovery.phase != RecoveryPhase::Idle)
     drawRecovery(width, height, recovery.phase, session, recoveryConnected, canTogglePause);
   if (quickState.open)
-    drawQuickMenu(width, height, quickState.action, quickState.hub, quickState.sticky);
+    drawQuickMenu(width, height, quickState.hub);
   else if (showTelemetryHud)
     drawDrivingTelemetryHud(width, height, drivingState.hudSnapshot);
   if (foreground && !playingReplay && !updateModal &&
@@ -529,7 +548,7 @@ void drawFrameOverlay(
   }
   if (foreground && menu && !profile && !updateModal && !keyboard) {
     hudLabel(20, sim.known ? 20.f : 44.f,
-             text("LfsPad: Bu LFS sürümü tam desteklenmiyor (sürüş ve imleç etkin)",
+             text("LfsPad: Bu LFS sürümü tam desteklenmiyor (sürüş ve imleç açık)",
                   "LfsPad: Unsupported LFS version (driving and cursor active)"),
              meterWarning);
   }
@@ -865,7 +884,8 @@ static bool initialize(IDXGISwapChain *swap) {
   io.IniFilename = nullptr;
   io.LogFilename = nullptr;
   static const ImWchar ranges[] = {
-      0x20, 0x17f,     // Basic Latin + Latin-1 + Latin Extended-A (Turkish ğĞşŞıİöÖüÜçÇ)
+      0x20, 0x17f,     // Basic Latin + Latin-1 + Latin Extended-A (TR, DE, FR, ES, PT, PL)
+      0x0400, 0x04FF,  // Cyrillic (RU)
       0x2018, 0x2019,  // Left/right single quotation marks (‘ ’)
       0x2026, 0x2026,  // Horizontal ellipsis (…)
       0x20ac, 0x20ac,  // Euro (€)
@@ -976,14 +996,10 @@ void frame(IDXGISwapChain *swap) {
                                 nativeText || raceMenu || mainMenuInitial >= 0 || optionsInitial >= 0 ||
                                 garageRoot || garageViewer || garageSkins);
   {
-    unsigned char liveCp = 0;
-    if (nativeOptions::tryLiveCodepage(liveCp)) {
-      const Language liveLang = languageFromLfsCodepage(liveCp);
-      if (cfg.language != liveLang) {
-        cfg.language = liveLang;
-        saveConfig();
-      }
-    }
+    Language liveLang = cfg.language;
+    if (cfg.languageAuto && nativeOptions::tryLiveLanguage(liveLang))
+      cfg.language = liveLang;
+    nativeOptions::setActiveLanguage(cfg.language);
   }
   const bool nativeSettings = nativeOptions::active();
   if (settings != nativeSettings) {
@@ -1247,7 +1263,7 @@ void frame(IDXGISwapChain *swap) {
   } else if (bindingCapture.active()) {
     if (!settings || !foreground || lostAssignmentFocus || !ctrl.connected ||
         activeSlot != ctrl.oldSlot || (pad.bLeftTrigger > 160 && pad.bRightTrigger > 160) ||
-        nativeAction == nativeOptions::Cancel || nativeAction == nativeOptions::BackToMain) {
+        nativeAction == nativeOptions::Cancel) {
       bindingCapture.cancel();
     } else {
       const auto candidate = std::uint16_t(
@@ -1257,10 +1273,11 @@ void frame(IDXGISwapChain *swap) {
           (in.diagnosticAssign ? XINPUT_GAMEPAD_X : 0) | (in.diagnostic & dpad));
       const int button = bindingCapture.update(candidate, physical);
       if (button >= 0 && settingsNav.view == SettingsView::Bindings) {
-        rebind(cfg.bindings, settingsNav.leftRow, button);
+        const int actionIdx = settingsNav.currentRow();
+        rebind(cfg.bindings, actionIdx, button);
         persistSettingsNow();
         if (cfg.diagnostics)
-          log("Assigned physical button %d to action %d", button, settingsNav.leftRow);
+          log("Assigned physical button %d to action %d", button, actionIdx);
       }
     }
     if (!bindingCapture.active())
@@ -1304,6 +1321,43 @@ void frame(IDXGISwapChain *swap) {
           updateAutomatic = false;
           updateView = UpdateView::Failed;
         }
+      } else if (inlineAction == nativeOptions::InlineCycleLanguage) {
+        if (cfg.languageAuto) {
+          cfg.languageAuto = false;
+          cfg.language = supportedLanguages[0];
+        } else {
+          int idx = -1;
+          for (int i = 0; i < languageCount; ++i) {
+            if (supportedLanguages[i] == cfg.language) {
+              idx = i;
+              break;
+            }
+          }
+          if (idx < 0 || idx + 1 >= languageCount) {
+            cfg.languageAuto = true;
+            Language liveLang = Language::English;
+            if (nativeOptions::tryLiveLanguage(liveLang))
+              cfg.language = liveLang;
+            else {
+              const std::wstring cfgPath = path(L"cfg.txt");
+              HANDLE f = CreateFileW(cfgPath.c_str(), GENERIC_READ,
+                                     FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+              if (f != INVALID_HANDLE_VALUE) {
+                std::string buf(65536, '\0');
+                DWORD readBytes = 0;
+                if (ReadFile(f, buf.data(), DWORD(buf.size()), &readBytes, nullptr) && readBytes > 0)
+                  tryParseLfsCfgLanguage(std::string_view(buf.data(), readBytes), liveLang);
+                CloseHandle(f);
+              }
+              cfg.language = liveLang;
+            }
+          } else {
+            cfg.language = supportedLanguages[idx + 1];
+          }
+        }
+        nativeOptions::setActiveLanguage(cfg.language);
+        persistSettingsNow();
       }
       blockMenuInput();
     }
@@ -1316,10 +1370,29 @@ void frame(IDXGISwapChain *swap) {
         blockMenuInput();
         confirm = back = false;
         std::fill(std::begin(nav), std::end(nav), false);
+      } else if (menu && gamepadMenuActive && !cursorMode && !mouseDown) {
+        const int quickConfirm = primaryBottomConfirmAction(
+            items, mainMenuInitial >= 0, raceMenu, onTrack, optionsInitial >= 0);
+        if (quickConfirm >= 0) {
+          selected = quickConfirm;
+          activate(items[quickConfirm], width, height);
+          blockMenuInput();
+        } else {
+          simKey("esc");
+        }
       } else
         simKey("esc");
     }
-    updateVirtualKeyboardVisibility(nativeText, menu, gamepadMenuActive, modal, in, confirm, back);
+    const bool jumpToSearch = menu && !settings && !keyboard && !nativeText && !cursorMode &&
+        gamepadMenuActive && searchFieldItem >= 0 && searchFieldItem < int(items.size()) &&
+        (in.pressed & binding(Keyboard)) && !in.diagnosticKeyboard && !mouseDown;
+    if (jumpToSearch) {
+      selected = searchFieldItem;
+      activate(items[searchFieldItem], width, height);
+      blockMenuInput();
+    } else {
+      updateVirtualKeyboardVisibility(nativeText, menu, gamepadMenuActive, modal, in, confirm, back);
+    }
     if (menu && !in.menuPressed) {
       FrameInputs activeIn = in;
       activeIn.confirm = confirm;
@@ -1347,7 +1420,7 @@ void frame(IDXGISwapChain *swap) {
   } else
     releaseMouse();
 
-  if (colourDragging && (settings || keyboard || cursorMode || !adjustingSlider))
+  if (colourDragging && (settings || keyboard || cursorMode || (!adjustingSlider && !editingGarageColour)))
     releaseMouse();
   if (profile && profile->buttonTable && mainMenuInitial >= 0 && selected >= 0 &&
       selected < int(items.size())) {

@@ -1,28 +1,28 @@
 # LfsPad test notları
 
-[Ana Sayfa (TR)](README.md) · [English](README.en.md)
+[Ana Sayfa (TR)](README.md) | [English](README.en.md)
 
 0.3.0 ön sürümü aşağıda 0.3.0, 0.3.1 ve 0.3.2 olarak kaydedilen yerel denemelerin son değişikliklerini bir araya getirir. 0.3.1 ve 0.3.2 yerel test etiketleridir.
 
 ## LfsPad 1.1.2
 
-- **v1.1.2 Güvenilirlik, Güncelleyici & Paketleme Doğrulaması:** DualSense/SDL tetik kapatma yeniden denemesi ve `shouldKeepRumbleLeaseAlive()` düşük şiddetli Xbox WGI watchdog koruması, açılışta Sony dışı yerel DirectInput taraması, `splitPedals` format sıfırlama ve boyut kontrolü, tek-thread WinHTTP + `FreeLibraryAndExitThread` güncelleyici yaşam süresi, `canCloseStickyQuickHubWithQuickButton()` + `PushClipRect` Hızlı Menü alt bilgisi, sanal klavye sınır doğrulaması, güvenli `previousWndProc` temizliği, CI `$LASTEXITCODE` yayılımı, `repair-*` yedek temizliği ve ikili ZIP paketine `VALIDATION.md` eklenmesi `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde doğrulandı. `core_tests.exe` (**1145** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1`, `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol), `build\dxgi.dll` içinde `"LfsPad 1.1.2 active:"` dizesi ve iki paket `SHA256SUMS.txt` dosyası (**0** uyuşmazlık) geçti.
+- DualSense/SDL tetik kapatma yeniden denemesi ve `shouldKeepRumbleLeaseAlive()` düşük şiddetli Xbox WGI watchdog koruması, açılışta Sony dışı yerel DirectInput taraması, `splitPedals` format sıfırlama ve boyut kontrolü, tek thread'li WinHTTP + `FreeLibraryAndExitThread` güncelleyici yaşam süresi, `canCloseStickyQuickHubWithQuickButton()` + `PushClipRect` Hızlı Menü alt bilgisi, sanal klavye sınır kontrolleri, güvenli `previousWndProc` temizliği, CI `$LASTEXITCODE` kontrolü, `repair-*` yedek temizliği ve ikili ZIP paketine `VALIDATION.md` eklenmesi `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde doğrulandı. `core_tests.exe` (**1145** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1`, `tests/install_tests.ps1` (`0.8D` yerel modda **118**, CI modunda **39** kontrol), `build\dxgi.dll` içinde `"LfsPad 1.1.2 active:"` dizesi ve iki paket `SHA256SUMS.txt` dosyası (**0** uyuşmazlık) geçti.
 
 ## LfsPad 1.1.1.1
 
-- **v1.1.1.1 DirectInput Özel-Olmayan Erişim Geri Dönüş Doğrulaması:** Desteklenen gamepad'lerde `IDirectInputDevice8::Acquire` `E_ACCESSDENIED` / `DIERR_OTHERAPPHASPRIO` döndürdüğünde (ör. Steam arka plan önceliği) otomatik `DISCL_NONEXCLUSIVE` geri dönüş koruması (`src/controller_axes.hpp`, `src/dinput_hook.cpp`) ve `1.1.1.1` sürüm doğrulaması eklendi. `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde `core_tests.exe` (**1143** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol) geçti. `build\dxgi.dll` içinde `"LfsPad 1.1.1.1 active:"` dizesi doğrulandı.
+- Desteklenen gamepad'lerde `IDirectInputDevice8::Acquire` `E_ACCESSDENIED` / `DIERR_OTHERAPPHASPRIO` döndürdüğünde (ör. Steam arka plan önceliği) otomatik `DISCL_NONEXCLUSIVE` geri dönüşü (`src/controller_axes.hpp`, `src/dinput_hook.cpp`) ve `1.1.1.1` sürüm doğrulaması eklendi. `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde `core_tests.exe` (**1143** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118**, CI modunda **39** kontrol) geçti. `build\dxgi.dll` içinde `"LfsPad 1.1.1.1 active:"` dizesi doğrulandı.
 
 ## LfsPad 1.1.1
 
-- **v1.1.1 Bakım, Menü Gezinmesi & Kararlılık Doğrulaması:** İkincil katman (`LB`) sağ analog kamera dondurma/ölü-bölge serbest bırakma düzeltmesi, yardımcı okları atlayıp büyük buton önceliği + `LT`/`RT` alt köşe atlaması sunan menü gezinmesi iyileştirmeleri, paylaşımlı `SecondaryModifier` ile Hızlı Menü `LB`/`RB` sekme geçişi, duraklatma/ayarlar tetik kurma koruması, DXGI vtable kilitlemesi, DualSense/WGI titreşim güvenlik kontrolleri ve `src/` iç modülerleştirme düzenlemeleri sonrasında `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde yerel doğrulamalar yinelendi. `core_tests.exe` (**1141** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol) geçti.
+- İkincil katman (`LB`) sağ analog kamera dondurma ve ölü bölge serbest bırakma düzeltmesi, yardımcı okları atlayıp büyük buton önceliği + `LT`/`RT` alt köşe atlaması ekleyen menü gezinmesi değişiklikleri, paylaşımlı `SecondaryModifier` ile Hızlı Menü `LB`/`RB` sekme geçişi, duraklatma/ayarlar tetik kurma koruması, DXGI vtable kilidi, DualSense/WGI titreşim kontrolleri ve `src/` modül ayrımı sonrasında `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde doğrulamalar yinelendi. `core_tests.exe` (**1141** kontrol), Release ve `LFSPAD_DEV_DIAGNOSTICS=ON` (`build-diag`) yapılarında `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118**, CI modunda **39** kontrol) geçti.
 
 ## LfsPad 1.1.0
 
-- **v1.1.0 Sürüm & Live for Speed `0.8D` Doğrulaması:** Yerel **Seçenekler → Kontroller → Gamepad**, **Görünüm** ve **Diğer** sekmelerine yayılan ayar entegrasyonu, otomatik Türkçe/İngilizce dil eşzamanlaması, 28 sanal DirectInput kombinasyonunu içeren ikincil ve uzun basış katmanları, özelleştirilebilir Hızlı İşlem tuşu ve 38 sürüş kısayolu için `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde salt okunur PE AoB tarama ve RVA kontrolleri doğrulandı. `core_tests.exe` (**1124** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol) geçti.
+- Yerel **Seçenekler -> Kontroller -> Gamepad**, **Görünüm** ve **Diğer** sekmelerine yayılan ayar entegrasyonu, otomatik Türkçe/İngilizce dil eşzamanlaması, 28 sanal DirectInput kombinasyonu, özelleştirilebilir Hızlı İşlem tuşu ve 38 sürüş kısayolu için `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde salt okunur PE AoB tarama ve RVA kontrolleri geçti. `core_tests.exe` (**1124** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118**, CI modunda **39** kontrol) geçti.
 
 ## LfsPad 1.0.6
 
-- **Sadeleştirme & Live for Speed `0.8D` Doğrulaması:** Gereksiz alt sistemlerin (özel menü kısayolları, kontrolcü test sihirbazı, canlı giriş çubuğu, çoklu oyuncu/araç profilleri, jiroskop, PS3 sixaxis INI anahtarı, Setup ayar yedekleme) kaldırılması ve 50→22 sürüş kısayolu + 13+4 ana ayar düzeni sonrası `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde salt okunur PE AoB tarama ve RVA kontrolleri doğrulandı. `core_tests.exe` (**616** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118** kontrol, CI modunda **39** kontrol) geçti.
+- Kullanılmayan alt sistemlerin (özel menü kısayolları, kontrolcü test sihirbazı, canlı giriş çubuğu, çoklu oyuncu/araç profilleri, jiroskop, PS3 sixaxis INI anahtarı, Setup ayar yedekleme) kaldırılması ve 50->22 sürüş kısayolu + 13+4 ana ayar düzeni sonrası `C:\LFS\LFS.exe` (`0.8D`, `B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) üzerinde salt okunur PE AoB tarama ve RVA kontrolleri geçti. `core_tests.exe` (**616** kontrol), `ctest` (**2/2**: `core`, `controllers`), `tools/sync-builds.ps1 -VerifyOnly`, `tools/build.ps1`, `tools/build-setup.ps1` ve `tests/install_tests.ps1` (`0.8D` yerel modda **118**, CI modunda **39** kontrol) geçti.
 
 ## LfsPad 1.0.5.1
 
@@ -143,33 +143,33 @@
 - CTest’in çekirdek ve kontrolcü testlerine ek olarak kurulum testleri ön sürüm seçimini, geçersiz paket adresini, SHA-256 uyuşmazlığını, manuel onayı ve diğer eklenti dosyalarının korunmasını kapsıyor.
 - Back ve Start ayrımı giriş yönlendirme testlerinde kapsanıyor. Fiziksel cihaz ve Steam Input eşlemeleri ayrı ayrı sınanmadı.
 
-## LfsPad 0.3.2 — Karşı direksiyon düzeltmesi
+## LfsPad 0.3.2 - Karşı direksiyon düzeltmesi
 
 - Kullanıcının South City’de gamepad ile yaptığı sürüşten alınan 5.502 kontrolcü ve OutSim örneği iki derlemenin direksiyon hesaplamasından geçirildi. Kaymayı toparlayan, neredeyse sonuna kadar çevrilmiş 730 analog girdisinde ortalama çıkış %84,5’ten %97,9’a çıktı. Analog merkezine yakın 290 kayma örneğinde doğru yöndeki ortalama çıkış %5,2’den %25,3’e çıktı. Bu ölçümler aynı kayıt üzerinde hesaplandı. Düzeltmeyle yeni bir fiziksel tur ölçülmedi.
 - 305 çekirdek kontrolü, sanal kontrolcü testleri ve 63 kurulum kontrolü geçti. Testler doğru yönde dönüş aralığının açılmasını, güçlü sürücü girdisinin yönünün çevrilmemesini ve araç toparlanırken karşı direksiyonun azalmasını kapsadı.
 - `C:\LFS` aynı 0.3.2 sürümüyle güncellendi. Önceki DLL yedeklendi. Ayarlar, diğer eklenti dosyaları ve başlangıç betiği dosya özetleriyle doğrulandı.
 
-## LfsPad 0.3.2 — Direksiyon yardımı düzeltmesi
+## LfsPad 0.3.2 - Direksiyon yardımı düzeltmesi
 
 - Blackwood’da XR GT’nin 36 saniyelik OutSim akışında önceki yön algılama koşuluna yalnızca 7 örnek uydu. Normal dönüşlerde direksiyon açısının ve açısal hızın işareti 678 örneğin 677’sinde eşleşti. Düzeltme eksen yönünü kırpılmamış kontrolcü girdisi ve oyunun bildirdiği açıdan öğreniyor. Açı alınamazsa araç hareketine dönüyor.
 - Yeni 32 bit DLL, XR GT test kopyasında XInput kontrolcüsü ile açıldı. Canlı giriş göstergesi, oyuna iletilen sol X eksenini gördü. Otomatik testler ayrıca dururken yön doğrulamayı, eksik tekerlek ve vites verisini, InSim ile yumuşatmayı, geri gitmeyi ve ters ekseni kapsadı. 302 çekirdek kontrolü, sanal kontrolcü testleri ve 63 kurulum kontrolü geçti.
 - Aynı 0.3.2 sürümü `C:\LFS` üzerine kuruldu. Ayarlar, diğer eklenti dosyaları ve eski DLL yedeği dosya özetleriyle doğrulandı. HRD SAX moduyla South City’de piste çıkıldı. Oyundan gelen 280 baytlık pakette direksiyon açısı ve dört tekerin temas bilgisi okundu. Fiziksel viraj testi yapılmadı.
 
-## LfsPad 0.3.2 — Direksiyon yardımı
+## LfsPad 0.3.2 - Direksiyon yardımı
 
 - XR GT ile LFS 0.8C38 test kopyasında XInput kontrolcüsü bağlıyken Dengeli yardım etkinleşti ve duran araçta direksiyon aralığı %100 kaldı. Kamera başka araca geçince yardım devreden çıktı.
 - Blackwood’da yapay zekânın sürdüğü XR GT’den alınan 1.202 OutSim örneği incelendi. Dönüş içeren 1.151 örnekte açısal hızın işareti araç yönündeki değişimle eşleşti. İlk iki tekerlek örneği arka, sonraki ikisi ön aksa karşılık geldi.
 - 297 çekirdek kontrolü, sanal kontrolcü testleri ve 63 kurulum kontrolü geçti. Testler park ve geri manevrayı, ön lastik kaymasını, iki yönlü karşı direksiyonu, ters ekseni, havadaki aracı, telemetri kaybını ve kararlı analog girdisine öncelik verilmesini kapsadı. Hızlı virajlarda fiziksel gamepad sürüş hissi sınanmadı.
 - `C:\LFS` güncellendi, önceki DLL yedeklendi ve kontrolcü ayarları ile diğer eklenti dosyaları doğrulandı. 0.3.2 ile oyun yeniden açıldı. Harici eklenti ve XInput kontrolcüsü açılışta algılandı.
 
-## LfsPad 0.3.1 — Hıza bağlı direksiyon
+## LfsPad 0.3.1 - Hıza bağlı direksiyon
 
 - LFS 0.8C38 test kopyasında XR GT ve bağlı XInput kontrolcüsü ile dururken Dengeli modda %90 ve Güçlü modda %82 sınırı günlükte görüldü. Yarış menüsünde sınır devreden çıktı. Güçlü ayarı Türkçe menüden kaydedildi, oyun yeniden açıldığında İngilizce menüde aynı profilde göründü. Kapalı ayarı kaydedilip piste dönüldüğünde hız sınırlaması devreye girmedi.
 - Titreşim kapalıyken hız verisinin OutSim’den geldiği doğrulandı. OutSim kapatılıp test kopyası yeniden açıldığında InSim hız verisini sağladı.
 - 284 çekirdek kontrolü, sanal kontrolcü testleri ve 63 kurulum kontrolü geçti. Otomatik testler tam analog girişini, kalibre eksenleri, hız değişiminde kademeli geçişi ve hız bilgisi kesildiğinde son sınırın korunmasını kapsadı. Yüksek hızda fiziksel sürüş hissi sınanmadı.
 - `C:\LFS` güncellendi. Önceki DLL yedeği, kullanıcı ayarları ve diğer eklenti dosyaları dosya özetleriyle doğrulandı. Yeniden açılışta LfsPad 0.3.1, Harici eklenti ve XInput kontrolcüsü birlikte algılandı.
 
-## LfsPad 0.3.0 — Sürüş
+## LfsPad 0.3.0 - Sürüş
 
 - LFS 0.8C38’in çevrimdışı test kopyasında XR GT ile pistte **Sürüş → Otomatik debriyaj** açıldı. İngilizce Sürücü sayfasında odak doğrudan **Auto clutch** düğmesine geldi. Tanılama onayıyla `[no]` değeri `[yes]` oldu. Sıralı vites seçili kaldı ve piste dönüldü.
 - Test profilinin direksiyon eğrisi kaydedildi ve oyun yeniden başladığında etkinleşti. Yarış menüsü açıldığında kapandığı, piste dönünce yeniden etkinleştiği günlükte doğrulandı. XInput kontrolcüsü bağlıydı. Sürüş hissi ve debriyajsız kalkış fiziksel kontrolcüyle sınanmadı.
@@ -195,7 +195,7 @@
 - Oyun içi kontrollerde tanılama girdileri kullanıldı. Alt+Tab ile seçili favori temizlendi. Kısayol kullanım ayarı oyun içinden kaydedildi ve INI kaydı doğrulandı. Kontrolcü gerçek oturumlarda algılandı. Fiziksel tuşa basma, bağlantıyı kesme ve tuş basılıyken piste dönme durumları fiziksel cihazla ayrıca sınanmadı.
 - 240 çekirdek kontrolü, sanal kontrolcü testleri ve 63 kurulum kontrolü geçti. Yerel 32 bit DLL mevcut yöntemle güncellendi. Önceki DLL yedeği, LfsPad ayarları ve diğer eklenti dosyaları dosya özetleriyle doğrulandı. Kurulu LFS sürecinde `dxgi.dll` ve `dinput8.dll` birlikte yüklendi.
 
-## LfsPad 0.2.0 — `dxgi.dll` yükleme zinciri düzeltmesi
+## LfsPad 0.2.0 - `dxgi.dll` yükleme zinciri düzeltmesi
 
 - Harici yükleyicinin oyun klasöründeki `dinput8.dll` dosyasını geri yüklemesi, ilk 0.2.0 kurulumunda LfsPad’in devre dışı kalmasına yol açtı. Kurulum LfsPad’i `dxgi.dll` dosyasına taşıdı. Etkin `dinput8.dll` yükleyicisi ve LfsPad ayarları aynı dosya özetleriyle korundu.
 - Gerçek LFS 0.8C38 oturumunda yeni yükleyici ve eklenti birlikte çalıştı. LfsPad, kontrolcüyü DirectInput üzerinden algıladı ve gaz/fren eksenlerini ayrı sundu. GitHub sürüm kontrolü çalıştı.
@@ -238,7 +238,7 @@
 - Kurulum testleri Windows PowerShell ve PowerShell 7’de çalıştırıldı. Kurucu, değiştirilmiş yedekleri ve dizin bağlantılarını reddetti. Eski harici yükleyici birebir geri konduğunda güncelleme çalıştı. Kaldırma, son kullanıcı ayarlarını ve betik kodlamasını korudu.
 - SDL ve Dear ImGui’nin yayımlanmış güvenlik duyurularını kontrol ettik. Bu sürümde PlayStation için sanal kontrolcü testi yapıldı. Fiziksel PlayStation USB ve Bluetooth testleri bekliyor.
 
-## LfsPad 0.1.0 — İlk herkese açık sürüm
+## LfsPad 0.1.0 - İlk herkese açık sürüm
 
 - 183 çekirdek testi ve 22 kurulum kontrolü geçti. Gaz ve fren için üç durumu denedik. Her tetiğe tek başına sonuna kadar bastık, ikisini farklı seviyelerde tuttuk ve sürüş girdisi engellendiğinde iki değerin de sıfıra döndüğünü kontrol ettik.
 - LFS 0.8C38, XInput kontrolcüsü için **Kaydırıcı 0** ve **Kaydırıcı 1** eksenlerini listeledi. Oyun içinde Gaz eksen 6’ya ve Fren eksen 7’ye düz yönde atandı. İki tetik bırakıldığında her iki eksen 0 gösterdi.
@@ -252,34 +252,34 @@
 - Gerçek LFS 0.8C38 kurulumunda XInput kontrolcüsü algılandı. Gaz ve frenin eksen 6 ve 7 atamaları yeniden açılışta görüldü. Tanılama girdisiyle menü geçişi ve bağlı olmayan PlayStation kaynağının kaydının engellenmesi sınandı. Harici DLL zinciri korundu.
 - Gerçek PlayStation kollarıyla USB ve Bluetooth bağlantısını henüz denemedik.
 
-## Geliştirme sürümü 0.2.10 — 21 Kasım 2026
+## Geliştirme sürümü 0.2.10 - 21 Kasım 2026
 
 - 179 çekirdek kontrolü geçti. Kontroller beş menünün önceki varsayılanlarını, menüye özel eşlemeleri, hedef değişimini, boş ve görünmeyen hedefleri, geçersiz kayıtları ve düzenleyiciden çıkarken tutulan girişlerin bırakılmasını kapsıyor.
 - Geçici oyun dizinlerinde 22 kurulum kontrolü geçti. 32 bit DLL ve kaynak ZIP dosyaları içerik sağlama toplamlarıyla doğrulandı.
 - Kaplama hedefi, 0.8C38 Renkler ekranı kaydındaki tür 0, değer 0, `0xb5740` geri çağrılı garaj düğmesiyle eşleşiyor. Yürütülebilir dosyada bu yol yerel **Kaplama seç** listesini açıyor. Eşleşme düğme sahibini kullanıyor.
 - Türkçe ve İngilizce canlı garaj, yeniden başlatma ve piste dönüş kontrolleri kurulumdan sonra bekliyor.
 
-## LfsPad 0.2.9 — 21 Kasım 2026
+## LfsPad 0.2.9 - 21 Kasım 2026
 
 - Ana menüde LT + RT için basılı tutma yolu tanılama girdisiyle ayarları açtı ve ikinci basışta kapattı. Back + D-pad Seçenekler'e ulaştı. LB ve RB seçenek kategorilerini değiştirdi.
 - Çevrimdışı sürüşte aynı tanılama girdisi ayarları açmadı. Bağlı kontrolcü ile durdurma menüsünde tanılama komutu olmadan iki ayrı ayar açılışı günlüğe yazıldı. Steam ve Xbox arayüzleri ayrıca gözlemlenmedi.
 - 155 çekirdek ve 22 kurulum kontrolü geçti. Yeni kontroller tek tetik, kısa basış, odak kaybı ve tetikler bırakılana kadar girişin sürüşe taşmamasını kapsıyor. Kurulum sonrasında LfsPad yapılandırması doğrulama öncesi SHA-256 değerine döndü.
 
-## LfsPad 0.2.8 — 21 Kasım 2026
+## LfsPad 0.2.8 - 21 Kasım 2026
 
 - Hata South City Classic [X] çevrimdışı oturumunda takip kamerasında yeniden gözlendi. OutSim paketi gelmiyordu. InSim, aynı yerel araç için hız, ivme, devir ve vites yanıtı döndürdü.
 - Porchete 92 Corera T ile kokpit ve takip kamerası arasında iki yönlü geçiş sınandı. Kokpitte OutSim, takip kamerasında InSim kullanıldı. Takip kamerasında InSim akışı 20 saniyeden uzun süre etkin kaldı. Windows, takip kamerasındaki titreşim başlatma komutunu ve durdurma menüsündeki sıfırlamayı kabul etti. Menüdeki kısa titreşim denemesi de başarılı dönüş kodu verdi.
 - 147 çekirdek ve 22 kurulum kontrolü geçti. Yeni kontroller yerel araç doğrulamasını, telemetri kaynakları arasındaki geçişi, iki kaynak kesildiğinde motorların durmasını ve sabit motor komutunun yenilenmesini kapsıyor. Fiziksel titreşim hissi ve çevrimiçi yarış ayrıca sınanmadı.
 - Kullanıcının %100 şiddet ve kontrol atamalarını içeren LfsPad yapılandırması deneme öncesindeki içeriğine geri döndü. Geçici klavye denemesinden sonra direksiyon / oyun kolu modu geri yüklendi ve oyun içinde görüldü.
 
-## LfsPad 0.2.7 — 21 Kasım 2026
+## LfsPad 0.2.7 - 21 Kasım 2026
 
 - LFS 0.8C38'de kontrolcü ayarları **Sürüş titreşimi** satırını gösterdi. X'in tanılama karşılığıyla kısa motor denemesi başlatıldı. Bağlı XInput aygıtına başlatma ve sıfırlama komutları `ERROR_SUCCESS` döndürdü. Şiddet %50'den %60'a çıkarıldı ve A onayıyla `LfsPad.ini` dosyasına yazıldı.
 - Veloce GT ile South City Classic [X] çevrimdışı yarışında 280 baytlık OutSim telemetrisi alındı. Yerel sürücü doğrulandı ve motor çıkışı başladı. Durdurma menüsü ve Alt+Tab motorları sıfırladı. Her iki geçişten sonra sürüşte motor çıkışı yeniden başladı.
 - 137 çekirdek ve 22 kurulum kontrolü geçti. Çekirdek kontrolleri telemetri biçimini, yol ve darbe karışımını, vites ve kayma sinyalini, şiddet sınırını ve bayat telemetride durmayı kapsıyor. Titreşimin elde hissedilen şiddeti ve çevrimiçi sürüş ayrıca sınanmadı.
 - Tanılama ayarı dosyada önceki değerine döndü. Oyun içi sürüş girdisi algılanınca pencere açık bırakıldı. Sonraki kontrolde yapılandırmada kullanıcının kaydettiği %100 şiddet görüldü.
 
-## LfsPad 0.2.6 — 21 Kasım 2026
+## LfsPad 0.2.6 - 21 Kasım 2026
 
 | Ekran | Oyun içi sonuç |
 |---|---|
@@ -293,7 +293,7 @@
 - Oyun içi geçişler LFS 0.8C38'in Türkçe arayüzünde 1920×1080'de, tanılama girdileriyle sınandı. Bu sürümün yeni kısayolları fiziksel kontrolcü ile ayrıca sınanmadı.
 - 32 bit DLL mevcut yükleme zinciriyle açıldı. Deneme sonunda önceki LfsPad INI dosyası aynı içerikle geri yüklendi.
 
-## LfsPad 0.2.5 — 21 Kasım 2026
+## LfsPad 0.2.5 - 21 Kasım 2026
 
 | Garaj kontrolü | Oyun içi sonuç |
 |---|---|
@@ -309,34 +309,34 @@
 - Otomatik oyun içi doğrulamada tanılama kısayolları ve ekran kurulumu için fare kullanıldı. Kullanıcı, kurulu sürümdeki fiziksel kontrolcü denemesinin sorunsuz geçtiğini bildirdi. Fiziksel bağlantının kopması ve geri gelmesi de oyun günlüğüne yansıdı.
 - Deneme kayıtları oyun klasöründen ayrıldı. Türkçe arayüz, tam boy pencere, mevcut tuş eşlemeleri ve Veloce GT seçimi geri yüklendi. DLL mevcut yükleme zinciriyle açıldı.
 
-## LfsPad 0.2.4 — 21 Kasım 2026
+## LfsPad 0.2.4 - 21 Kasım 2026
 
 - LFS 0.8C38'de ayarlar 1920×1080'de açıldı. Tanılama kısayollarıyla B, Onay'a atandı ve Geri ataması A'ya geçti. INI, kaydetme onayına kadar önceki değerleri korudu. Kaydetme sonrasında yeni eşlemeler INI ve ana menü ipuçlarında görüldü.
 - Bekleyen eşleme D-pad solun tanılama karşılığıyla ve Alt+Tab ile iptal edildi. Start ve A, atama beklerken ayarları kapatmadan veya kaydetmeden atanabildi. Ayarları B ile kapatınca son kayda dönüldü.
 - 111 çekirdek ve 22 kurulum kontrolü geçti. Çekirdek kontrolleri atamayı açan tuşun bırakılmasını, aynı anda basılan tuşları, 10 fiziksel tuşun eşlenmesini ve iptali kapsıyor. Oyun içi tuş basışları tanılama kısayollarıyla sınandı. Fiziksel kontrolcü tuş basışları ayrıca sınanmadı.
 
-## LfsPad 0.2.3 — 21 Kasım 2026
+## LfsPad 0.2.3 - 21 Kasım 2026
 
 - 1920×1080'de kontrolcü ayarları tanılama kısayollarıyla açıldı. Göstergeyi açınca önizleme göründü, iptal edince önceki ayara dönüldü. Onaydan sonra INI'ye `InputMonitor=1` yazıldı. Yeniden açılan oyunda gösterge ayarlar yanında çizildi ve ana menünün düğmeleri açıkta kaldı.
 - South City'deki tek oyunculu yarışta bağlı kontrolcünün XInput ve DirectInput okumaları görüldü. Durdurma menüsünde **Eksenler nötrleniyor**, **Sol X %0** ve **Ortak Z %0** görünüyordu. **Devam et** seçilince panel **DirectInput** durumuna döndü. Harici arayüz ve LfsAutomatic mevcut kurulumla açıldı.
 - 94 çekirdek ve 22 kurulum kontrolü geçti. Yeni çekirdek kontrolleri farklı DirectInput aralıklarında nötr merkezi, uç değerleri ve aralık dışı okumaları kapsıyor.
 - Kontrolcü nötr konumdayken oyun içi değerler doğrulandı. Fiziksel tuşa basma, analog hareket ve ikinci cihazla eşzamanlı ölçüm ayrıca sınanmadı.
 
-## LfsPad 0.2.2 — 21 Kasım 2026
+## LfsPad 0.2.2 - 21 Kasım 2026
 
 - South City'deki tek oyunculu yarışta bağlantı kopması simüle edildi. LFS duraklamayı bildirdi ve mod yeniden bağlanma uyarısını gösterdi.
 - Bağlantı yokken gelen onay etkisiz kaldı. Yeniden bağlanma simülasyonundan sonra LFS duraklatılmış kaldı ve **A: Devam et** göründü. Yeni onayla duraklama kalktı.
 - P ile önceden elle duraklatılan yarışın durumu kopma, yeniden bağlanma ve A onayı boyunca korundu. Oyun günlüğünde yerel duraklatma bayrağı doğrulandı.
 - 88 çekirdek ve 22 kurulum kontrolü geçti. Çekirdek testleri çevrimiçi kopmanın tek başına uyarı üretmesini, tekrarların kapsam dışında kalmasını, odak geri dönene kadar duraklatmanın ertelenmesini ve bekleyen bir komutun tekrar gönderilmemesini kapsadı. Fiziksel kontrolcü kopması ve canlı çok oyunculu oturum ayrıca sınanmadı.
 
-## LfsPad 0.2.1 — 21 Kasım 2026
+## LfsPad 0.2.1 - 21 Kasım 2026
 
 - South City'deki tek oyunculu test yarışında **Yarışı bitir** seçildi. Kısa onay yarışı açık bıraktı. Çubuk dolmadan **Konum** satırına geçmek işlemi iptal etti.
 - **Devam et** bir kısa onayla sürüşe döndürdü. Bir sonraki duraklatmada ilerleme çubuğu dolunca LFS yarışın bitiş sayacını gösterdi ve tek oyunculu ekrana döndü.
 - 68 çekirdek ve 22 kurulum kontrolü geçti. Çekirdek kontrolleri kısa basış, erken bırakma, tamamlanan onay, hedef değişikliği ve aynı basışla ikinci onayın engellenmesini kapsadı.
 - Oyun içi testte tanılama girişleri kullanıldı. Fiziksel kontrolcü ve yedek imleçteki basılı onay ayrıca sınanmadı.
 
-## LfsPad 0.2.0 — 21 Kasım 2026
+## LfsPad 0.2.0 - 21 Kasım 2026
 
 - 0.8C38 x86 kurulumunda güncelleme yapıldı. 57 çekirdek ve 22 kurulum kontrolü geçti. Kurulum denetimi, güncellemeden sonra INI ve mevcut yükleme zincirinin korunduğunu ve kaldırmanın özgün DLL'i geri yüklediğini kapsadı.
 - 63 satırlı tekrar listesinde RB ile ileri gidildi. Bir SPR satırı açılıp oynatıldı. Tekrar listesine dönüldüğünde seçim çerçevesi aynı dosyadaydı. Sunucu listesinde LB/RB ile iki yönde sayfa değiştirildi. 141 araçlı mod ızgarasında satır/sütun gezinmesi ve imleç filtrelerin üzerindeyken iki yönde sayfalama doğrulandı.
@@ -344,7 +344,7 @@
 - Blackwood'daki çevrimdışı yarışta kamera, ayna ve pit bilgisi komutları sonuç verdi. Ayarlar eski durumuna döndürüldü. Yarışın durdurma menüsü tekrar açıldı ve sürüşe dönüldü.
 - Oyun içi kontroller tanılama girişleriyle yapıldı. Yeni tuş eşlemeleri, hızlı menünün sağ analog filtresi ve basılı tuş geçişleri için fiziksel kontrolcü testi bekliyor.
 
-## İlk yerel prototip — 18–19 Kasım 2026
+## İlk yerel prototip - 18–19 Kasım 2026
 
 İlk sürümde yerel menü erişimi test edildi. Aşağıdaki kayıtlar o sürüme aittir.
 

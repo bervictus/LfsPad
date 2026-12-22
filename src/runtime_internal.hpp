@@ -41,6 +41,7 @@ struct QuickHubRuntime {
   bool stickArmed = false;
   bool drain = false;
   bool chordConsumed = false;
+  bool openedDuringHold = false;
   bool stickNavArmed = true;
   QuickAction action = QuickAction::None;
   QuickHubState hub;

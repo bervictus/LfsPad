@@ -104,7 +104,7 @@ void drawKeyboard(float width, float height) {
   panel(l, t, l + w, t + h);
   nextOverlayShield = hitRect({l, t}, {l + w, t + h});
   char hint[160];
-  std::snprintf(hint, sizeof(hint), "%s", text("Türkçe Q", "English QWERTY"));
+  std::snprintf(hint, sizeof(hint), "%s", keyboardLayoutName(cfg.language));
   label(l + 16, t + 10, hint);
   std::snprintf(hint, sizeof(hint),
                 text("%s Sil   %s Büyük/küçük   %s Tamam",

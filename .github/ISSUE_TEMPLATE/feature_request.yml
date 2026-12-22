@@ -1,20 +1,20 @@
-name: ✨ Özellik İsteği · Feature Request
-description: Yeni bir kontrolcü özelliği veya iyileştirme önerin / Suggest a new feature or improvement
+name: Feature request / Özellik isteği
+description: Suggest a change or new feature / Değişiklik veya yeni özellik öner
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: summary
     attributes:
-      label: Önerilen Özellik · Proposed Feature
-      placeholder: "Ne yapılmasını istersiniz? / What would you like LfsPad to do?"
+      label: Requested feature / İstenen özellik
+      placeholder: "What should LfsPad do? / Ne yapılmasını istiyorsunuz?"
     validations:
       required: true
 
   - type: textarea
     id: use_case
     attributes:
-      label: Kullanım Senaryosu · Use Case
-      placeholder: "Bu özellik LFS içinde hangi ekran veya sürüş durumunda yardımcı olur?"
+      label: Where it helps / Nerede işe yarar
+      placeholder: "Which menu or driving situation does this apply to? / Hangi ekran veya sürüş durumunda işinize yarar?"
     validations:
       required: false

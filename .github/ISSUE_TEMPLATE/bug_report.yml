@@ -1,18 +1,18 @@
-name: 🐛 Hata Bildirimi · Bug Report
-description: Bir sorun, çökme veya kontrolcü/menü uyumsuzluğu bildirin / Report a bug, crash, or controller/menu issue
+name: Bug report / Hata bildirimi
+description: Report a bug, crash, or controller/menu problem / Hata, çökme veya kontrolcü/menü sorunu bildir
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Lütfen sorunun en hızlı şekilde incelenebilmesi için aşağıdaki bilgileri doldurun.  
-        Please fill in the details below so we can reproduce and fix the issue quickly.
+        Sorunu yeniden üretebilmek için aşağıdaki bilgileri doldurun.
+        Fill in the details below so the issue can be reproduced.
 
   - type: dropdown
     id: lfs_version
     attributes:
-      label: Live for Speed Sürümü · LFS Version
+      label: Live for Speed version / LFS sürümü
       options:
         - "0.8D (32-bit)"
         - "0.8C45 (32-bit)"
@@ -21,41 +21,41 @@ body:
         - "0.8C40 (32-bit)"
         - "0.8C39 (32-bit)"
         - "0.8C38 (32-bit)"
-        - "Diğer / Other"
+        - "Other / Diğer"
     validations:
       required: true
 
   - type: input
     id: lfspad_version
     attributes:
-      label: LfsPad Sürümü · LfsPad Version
-      placeholder: "örn. / e.g. 1.1.2"
+      label: LfsPad version / LfsPad sürümü
+      placeholder: "e.g. / örn. 1.1.2"
     validations:
       required: true
 
   - type: input
     id: controller
     attributes:
-      label: Kontrolcü Modeli ve Bağlantı · Controller & Connection
-      placeholder: "örn. / e.g. Xbox Series X (USB), DualSense (BT), DirectInput"
+      label: Controller & connection / Kontrolcü ve bağlantı
+      placeholder: "e.g. / örn. Xbox Series X (USB), DualSense (Bluetooth), DirectInput"
     validations:
       required: true
 
   - type: textarea
     id: description
     attributes:
-      label: Sorunun Açıklaması ve Adımlar · Description & Steps to Reproduce
+      label: Description & steps / Açıklama ve adımlar
       placeholder: |
         1. ...
         2. ...
-        Beklenen / Expected: ...
-        Olan / Actual: ...
+        Expected / Beklenen: ...
+        Actual / Olan: ...
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: LfsPad.log / Ekran Görüntüsü (varsa) · LfsPad.log / Screenshot (optional)
-      description: "Oyun klasöründeki LfsPad.log içeriğini yapıştırabilirsiniz (parola veya kişisel metin içermez)."
+      label: LfsPad.log or screenshot (optional) / LfsPad.log veya ekran görüntüsü (isteğe bağlı)
+      description: "Oyun klasöründeki LfsPad.log içeriğini yapıştırabilirsiniz (parola ve yazılan metinleri içermez)."
       render: text

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 📘 Tuş ve Kullanım Rehberi (TR / EN)
+  - name: Controls guide / Tuş rehberi (TR / EN)
     url: https://github.com/bervictus/LfsPad/blob/main/KONTROLLER.md
-    about: Kısayollar, titreşim, direksiyon yardımı ve tuş atamaları rehberine göz atın.
-  - name: ⬇️ Sürümler ve Kurulum Dosyaları
+    about: Shortcuts, vibration, steering assist, and button bindings / Kısayollar, titreşim, direksiyon yardımı ve tuş atamaları.
+  - name: Releases / Sürümler
     url: https://github.com/bervictus/LfsPad/releases
-    about: En son kurulum EXE'sini ve sürüm notlarını indirin.
+    about: Download the latest setup EXE and release notes / Son kurulum dosyasını ve sürüm notlarını indirin.

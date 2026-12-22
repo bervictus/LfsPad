@@ -9,6 +9,7 @@ int bottomJumpReturn = -1;
 bool menuTriggersArmed = false;
 bool wasLtDown = false, wasRtDown = false;
 Repeat menuTriggerRepeat[2];
+Repeat sliderFastRepeat[2];
 } // namespace
 
 void resetMenuTransientState() {
@@ -17,6 +18,8 @@ void resetMenuTransientState() {
   wasLtDown = wasRtDown = false;
   menuTriggerRepeat[0] = {};
   menuTriggerRepeat[1] = {};
+  sliderFastRepeat[0] = {};
+  sliderFastRepeat[1] = {};
 }
 
 ScreenSelectionInfo updateScreenSelection(const LfsBuildProfile *profile, bool menu,
@@ -232,56 +235,75 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
     const bool scrolling = scrollTarget >= 0;
     if (scrolling)
       updateListScroll(width, height, time);
-    if (adjustingSlider) {
-      if (colourDragging && time >= colourDragTime &&
-          GetForegroundWindow() == window && !in.confirm && !in.back) {
-        if (colourMoved) {
-          releaseMouse();
-        } else {
-          moveSyntheticCursor(colourDestination.x, colourDestination.y);
-          colourMoved = true;
-          colourDragTime = time + .025;
-        }
+    if (colourDragging && time >= colourDragTime &&
+        GetForegroundWindow() == window && !in.confirm && !in.back) {
+      if (colourMoved) {
+        releaseMouse();
+      } else {
+        moveSyntheticCursor(colourDestination.x, colourDestination.y);
+        colourMoved = true;
+        colourDragTime = time + .025;
       }
-      const int sliderStep = (ltPage != rtPage) ? (ltPage ? -4 : 4)
-          : (in.nav[2] != in.nav[3])          ? (in.nav[2] ? -1 : 1)
-                                              : 0;
-      if (sliderStep && !mouseDown && selected >= 0) {
-        if (profile && isGarageColourSlider(*profile, items[selected])) {
-          adjustGarageColour(*profile, items[selected], sliderStep, width, height);
-        } else {
-          int arrow = sliderArrow(items, selected, sliderStep < 0 ? -1 : 1);
-          if (arrow >= 0) {
-            auto r = items[arrow].rect;
-            clickAt((r.x() + 1) * width * .5f, (r.y() + 1) * height * .5f);
+    }
+    if (!scrolling) {
+      const bool onNativeSlider =
+          selected >= 0 && selected < int(items.size()) && items[selected].nativeType == 40;
+      const bool onGarageSlider = selected >= 0 && selected < int(items.size()) &&
+          profile && isGarageColourSlider(*profile, items[selected]);
+      const bool onSlider = onNativeSlider || onGarageSlider;
+      if (onSlider) {
+        if (in.nav[2] != in.nav[3] && !mouseDown) {
+          if (onGarageSlider) {
+            editingGarageColour = true;
+            adjustGarageColour(*profile, items[selected], in.nav[2] ? -1 : 1, width, height);
+          } else {
+            const int arrow = sliderArrow(items, selected, in.nav[2] ? -1 : 1);
+            if (arrow >= 0) {
+              const auto r = items[arrow].rect;
+              clickAt((r.x() + 1) * width * .5f, (r.y() + 1) * height * .5f);
+            }
           }
         }
+        const bool ltFast = sliderFastRepeat[0].update(ltDown, time, true);
+        const bool rtFast = sliderFastRepeat[1].update(rtDown, time, true);
+        if (ltFast != rtFast && !mouseDown) {
+          if (onGarageSlider) {
+            editingGarageColour = true;
+            adjustGarageColour(*profile, items[selected], ltFast ? -4 : 4, width, height);
+          } else {
+            const int arrow = sliderArrow(items, selected, ltFast ? -1 : 1);
+            if (arrow >= 0) {
+              const auto r = items[arrow].rect;
+              clickAt((r.x() + 1) * width * .5f, (r.y() + 1) * height * .5f);
+            }
+          }
+        }
+      } else {
+        sliderFastRepeat[0] = {};
+        sliderFastRepeat[1] = {};
       }
-      if (in.confirm || in.back || in.nav[0] || in.nav[1]) {
-        adjustingSlider = editingGarageColour = false;
-        backOut = false;
-      }
-    } else if (!scrolling) {
       const int oldSelection = selected;
-      for (int i = 0; i < 4; ++i)
+      for (int i = 0; i < 4; ++i) {
+        if (onSlider && (i == 2 || i == 3))
+          continue;
         if (in.nav[i] && !moveList(Direction(i)))
           selected = neighbour(items, selected, (Direction)i);
-      if (selected != oldSelection)
+      }
+      if (selected != oldSelection) {
         bottomJumpReturn = -1;
+        editingGarageColour = false;
+      }
       const int slot = listSlot(selected);
       if (slot >= 0 && (selected != oldSelection || in.confirm))
         rememberList(slot);
       const bool onFinish = raceFinishItem >= 0 && selected == raceFinishItem;
       if (finishConfirmed(onFinish))
         activate(items[raceFinishItem], width, height);
-      else if (in.confirm && !onFinish && selected >= 0 && !mouseDown &&
-               scrollTarget < 0) {
-        editingGarageColour = profile && isGarageColourSlider(*profile, items[selected]);
-        if (items[selected].nativeType == 40 || editingGarageColour)
-          adjustingSlider = true;
-        else
-          activate(items[selected], width, height);
-      } else if (scr.inList && !mouseDown && scrollTarget < 0 && !backOut && (ltPage != rtPage)) {
+      else if (in.confirm && !onFinish && !onSlider && selected >= 0 && !mouseDown &&
+               scrollTarget < 0)
+        activate(items[selected], width, height);
+      else if (scr.inList && !onSlider && !mouseDown && scrollTarget < 0 && !backOut &&
+               (ltPage != rtPage)) {
         const int d = ltPage ? -1 : 1;
         const int slotNow = std::max(0, listSlot(selected));
         const int targetPos = pageOffset(list.first, list.visible, list.total, d);
@@ -292,8 +314,8 @@ void handleMenuNavigation(const LfsBuildProfile *profile, const SimState &sim,
           selected = list.entries[edge].item;
           rememberList(edge);
         }
-      } else if (!scr.inList && !pedalCalibration && !mouseDown && scrollTarget < 0 &&
-                 !backOut && (ltEdge != rtEdge)) {
+      } else if (!scr.inList && !onSlider && !pedalCalibration && !mouseDown &&
+                 scrollTarget < 0 && !backOut && (ltEdge != rtEdge)) {
         const auto jump =
             jumpBottomAction(items, selected, ltEdge ? -1 : 1, bottomJumpReturn);
         if (jump.target >= 0) {

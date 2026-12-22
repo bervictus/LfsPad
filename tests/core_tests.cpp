@@ -2,6 +2,7 @@
 #include "car_specs.hpp"
 #include "driving_presets.hpp"
 #include "driving_shortcuts.hpp"
+#include "i18n.hpp"
 #include "lfs_profile.hpp"
 #include "insim_packets.hpp"
 #include "lfs_scanner.hpp"
@@ -143,9 +144,10 @@ int main() {
   check(pedalAxis(255, INT32_MIN, INT32_MAX, false) == INT32_MAX,
         "pedal conversion uses a wide intermediate");
   check(languageFromLfsCodepage(2) == Language::Turkish &&
-            languageFromLfsCodepage(0) == Language::English &&
-            languageFromLfsCodepage(1) == Language::English,
-        "LFS Options codepage maps Turkish (2) vs English");
+            languageFromLfsCodepage(1) == Language::Polish &&
+            languageFromLfsCodepage(5) == Language::Russian &&
+            languageFromLfsCodepage(0) == Language::English,
+        "LFS Options codepage maps TR (2), PL (1), RU (5), and EN (0)");
   {
     Language out = Language::English;
     check(!tryParseLfsCfgLanguage("; Language Turkish\nOutSimMode 1\n", out) &&
@@ -155,11 +157,104 @@ int main() {
               out == Language::Turkish,
           "Language Turkish in cfg.txt switches LfsPad to Turkish");
     check(parseLfsCfgLanguage("Language French\n", Language::Turkish) ==
-              Language::English,
-          "non-Turkish cfg.txt language maps to English");
+              Language::French &&
+              parseLfsCfgLanguage("Language Deutsch\n", Language::English) ==
+              Language::German &&
+              parseLfsCfgLanguage("Language Castellano\n", Language::English) ==
+              Language::Spanish &&
+              parseLfsCfgLanguage("Language Latino\n", Language::English) ==
+              Language::Spanish &&
+              parseLfsCfgLanguage("Language Brazilian\n", Language::English) ==
+              Language::PortugueseBR &&
+              parseLfsCfgLanguage("Language Portuguese\n", Language::English) ==
+              Language::PortugueseBR &&
+              parseLfsCfgLanguage("Language Polski\n", Language::English) ==
+              Language::Polish &&
+              parseLfsCfgLanguage("Language Russian\n", Language::English) ==
+              Language::Russian,
+          "cfg.txt language maps all 8 supported languages");
     check(parseLfsCfgLanguage("OutSimMode 2\n", Language::Turkish) ==
               Language::Turkish,
           "missing cfg.txt Language preserves fallback");
+
+    const auto autoSetting = parseLanguageSetting(L"auto");
+    check(autoSetting.automatic &&
+              std::wstring_view(languageSettingKey(true, Language::German)) == L"auto",
+          "auto language setting round-trips");
+    for (Language lang : supportedLanguages) {
+      const auto parsed = parseLanguageSetting(languageKey(lang));
+      check(!parsed.automatic && parsed.language == lang,
+            "manual language setting round-trips for all 8 languages");
+      const auto rows = keyboardRows(lang, false, false);
+      const auto upperRows = keyboardRows(lang, true, false);
+      for (int r = 0; r < 4; ++r)
+        check(!rows[r].empty() && rows[r].size() <= 12 &&
+                  !upperRows[r].empty() && upperRows[r].size() <= 12,
+              "localized keyboard rows fit within 12 columns");
+    }
+    check(!parseLanguageSetting(L"pt").automatic &&
+              parseLanguageSetting(L"pt").language == Language::PortugueseBR,
+          "pt alias maps to PortugueseBR");
+
+    Language detected = Language::English;
+    check(detectOptionsSidebarLanguage(0, 7, "Controls", detected) && detected == Language::English &&
+              detectOptionsSidebarLanguage(2, 7, "Kontroller", detected) && detected == Language::Turkish &&
+              detectOptionsSidebarLanguage(0, 7, "Steuerung", detected) && detected == Language::German &&
+              detectOptionsSidebarLanguage(0, 8, "Jeu", detected) && detected == Language::French &&
+              detectOptionsSidebarLanguage(0, 2, "Pantalla", detected) && detected == Language::Spanish &&
+              detectOptionsSidebarLanguage(0, 8, "Simulador", detected) && detected == Language::PortugueseBR &&
+              detectOptionsSidebarLanguage(0, 7, "Sterowanie", detected) && detected == Language::Polish &&
+              detectOptionsSidebarLanguage(5, 7, "", detected) && detected == Language::Russian,
+          "Options sidebar language detector identifies all 8 languages");
+
+    check(chooseLfsCodepage(L"Hello", Language::English).lfsCodepage == 0 &&
+              chooseLfsCodepage(L"Sürüş", Language::Turkish).winCodepage == 1254 &&
+              chooseLfsCodepage(L"Jazda i Pedały", Language::Polish).winCodepage == 1250 &&
+              chooseLfsCodepage(L"Руль и педали", Language::Russian).winCodepage == 1251 &&
+              chooseLfsCodepage(L"Café", Language::French).winCodepage == 1252,
+          "chooseLfsCodepage selects CP1252/1250/1254/1251 accurately");
+
+    auto extractFmt = [](const char *s) {
+      std::string spec;
+      for (std::size_t i = 0; s && s[i]; ++i) {
+        if (s[i] != '%')
+          continue;
+        ++i;
+        if (!s[i])
+          break;
+        if (s[i] == '%') {
+          spec += "%%";
+          continue;
+        }
+        spec += '%';
+        while (s[i] && (s[i] == '+' || s[i] == '-' || s[i] == ' ' || s[i] == '#' ||
+                        s[i] == '0' || (s[i] >= '1' && s[i] <= '9') || s[i] == '.'))
+          spec += s[i++];
+        if (s[i] == 'l' || s[i] == 'h')
+          spec += s[i++];
+        if (s[i])
+          spec += s[i];
+        spec += '|';
+      }
+      return spec;
+    };
+    std::size_t entryCount = 0;
+    const auto *entries = translationTable(entryCount);
+    check(entryCount >= 280, "i18n translation table covers all UI strings");
+    for (std::size_t i = 0; i < entryCount; ++i) {
+      const bool isLiteralPercent =
+          std::string_view(entries[i].en) == "Use LT/RT for 5% steps.";
+      const std::string enFmt = extractFmt(entries[i].en);
+      for (int col = 0; col < 6; ++col) {
+        const char *val = entries[i].values[col];
+        check(val != nullptr && *val != '\0', "i18n entry is non-empty");
+        if (!isLiteralPercent)
+          check(extractFmt(val) == enFmt, "i18n printf specifiers match English");
+      }
+    }
+    check(std::string_view(translateUi("Dil:", "Language:", Language::German)) == "Sprache:" &&
+              std::string_view(translateUi("Dil:", "Language:", Language::Russian)) == "Язык:",
+          "translateUi resolves German and Russian strings");
   }
   {
     const Rect leftItems[]{{-0.56f, -0.78f, 0.14f, -0.10f},
@@ -1055,62 +1150,37 @@ int main() {
   check(resolveProfileRva(lfsProfiles[0], nullptr) == 0,
         "null profile member resolves to zero");
   SettingsNavigation nav;
-  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 10 && nav.rightCount() == 4,
-        "settings navigation initializes cleanly on main left column");
+  check(nav.view == SettingsView::General && nav.currentRow() == 0 &&
+            nav.rowCount() == 7 && nav.tabCount == 4,
+        "settings navigation initializes cleanly on General tab");
   nav.moveVertical(-1);
-  check(nav.leftRow == 9, "moving up from top main left row wraps to bottom");
+  check(nav.currentRow() == 6, "General tab wraps upward to last row");
   nav.moveVertical(1);
-  check(nav.leftRow == 0, "moving down from bottom main left row wraps to top");
-  check(nav.moveHorizontal(1, true) && nav.column == SettingsColumn::Left,
-        "horizontal input on an adjustable left row triggers adjustment");
-  nav.leftRow = 9;
-  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 0,
-        "pressing right on unadjustable left row moves focus to right action column");
+  check(nav.currentRow() == 0, "General tab wraps downward to first row");
+  nav.setRow(4);
+  nav.switchTab(1);
+  check(nav.view == SettingsView::Driving && nav.rowCount() == 8 && nav.currentRow() == 0,
+        "switchTab moves from General to Driving");
   nav.moveVertical(-1);
-  check(nav.rightRow == 3, "right column wraps upward onto test vibration");
-  check(!nav.moveHorizontal(1, false) && nav.column == SettingsColumn::Right && nav.rightRow == 3,
-        "pressing right inside right column stays on right column");
-  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
-        "pressing left in right column returns focus to left column");
-  nav.switchColumn();
-  check(nav.column == SettingsColumn::Right, "switchColumn toggles to right column");
-  nav.leftRow = 5;
-  nav.openBindings();
-  check(nav.view == SettingsView::Bindings && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 2,
-        "openBindings enters bindings view with clean focus");
-  nav.moveVertical(-1);
-  check(nav.leftRow == 7, "bindings left column wraps across all 8 actions");
-  nav.switchColumn();
-  check(!nav.moveHorizontal(-1, false) && nav.column == SettingsColumn::Left,
-        "bindings right column moves back to left column on left input");
-  nav.backToMain();
-  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
-            nav.rightRow == 0 && nav.leftRow == 5,
-        "backToMain restores saved main left row and focuses bindings button");
-  nav.leftRow = 9;
-  nav.openDrivingShortcuts();
-  check(nav.view == SettingsView::DrivingShortcuts && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 2,
-        "openDrivingShortcuts enters driving shortcuts view cleanly");
-  nav.moveVertical(-1);
-  check(nav.leftRow == 7, "driving shortcuts left column wraps across all 8 slots");
-  nav.backToMain();
-  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
-            nav.rightRow == 1 && nav.leftRow == 9,
-        "backToMain from driving shortcuts returns focus to driving shortcuts button");
-  nav.leftRow = 7;
-  nav.openDrivingFeel();
-  check(nav.view == SettingsView::DrivingFeel && nav.column == SettingsColumn::Left &&
-            nav.leftRow == 0 && nav.leftCount() == 8 && nav.rightCount() == 5,
-        "openDrivingFeel enters driving feel & haptics view cleanly");
-  nav.moveVertical(-1);
-  check(nav.leftRow == 7, "driving feel left column wraps across all 8 rows");
-  nav.backToMain();
-  check(nav.view == SettingsView::Main && nav.column == SettingsColumn::Right &&
-            nav.rightRow == 2 && nav.leftRow == 7,
-        "backToMain from driving feel restores focus onto driving feel button");
+  check(nav.currentRow() == 7, "Driving tab wraps upward across 8 rows");
+  nav.switchTab(1);
+  check(nav.view == SettingsView::Shortcuts && nav.rowCount() == 12 && nav.currentRow() == 0,
+        "switchTab moves from Driving to Shortcuts");
+  nav.setRow(9);
+  nav.switchTab(1);
+  check(nav.view == SettingsView::Bindings && nav.rowCount() == 8 && nav.currentRow() == 0,
+        "switchTab moves from Shortcuts to Bindings");
+  nav.switchTab(1);
+  check(nav.view == SettingsView::General && nav.currentRow() == 4,
+        "switchTab wraps back to General and remembers its row");
+  nav.selectTab(SettingsView::Shortcuts);
+  check(nav.currentRow() == 9, "selectTab remembers Shortcuts row");
+  nav.switchTab(-1);
+  check(nav.view == SettingsView::Driving && nav.currentRow() == 7,
+        "switchTab(-1) steps backward to Driving with preserved row");
+  nav.reset();
+  check(nav.view == SettingsView::General && nav.currentRow() == 0,
+        "reset returns SettingsNavigation to General row 0");
 
   int totalCatCount = 0;
   for (std::size_t c = 0; c < drivingShortcutCategories.size(); ++c) {
@@ -1181,8 +1251,12 @@ int main() {
         "driving shortcut resolver handles direct, chord, diagonal, chord-only and off modes");
 
   QuickHubState hub;
-  check(hub.tab == 0 && hub.activeShortcutIndex() == drivingShortcutNone,
-        "QuickHubState starts on classic 3-way stick tab");
+  check(hub.tab == 0 && hub.activeShortcutIndex() == quickHubFavorites[0],
+        "QuickHubState starts on Favorites tab highlighting first favorite");
+  hub.moveRow(-1);
+  check(hub.activeShortcutIndex() == quickHubFavorites.back(),
+        "Favorites tab wraps upward to last favorite shortcut");
+  hub.moveRow(1);
   hub.switchTab(1);
   check(hub.tab == 1 && hub.activeShortcutIndex() == 0,
         "switching to Lights tab highlights first light shortcut");
@@ -1198,7 +1272,8 @@ int main() {
   hub.moveRow(-1);
   check(hub.activeShortcutIndex() == 37, "Race tab wraps upward to vote_end");
   hub.reset();
-  check(hub.tab == 0, "reset returns hub to Quick tab while preserving category cursor positions");
+  check(hub.tab == 0 && hub.activeShortcutIndex() == quickHubFavorites[0],
+        "reset returns hub to Favorites tab while preserving cursor positions");
 
   std::string offerVersion, offerHash;
   const std::string sampleHash(64, 'a');
@@ -2938,6 +3013,50 @@ int main() {
               canCloseStickyQuickHubWithQuickButton(6, DrivingShortcutMode::DirectDpad) &&
               canCloseStickyQuickHubWithQuickButton(7, DrivingShortcutMode::DirectDpad),
           "canCloseStickyQuickHubWithQuickButton matches sticky Quick Hub close rules");
+
+    InputSettings presetCheck{};
+    applyDrivingPreset(DrivingPreset::RoadGt, presetCheck);
+    check(detectDrivingPreset(presetCheck) == int(DrivingPreset::RoadGt), "detectDrivingPreset RoadGt");
+    applyDrivingPreset(DrivingPreset::Formula, presetCheck);
+    check(detectDrivingPreset(presetCheck) == int(DrivingPreset::Formula), "detectDrivingPreset Formula");
+    applyDrivingPreset(DrivingPreset::Drift, presetCheck);
+    check(detectDrivingPreset(presetCheck) == int(DrivingPreset::Drift), "detectDrivingPreset Drift");
+    applyDrivingPreset(DrivingPreset::Raw, presetCheck);
+    check(detectDrivingPreset(presetCheck) == int(DrivingPreset::Raw), "detectDrivingPreset Raw");
+    presetCheck.brakeAssist = true;
+    check(detectDrivingPreset(presetCheck) == -1, "detectDrivingPreset returns Custom (-1) when modified");
+
+    std::vector<Item> denseCols = {
+        {{-0.60f, -0.40f, -0.20f, -0.32f}, 0, 0, 0}, // left col top
+        {{-0.60f, -0.28f, -0.20f, -0.20f}, 1, 0, 0}, // left col second
+        {{-0.15f, -0.36f,  0.45f, -0.28f}, 2, 0, 0}, // right col larger, slightly lower
+    };
+    check(neighbour(denseCols, 0, Direction::Down) == 1 &&
+              neighbour(denseCols, 1, Direction::Up) == 0 &&
+              neighbour(denseCols, 0, Direction::Right) == 2,
+          "neighbour stays within aligned column on vertical navigation");
+
+    std::vector<Item> confirmTrack = {
+        {{0.55f, -0.35f, 0.98f, -0.25f}, 0, 0, 0},
+        {{-1.00f, 0.85f, -0.75f, 1.00f}, 1, 0, 0},
+        {{-0.75f, 0.85f, -0.51f, 1.00f}, 2, 0, 0},
+    };
+    std::vector<Item> confirmJoin = {
+        {{-0.25f, -0.68f, 0.30f, -0.58f}, 0, 0, 0},
+        {{-1.00f, 0.85f, -0.75f, 1.00f}, 1, 0, 0},
+        {{0.75f, 0.85f, 1.00f, 1.00f}, 2, 0, 0},
+    };
+    std::vector<Item> confirmMain = {
+        {{0.55f, -0.35f, 0.98f, -0.25f}, 0, 0, 0},
+        {{-1.00f, 0.85f, -0.75f, 1.00f}, 1, 0, 0},
+    };
+    check(primaryBottomConfirmAction(confirmTrack, false, false, false, false) == 2 &&
+              primaryBottomConfirmAction(confirmJoin, false, false, false, false) == 2 &&
+              primaryBottomConfirmAction(confirmMain, true, false, false, false) == -1 &&
+              primaryBottomConfirmAction(confirmTrack, false, false, false, true) == -1 &&
+              primaryBottomConfirmAction(confirmTrack, false, true, false, false) == -1 &&
+              primaryBottomConfirmAction(confirmTrack, false, false, true, false) == -1,
+          "primaryBottomConfirmAction selects OK/Go only on safe non-main sub-screens");
   }
 
   std::cout << checks << " checks passed\n";

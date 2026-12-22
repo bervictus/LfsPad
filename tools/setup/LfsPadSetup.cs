@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -15,8 +15,12 @@ namespace LfsPadSetup
 {
     internal static class Ui
     {
-        internal static bool English = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "tr";
-        internal static string T(string tr, string en) { return English ? en : tr; }
+        internal static string Lang = SetupLocale.DetectSystemLanguage();
+        internal static string T(string key) { return SetupLocale.T(Lang, key); }
+        internal static string T(string key, params object[] args)
+        {
+            return String.Format(System.Globalization.CultureInfo.InvariantCulture, SetupLocale.T(Lang, key), args);
+        }
 
         internal static string VersionText
         {
@@ -55,7 +59,7 @@ namespace LfsPadSetup
             {
                 if (!firstInstance)
                 {
-                    MessageBox.Show(Ui.T("Bir LfsPad kurulum penceresi zaten açık.", "LfsPad Setup is already open."), "LfsPad");
+                    MessageBox.Show(Ui.T("already_open"), "LfsPad");
                     return;
                 }
                 try
@@ -301,17 +305,17 @@ namespace LfsPadSetup
             headerPanel.Controls.Add(headerSubLabel);
 
             langCombo.DropDownStyle = ComboBoxStyle.DropDownList;
-            langCombo.Items.AddRange(new object[] { "TR", "EN" });
+            langCombo.Items.AddRange(SetupLocale.ComboLabels);
             langCombo.Bounds = new Rectangle(444, 19, 60, 23);
             langCombo.TabStop = false;
             syncLangCombo = true;
-            langCombo.SelectedIndex = Ui.English ? 1 : 0;
+            langCombo.SelectedIndex = SetupLocale.IndexOf(Ui.Lang);
             syncLangCombo = false;
             langCombo.SelectedIndexChanged += delegate
             {
-                if (syncLangCombo)
+                if (syncLangCombo || langCombo.SelectedIndex < 0 || langCombo.SelectedIndex >= SetupLocale.SupportedCodes.Length)
                     return;
-                SetLanguage(langCombo.SelectedIndex == 1);
+                SetLanguage(SetupLocale.SupportedCodes[langCombo.SelectedIndex]);
             };
             headerPanel.Controls.Add(langCombo);
 
@@ -513,13 +517,14 @@ namespace LfsPadSetup
             link.VisitedLinkColor = SystemColors.HotTrack;
         }
 
-        private void SetLanguage(bool english)
+        private void SetLanguage(string lang)
         {
-            if (Ui.English == english)
+            lang = SetupLocale.Normalize(lang);
+            if (Ui.Lang == lang)
                 return;
-            Ui.English = english;
+            Ui.Lang = lang;
             syncLangCombo = true;
-            langCombo.SelectedIndex = english ? 1 : 0;
+            langCombo.SelectedIndex = SetupLocale.IndexOf(lang);
             syncLangCombo = false;
             RefreshActions();
         }
@@ -695,7 +700,7 @@ namespace LfsPadSetup
         {
             string picked = ModernFolderPicker.PickFolder(
                 this,
-                Ui.T("LFS.exe dosyasının bulunduğu klasörü seç", "Choose the folder containing LFS.exe"),
+                Ui.T("pick_folder"),
                 folderBox.Text.Trim());
             if (!String.IsNullOrWhiteSpace(picked))
                 folderBox.Text = picked;
@@ -708,11 +713,9 @@ namespace LfsPadSetup
             bool installed = valid && HasInstallation(root);
             gameRunning = view == ViewState.Ready && valid && IsGameRunning(root);
 
-            Text = Ui.T("LfsPad Kurulumu", "LfsPad Setup");
+            Text = Ui.T("window_title");
             headerTitleLabel.Text = "LfsPad " + Ui.VersionText;
-            headerSubLabel.Text = Ui.T(
-                "Live for Speed için oyun içi gamepad desteği (" + SupportedBuilds.Summary + ")",
-                "Native gamepad support for Live for Speed (" + SupportedBuilds.Summary + ")");
+            headerSubLabel.Text = Ui.T("header_sub", SupportedBuilds.Summary);
             langCombo.Enabled = view == ViewState.Ready;
 
             // Visibility by state
@@ -739,82 +742,62 @@ namespace LfsPadSetup
 
             if (isReady)
             {
-                folderLabel.Text = Ui.T("Oyun klasörü (LFS.exe):", "Game folder (LFS.exe):");
-                browseBtn.Text = Ui.T("Göz at…", "Browse…");
-                runningLabel.Text = Ui.T(
-                    "Live for Speed şu an açık — devam etmeden önce kapatın.",
-                    "Live for Speed is currently running — close it before continuing.");
+                folderLabel.Text = Ui.T("folder_label");
+                browseBtn.Text = Ui.T("browse");
+                runningLabel.Text = Ui.T("running_banner");
 
                 if (valid)
                 {
                     if (!verifiedHashChecked)
                     {
                         statusLabel.ForeColor = SystemColors.GrayText;
-                        statusLabel.Text = Ui.T("LFS.exe sürümü doğrulanıyor…", "Verifying LFS.exe build…");
+                        statusLabel.Text = Ui.T("checking_build");
                     }
                     else if (verifiedBuildVersion != null)
                     {
                         statusLabel.ForeColor = Color.FromArgb(16, 108, 48);
                         statusLabel.Text = installed
-                            ? Ui.T("Doğrulandı: LFS " + verifiedBuildVersion + " — mevcut LfsPad kurulumu güncellenebilir.",
-                                   "Verified: LFS " + verifiedBuildVersion + " — existing LfsPad installation can be updated.")
+                            ? Ui.T("status_update", verifiedBuildVersion)
                             : (String.Equals(root, detectedFolder, StringComparison.OrdinalIgnoreCase)
-                                ? Ui.T("Doğrulandı: LFS " + verifiedBuildVersion + " (otomatik bulundu, kuruluma hazır).",
-                                       "Verified: LFS " + verifiedBuildVersion + " (detected automatically, ready to install).")
-                                : Ui.T("Doğrulandı: LFS " + verifiedBuildVersion + " (kuruluma hazır).",
-                                       "Verified: LFS " + verifiedBuildVersion + " (ready to install)."));
+                                ? Ui.T("status_auto", verifiedBuildVersion)
+                                : Ui.T("status_ready", verifiedBuildVersion));
                     }
                     else
                     {
                         statusLabel.ForeColor = Color.FromArgb(156, 84, 0);
-                        statusLabel.Text = Ui.T(
-                            "Doğrulanmamış LFS.exe sürümü — yalnızca " + SupportedBuilds.Summary + " desteklenir.",
-                            "Unverified LFS.exe build — only " + SupportedBuilds.Summary + " builds are supported.");
+                        statusLabel.Text = Ui.T("status_unsupported", SupportedBuilds.Summary);
                     }
                 }
                 else
                 {
                     statusLabel.ForeColor = SystemColors.GrayText;
-                    statusLabel.Text = searching
-                        ? Ui.T("Live for Speed klasörü aranıyor…", "Searching for Live for Speed…")
-                        : Ui.T("LFS.exe dosyasının bulunduğu klasörü seçin (ör. C:\\LFS).",
-                               "Select the folder containing LFS.exe (e.g. C:\\LFS).");
+                    statusLabel.Text = searching ? Ui.T("searching") : Ui.T("select_hint");
                 }
 
-                summaryHeading.Text = installed
-                    ? Ui.T("Güncellemede yapılacaklar:", "What will be updated:")
-                    : Ui.T("Kurulumda yapılacaklar:", "What will be installed:");
-                summaryBody.Text = installed
-                    ? Ui.T("• dxgi.dll dosyası güncel LfsPad sürümüyle değiştirilir (ayarlarınız korunur)\r\n• Gerekirse autoexec.lfs (/insim) ve cfg.txt (OutSim) ayarları tamamlanır\r\n• Önceki dosyalar addons\\LfsPad\\backups altına yedeklenir",
-                           "• dxgi.dll is updated to the latest LfsPad release (your settings stay intact)\r\n• autoexec.lfs (/insim) and cfg.txt (OutSim) are configured if needed\r\n• Previous files are backed up under addons\\LfsPad\\backups")
-                    : Ui.T("• Oyunla birlikte yüklenen dxgi.dll ve varsayılan LfsPad.ini kopyalanır\r\n• data\\script\\autoexec.lfs (/insim) ve cfg.txt (OutSim Mode 2) hazırlanır\r\n• Tüm mevcut dosyalar yedeklenir; istediğiniz zaman tek tıkla kaldırabilirsiniz",
-                           "• Installs dxgi.dll and default LfsPad.ini into the game folder\r\n• Configures data\\script\\autoexec.lfs (/insim) and cfg.txt (OutSim Mode 2)\r\n• Backs up modified files so you can uninstall cleanly anytime");
+                summaryHeading.Text = installed ? Ui.T("summary_update_title") : Ui.T("summary_install_title");
+                summaryBody.Text = installed ? Ui.T("summary_update_body") : Ui.T("summary_install_body");
             }
             else if (isWorking)
             {
                 workingLabel.Text = workingHeadline;
-                workingPathLabel.Text = Ui.T("Klasör: ", "Folder: ") + root;
+                workingPathLabel.Text = Ui.T("folder_prefix") + root;
             }
             else if (isFinished)
             {
                 doneTitleLabel.Text = lastActionUninstall
-                    ? Ui.T("LfsPad kaldırıldı", "LfsPad uninstalled")
+                    ? Ui.T("done_uninstalled")
                     : (lastOutcome == InstallOutcome.AlreadyInstalled
-                        ? Ui.T("LfsPad zaten güncel", "LfsPad is already up to date")
-                        : (lastActionUpdate ? Ui.T("LfsPad güncellendi", "LfsPad updated") : Ui.T("LfsPad kuruldu", "LfsPad installed")));
+                        ? Ui.T("done_current")
+                        : (lastActionUpdate ? Ui.T("done_updated") : Ui.T("done_installed")));
                 doneMessageLabel.Text = finishedMessage;
-                doneHintLabel.Text = lastActionUninstall
-                    ? Ui.T("Oyun klasöründeki yedek dosyalar geri yüklendi. İstediğiniz zaman bu kurulum aracıyla yeniden kurabilirsiniz.",
-                           "Backed-up files in your game folder were restored. You can reinstall anytime with this setup.")
-                    : Ui.T("Live for Speed açıldığında Seçenekler → Kontroller → Gamepad sekmesinden tüm kol ve sürüş ayarlarını yapabilirsiniz (ek ayarlar Görünüm ve Diğer sekmelerindedir).",
-                           "Launch Live for Speed and open Options → Controls → Gamepad for controller and driving settings (extra toggles live under Display and Misc).");
-                launchCheck.Text = Ui.T("Kapatırken Live for Speed'i başlat", "Launch Live for Speed on exit");
+                doneHintLabel.Text = lastActionUninstall ? Ui.T("done_hint_uninstall") : Ui.T("done_hint_install");
+                launchCheck.Text = Ui.T("launch_check");
             }
 
             // Footer links and buttons
-            diagnoseLink.Text = Ui.T("Tanılama / Onar", "Diagnose / Repair");
-            uninstallLink.Text = Ui.T("Kaldır", "Uninstall");
-            licenseLink.Text = Ui.T("Lisanslar", "Licenses");
+            diagnoseLink.Text = Ui.T("link_diag");
+            uninstallLink.Text = Ui.T("link_uninstall");
+            licenseLink.Text = Ui.T("link_licenses");
 
             diagnoseLink.Visible = isReady && valid;
             uninstallLink.Visible = isReady && installed;
@@ -832,21 +815,21 @@ namespace LfsPadSetup
                 linkX += link.PreferredWidth + 14;
             }
 
-            closeBtn.Text = Ui.T("Kapat", "Close");
+            closeBtn.Text = Ui.T("btn_close");
             closeBtn.Visible = !isFinished;
             closeBtn.Enabled = !isWorking;
 
             primaryBtn.Visible = !isWorking;
             if (isFinished)
             {
-                primaryBtn.Text = Ui.T("Bitir", "Finish");
+                primaryBtn.Text = Ui.T("btn_finish");
                 primaryBtn.Enabled = true;
                 primaryBtn.Location = new Point(408, 11);
                 CancelButton = primaryBtn;
             }
             else
             {
-                primaryBtn.Text = installed ? Ui.T("Güncelle", "Update") : Ui.T("Kur", "Install");
+                primaryBtn.Text = installed ? Ui.T("btn_update") : Ui.T("btn_install");
                 primaryBtn.Enabled = isReady && valid && verifiedHashChecked && verifiedBuildVersion != null && !gameRunning;
                 primaryBtn.Location = new Point(312, 11);
                 CancelButton = closeBtn;
@@ -898,19 +881,15 @@ namespace LfsPadSetup
             {
                 string root = Path.GetFullPath(folderBox.Text.Trim());
                 if (!HasGame(root))
-                    throw new InvalidOperationException(Ui.T("Seçilen klasörde LFS.exe bulunamadı.", "LFS.exe was not found in the selected folder."));
+                    throw new InvalidOperationException(Ui.T("err_no_lfs"));
                 if (!uninstall && (!verifiedHashChecked || verifiedBuildVersion == null))
-                    throw new InvalidOperationException(Ui.T(
-                        "Kurulum yalnızca doğrulanmış " + SupportedBuilds.Summary + " sürümlerini kurar.",
-                        "Setup only installs onto verified LFS " + SupportedBuilds.Summary + " builds."));
+                    throw new InvalidOperationException(Ui.T("err_unsupported_build", SupportedBuilds.Summary));
                 if (IsGameRunning(root))
                 {
                     RefreshActions();
-                    throw new InvalidOperationException(Ui.T(
-                        "Live for Speed açık. Oyunu kapatıp tekrar deneyin.",
-                        "Close Live for Speed before continuing."));
+                    throw new InvalidOperationException(Ui.T("err_running"));
                 }
-                if (uninstall && MessageBox.Show(this, Ui.T("Bu klasördeki LfsPad kaldırılsın mı?", "Uninstall LfsPad from this folder?"),
+                if (uninstall && MessageBox.Show(this, Ui.T("confirm_uninstall"),
                     "LfsPad", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                     MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     return;
@@ -920,8 +899,8 @@ namespace LfsPadSetup
                 lastActionUpdate = isUpdate;
                 launchCheck.Checked = false;
                 workingHeadline = uninstall
-                    ? Ui.T("LfsPad kaldırılıyor…", "Uninstalling LfsPad…")
-                    : (isUpdate ? Ui.T("LfsPad güncelleniyor…", "Updating LfsPad…") : Ui.T("LfsPad kuruluyor…", "Installing LfsPad…"));
+                    ? Ui.T("work_uninstall")
+                    : (isUpdate ? Ui.T("work_update") : Ui.T("work_install"));
 
                 view = ViewState.Working;
                 RefreshActions();
@@ -949,7 +928,7 @@ namespace LfsPadSetup
         {
             var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
             if (stream == null)
-                throw new InvalidOperationException(Ui.T("Kurulum dosyası eksik. EXE’yi yeniden indir.", "The setup file is incomplete. Download it again."));
+                throw new InvalidOperationException(Ui.T("err_incomplete"));
             return stream;
         }
 
@@ -964,7 +943,7 @@ namespace LfsPadSetup
             using (var boxFont = new Font("Consolas", 8.75f))
             using (var dialog = new Form
             {
-                Text = Ui.T("Üçüncü taraf lisansları", "Third-party licenses"),
+                Text = Ui.T("licenses_title"),
                 StartPosition = FormStartPosition.CenterParent,
                 ClientSize = new Size(620, 440),
                 BackColor = SystemColors.Control,
@@ -999,7 +978,7 @@ namespace LfsPadSetup
                     using (var pen = new Pen(Color.FromArgb(217, 217, 217)))
                         pe.Graphics.DrawLine(pen, 0, 0, bottom.Width, 0);
                 };
-                var close = new Button { Text = Ui.T("Kapat", "Close"), Size = new Size(88, 26), Location = new Point(518, 10), UseVisualStyleBackColor = true };
+                var close = new Button { Text = Ui.T("btn_close"), Size = new Size(88, 26), Location = new Point(518, 10), UseVisualStyleBackColor = true };
                 close.Click += delegate { dialog.Close(); };
                 bottom.Controls.Add(close);
                 dialog.AcceptButton = close;
@@ -1042,7 +1021,7 @@ namespace LfsPadSetup
             if (!HasGame(root))
                 return;
             byte[] dllBytes = GetResourceBytes("dxgi.dll");
-            DiagnosticReport report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
+            DiagnosticReport report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.Lang);
 
             bool diagRunning = IsGameRunning(root);
             using (var boxFont = new Font("Consolas", 8.75f))
@@ -1050,7 +1029,7 @@ namespace LfsPadSetup
             using (var diagPoll = new System.Windows.Forms.Timer { Interval = 1500 })
             using (var dialog = new Form
             {
-                Text = Ui.T("LfsPad Tanılama ve Onarım", "LfsPad Diagnostics & Repair"),
+                Text = Ui.T("diag_title"),
                 StartPosition = FormStartPosition.CenterParent,
                 ClientSize = new Size(740, 440),
                 BackColor = SystemColors.Control,
@@ -1063,8 +1042,7 @@ namespace LfsPadSetup
             {
                 var runningBanner = new Label
                 {
-                    Text = Ui.T("Live for Speed şu an açık — Onarım için oyunu kapatın.",
-                                "Live for Speed is running — close it to repair."),
+                    Text = Ui.T("diag_running"),
                     Dock = DockStyle.Top,
                     Height = 26,
                     Padding = new Padding(12, 5, 12, 0),
@@ -1081,7 +1059,7 @@ namespace LfsPadSetup
                 };
                 var box = new TextBox
                 {
-                    Text = report.FormatSummary(Ui.English),
+                    Text = report.FormatSummary(Ui.Lang),
                     ReadOnly = true,
                     Multiline = true,
                     ScrollBars = ScrollBars.Vertical,
@@ -1099,22 +1077,22 @@ namespace LfsPadSetup
                 };
                 var repairBtn = new Button
                 {
-                    Text = Ui.T("Kurulumu Onar", "Repair Installation"),
-                    Size = new Size(134, 26),
+                    Text = Ui.T("diag_repair_btn"),
+                    Size = new Size(164, 26),
                     Location = new Point(12, 10),
                     Enabled = report.CanRepair && !diagRunning,
                     UseVisualStyleBackColor = true
                 };
                 var logBtn = new Button
                 {
-                    Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder"),
-                    Size = new Size(110, 26),
-                    Location = new Point(154, 10),
+                    Text = File.Exists(report.LogPath) ? Ui.T("diag_open_log") : Ui.T("diag_open_folder"),
+                    Size = new Size(124, 26),
+                    Location = new Point(184, 10),
                     UseVisualStyleBackColor = true
                 };
                 var close = new Button
                 {
-                    Text = Ui.T("Kapat", "Close"),
+                    Text = Ui.T("btn_close"),
                     Size = new Size(88, 26),
                     Location = new Point(640, 10),
                     UseVisualStyleBackColor = true
@@ -1123,7 +1101,7 @@ namespace LfsPadSetup
                 {
                     runningBanner.Visible = diagRunning;
                     repairBtn.Enabled = report.CanRepair && !diagRunning;
-                    logBtn.Text = File.Exists(report.LogPath) ? Ui.T("Günlüğü Aç", "Open Log") : Ui.T("Klasörü Aç", "Open Folder");
+                    logBtn.Text = File.Exists(report.LogPath) ? Ui.T("diag_open_log") : Ui.T("diag_open_folder");
                 };
                 diagPoll.Tick += delegate
                 {
@@ -1142,15 +1120,15 @@ namespace LfsPadSetup
                     {
                         diagRunning = true;
                         syncDiagButtons();
-                        MessageBox.Show(dialog, Ui.T("Live for Speed açık. Oyunu kapatıp tekrar deneyin.", "Close Live for Speed before continuing."),
+                        MessageBox.Show(dialog, Ui.T("err_running"),
                             dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
                     try
                     {
-                        InstallResult res = LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.English, true);
-                        report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.English);
-                        box.Text = report.FormatSummary(Ui.English);
+                        InstallResult res = LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.Lang, true);
+                        report = LfsPadInstaller.Diagnose(root, dllBytes, Ui.Lang);
+                        box.Text = report.FormatSummary(Ui.Lang);
                         diagRunning = IsGameRunning(root);
                         syncDiagButtons();
                         RefreshActions();
@@ -1201,10 +1179,10 @@ namespace LfsPadSetup
         private static InstallResult RunOperation(string root, bool uninstall)
         {
             if (root.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || root.Contains("\""))
-                throw new InvalidOperationException(Ui.T("Oyun klasörünün yolu geçersiz.", "The game folder path is invalid."));
+                throw new InvalidOperationException(Ui.T("err_invalid_path"));
             if (uninstall)
-                return LfsPadInstaller.Uninstall(root, Ui.English);
-            return LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.English, false);
+                return LfsPadInstaller.Uninstall(root, Ui.Lang);
+            return LfsPadInstaller.InstallOrUpdate(root, CreateEmbeddedPayload(), Ui.Lang, false);
         }
     }
 }

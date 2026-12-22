@@ -238,7 +238,7 @@ void executeDrivingShortcut(int index, double now) {
   if (!dangerousGuard.checkOrArm(index, now)) {
     char confirmMsg[128];
     std::snprintf(confirmMsg, sizeof(confirmMsg),
-                  text("Onay için tekrar bas: %s", "Press again to confirm: %s"),
+                  text("Onaylamak için tekrar basın: %s", "Press again to confirm: %s"),
                   sc.label.get(cfg.language));
     showDrivingToast(confirmMsg, now, DangerousShortcutGuard::confirmWindowSeconds);
     return;
@@ -415,20 +415,20 @@ void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot
   }
 }
 
-void drawQuickMenu(float width, float height, QuickAction selection,
-                          const QuickHubState &hub, bool sticky) {
+void drawQuickMenu(float width, float height, const QuickHubState &hub) {
   const bool hasLists = cfg.drivingShortcutsMode != DrivingShortcutMode::Off;
-  const float w = std::min(hasLists ? 520.f : 390.f, width - 24.f);
+  const int activeTab = hasLists ? std::clamp(hub.tab, 0, QuickHubState::tabCount - 1) : 0;
+  const float w = std::min(520.f, width - 24.f);
   const float l = (width - w) * .5f;
-  const float h = hub.tab == 0 ? (hasLists ? 156.f : 126.f) : 292.f;
-  const float t = std::max(18.f, std::min(height * .42f, height - h - 22.f));
+  const float h = 292.f;
+  const float t = std::max(18.f, std::min(height * .38f, height - h - 22.f));
   panel(l, t, l + w, t + h);
   auto *draw = ImGui::GetForegroundDrawList();
 
-  float contentTop = t + 12.f;
+  float contentTop = t + 44.f;
   if (hasLists) {
     const char *tabNames[] = {
-        text("Hızlı", "Quick"),
+        text("Sık Kullanılan", "Quick"),
         drivingShortcutCategories[0].label.get(cfg.language),
         text("Görüş", "View"),
         drivingShortcutCategories[2].label.get(cfg.language),
@@ -437,68 +437,31 @@ void drawQuickMenu(float width, float height, QuickAction selection,
     const float tabW = tabsWidth / QuickHubState::tabCount;
     for (int i = 0; i < QuickHubState::tabCount; ++i) {
       const float x0 = tabsLeft + i * tabW + 2.f, x1 = tabsLeft + (i + 1) * tabW - 2.f;
-      const bool active = hub.tab == i;
+      const bool active = activeTab == i;
       draw->AddRectFilled({x0, t + 10.f}, {x1, t + 36.f},
                           active ? IM_COL32(35, 110, 94, 255) : IM_COL32(36, 44, 56, 220), 5);
       const auto tw = ImGui::CalcTextSize(tabNames[i]).x;
       label(x0 + ((x1 - x0) - tw) * .5f, t + 14.f, tabNames[i],
             active ? IM_COL32_WHITE : meterMuted);
     }
-    contentTop = t + 44.f;
+  } else {
+    const char *hdr = text("Sık Kullanılanlar", "Quick Actions");
+    label(l + (w - ImGui::CalcTextSize(hdr).x) * .5f, t + 13.f, hdr, IM_COL32_WHITE);
   }
 
-  if (hub.tab == 0) {
-    auto option = [&](float x, float y, const char *name, QuickAction action) {
-      label(x - ImGui::CalcTextSize(name).x * .5f, y, name,
-            action == selection ? IM_COL32(70, 255, 205, 255)
-                                : IM_COL32(230, 239, 248, 255));
-    };
-    option(width * .5f, contentTop + 2.f, text("↑ Kamera", "↑ Camera"), QuickAction::Camera);
-    option(l + w * .23f, contentTop + 38.f, text("← Ayna", "← Mirrors"), QuickAction::Mirror);
-    option(l + w * .77f, contentTop + 38.f, text("Pit bilgisi →", "Pit info →"), QuickAction::Pit);
-    char hint[160];
-    const bool quickCloses =
-        canCloseStickyQuickHubWithQuickButton(cfg.quickButton, cfg.drivingShortcutsMode);
-    if (sticky) {
-      if (quickCloses)
-        std::snprintf(hint, sizeof(hint),
-                      text("Sağ analog+%s: uyg. | %s/%s: sekme | %s/%s: kapat",
-                           "Right stick + %s: apply | %s/%s: tab | %s/%s: close"),
-                      buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
-                      buttonCaption(PadB), quickButtonCaption());
-      else
-        std::snprintf(hint, sizeof(hint),
-                      text("Sağ analog+%s: uyg. | %s/%s: sekme | %s: kapat",
-                           "Right stick + %s: apply | %s/%s: tab | %s: close"),
-                      buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
-                      buttonCaption(PadB));
-    } else if (hasLists)
-      std::snprintf(hint, sizeof(hint),
-                    text("%s bırak: uygula   |   %s/%s: tüm kısayollar",
-                         "Release %s: apply   |   %s/%s: all shortcuts"),
-                    quickButtonCaption(), buttonCaption(PadLB), buttonCaption(PadRB));
-    else
-      std::snprintf(hint, sizeof(hint),
-                    text("%s tuşunu bırak: uygula   |   Ortada: iptal",
-                         "Release %s to apply   |   Center stick to cancel"),
-                    quickButtonCaption());
-    draw->PushClipRect({l + 8.f, t}, {l + w - 8.f, t + h}, true);
-    label(width * .5f - ImGui::CalcTextSize(hint).x * .5f, contentTop + 76.f, hint, meterMuted);
-    draw->PopClipRect();
-    return;
-  }
-
-  const auto &cat = drivingShortcutCategories[hub.tab - 1];
-  const int selRow = std::clamp(hub.row[hub.tab - 1], 0, cat.count - 1);
+  const int rowCount = activeTab == 0 ? int(quickHubFavorites.size())
+                                      : drivingShortcutCategories[activeTab - 1].count;
+  const int selRow = std::clamp(hub.row[activeTab], 0, rowCount - 1);
   constexpr int visibleRows = 7;
-  const int start = std::clamp(selRow - visibleRows / 2, 0, std::max(0, cat.count - visibleRows));
-  const int end = std::min(cat.count, start + visibleRows);
+  const int start = std::clamp(selRow - visibleRows / 2, 0, std::max(0, rowCount - visibleRows));
+  const int end = std::min(rowCount, start + visibleRows);
   for (int r = start; r < end; ++r) {
     const float y = contentTop + float(r - start) * 29.f;
     if (r == selRow)
       draw->AddRectFilled({l + 14.f, y - 1.f}, {l + w - 14.f, y + 25.f},
                           IM_COL32(35, 110, 94, 255), 5);
-    const int scIdx = cat.first + r;
+    const int scIdx = activeTab == 0 ? quickHubFavorites[r]
+                                     : drivingShortcutCategories[activeTab - 1].first + r;
     const auto &sc = drivingShortcuts[scIdx];
     const bool liveOn = drivingShortcutLiveActive(scIdx, lastObservedLights, indicatorTracker.state);
     label(l + 22.f, y + 2.f, sc.label.get(cfg.language),
@@ -516,18 +479,28 @@ void drawQuickMenu(float width, float height, QuickAction selection,
     label(l + w - 24.f - keyW, y + 2.f, rightHint, keyColour);
   }
   char footer[128];
-  if (canCloseStickyQuickHubWithQuickButton(cfg.quickButton, cfg.drivingShortcutsMode))
+  const bool quickCloses =
+      canCloseStickyQuickHubWithQuickButton(cfg.quickButton, cfg.drivingShortcutsMode);
+  if (hasLists && quickCloses)
     std::snprintf(footer, sizeof(footer),
                   text("%s Uygula   |   %s/%s Sekme   |   %s / %s Kapat",
                        "%s Trigger   |   %s/%s Tab   |   %s / %s Close"),
                   buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
                   buttonCaption(PadB), quickButtonCaption());
-  else
+  else if (hasLists)
     std::snprintf(footer, sizeof(footer),
                   text("%s Uygula   |   %s/%s Sekme   |   %s Kapat",
                        "%s Trigger   |   %s/%s Tab   |   %s Close"),
                   buttonCaption(PadA), buttonCaption(PadLB), buttonCaption(PadRB),
                   buttonCaption(PadB));
+  else if (quickCloses)
+    std::snprintf(footer, sizeof(footer),
+                  text("%s Uygula   |   %s / %s Kapat", "%s Trigger   |   %s / %s Close"),
+                  buttonCaption(PadA), buttonCaption(PadB), quickButtonCaption());
+  else
+    std::snprintf(footer, sizeof(footer),
+                  text("%s Uygula   |   %s Kapat", "%s Trigger   |   %s Close"),
+                  buttonCaption(PadA), buttonCaption(PadB));
   draw->PushClipRect({l + 8.f, t}, {l + w - 8.f, t + h}, true);
   label(width * .5f - ImGui::CalcTextSize(footer).x * .5f, t + h - 30.f, footer, meterMuted);
   draw->PopClipRect();
@@ -571,7 +544,7 @@ void drawRecovery(float width, float height, RecoveryPhase phase,
   if (width < 64)
     return;
   const char *title = text("Kontrolcü bağlantısı kesildi", "Controller disconnected");
-  const char *detail = text("Kontrolcüyü yeniden bağla", "Reconnect your controller");
+  const char *detail = text("Kontrolcüyü yeniden bağlayın", "Reconnect your controller");
   char hint[96];
   switch (phase) {
   case RecoveryPhase::Pausing:
@@ -581,14 +554,14 @@ void drawRecovery(float width, float height, RecoveryPhase phase,
     if (connected) {
       title = text("Kontrolcü yeniden bağlandı", "Controller reconnected");
       if (session == RaceSession::Unknown)
-        detail = text("Oyun durumu doğrulanıyor...", "Checking game state...");
+        detail = text("Oyun durumu kontrol ediliyor...", "Checking game state...");
       else if (canResume) {
         std::snprintf(hint, sizeof(hint), text("%s: Devam et", "%s: Resume"), bindingName(Confirm));
         detail = hint;
       } else
-        detail = text("Devam etmek için açık menüyü kapat", "Close the menu to resume");
+        detail = text("Devam etmek için açık menüyü kapatın", "Close the menu to resume");
     } else
-      detail = text("Oyun duraklatıldı. Kontrolcüyü yeniden bağla.", "Game paused. Reconnect your controller.");
+      detail = text("Oyun duraklatıldı. Kontrolcüyü bağlayın.", "Game paused. Reconnect your controller.");
     break;
   case RecoveryPhase::Resuming:
     title = text("Kontrolcü yeniden bağlandı", "Controller reconnected");

@@ -35,7 +35,7 @@ void updateQuickHubAndDrivingShortcuts(
     clearDrivingToast();
   if (!quickAllowed || contextChanged || in.menuPressed) {
     quickState.heldAt = 0;
-    quickState.open = quickState.sticky = quickState.stickArmed = false;
+    quickState.open = quickState.sticky = quickState.openedDuringHold = false;
 #ifdef LFSPAD_DEV_DIAGNOSTICS
     quickState.diagnosticQuick = false;
 #endif
@@ -43,11 +43,11 @@ void updateQuickHubAndDrivingShortcuts(
       quickState.chordConsumed = false;
 #ifdef LFSPAD_DEV_DIAGNOSTICS
   } else if (in.diagnostic & (1 << 14)) {
-    quickState.open = quickState.diagnosticQuick = !quickState.diagnosticQuick;
-    quickState.sticky = false;
-    quickState.action = QuickAction::None;
-    quickState.stickArmed = true;
+    quickState.open = quickState.sticky = quickState.diagnosticQuick = !quickState.diagnosticQuick;
+    quickState.openedDuringHold = false;
     quickState.stickNavArmed = true;
+    quickState.navRepeat[0] = {};
+    quickState.navRepeat[1] = {};
     if (quickState.open)
       quickState.hub.reset();
   } else if (quickState.diagnosticQuick) {
@@ -57,26 +57,18 @@ void updateQuickHubAndDrivingShortcuts(
       const bool next = (in.pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) || (in.diagnostic & (1u << 11));
       quickState.hub.switchTab(next ? 1 : -1);
     }
-    if (quickState.hub.tab == 0) {
-      if (in.nav[0]) quickState.action = QuickAction::Camera;
-      if (in.nav[2]) quickState.action = QuickAction::Mirror;
-      if (in.nav[3]) quickState.action = QuickAction::Pit;
-      if (in.confirm || in.back) {
-        if (in.confirm && !in.back)
-          applyQuickAction(quickState.action);
-        quickState.open = quickState.diagnosticQuick = false;
-      }
-    } else {
-      if (in.nav[0] != in.nav[1])
-        quickState.hub.moveRow(in.nav[0] ? -1 : 1);
-      if (in.confirm)
-        executeDrivingShortcut(quickState.hub.activeShortcutIndex(), time);
-      if (in.back)
-        quickState.open = quickState.diagnosticQuick = false;
-    }
+    if (in.nav[0] != in.nav[1])
+      quickState.hub.moveRow(in.nav[0] ? -1 : 1);
+    if (in.confirm)
+      executeDrivingShortcut(quickState.hub.activeShortcutIndex(), time);
+    if (in.back)
+      quickState.open = quickState.sticky = quickState.diagnosticQuick = false;
 #endif
-  } else if (quickState.sticky) {
+  } else if (quickState.open) {
+    if (quickState.openedDuringHold && !(in.buttons & quickMask))
+      quickState.openedDuringHold = false;
     const bool stickyCloseByQuick =
+        !quickState.openedDuringHold &&
         canCloseStickyQuickHubWithQuickButton(cfg.quickButton, cfg.drivingShortcutsMode) &&
         (in.pressed & quickMask);
     if ((in.pressed & XINPUT_GAMEPAD_B) || stickyCloseByQuick) {
@@ -84,7 +76,7 @@ void updateQuickHubAndDrivingShortcuts(
         closedButtons |= (1u << 1);
       if (stickyCloseByQuick)
         closedButtons |= quickDirectInputBits[cfg.quickButton];
-      quickState.open = quickState.sticky = false;
+      quickState.open = quickState.sticky = quickState.openedDuringHold = false;
       quickState.chordConsumed = (in.buttons & quickMask) != 0;
       quickState.heldAt = quickState.chordConsumed ? time : 0;
     } else {
@@ -94,103 +86,54 @@ void updateQuickHubAndDrivingShortcuts(
         if (in.pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER)
           quickState.hub.switchTab(1);
       }
-      if (quickState.hub.tab == 0) {
-        if (quickX == 0 && quickY == 0)
-          quickState.stickArmed = true;
-        if (quickState.stickArmed)
-          quickState.action = quickDirection(quickX, quickY);
-        if ((in.pressed & XINPUT_GAMEPAD_A) || in.diagnosticConfirm) {
-          if (in.pressed & XINPUT_GAMEPAD_A)
-            closedButtons |= (1u << 0);
-          applyQuickAction(quickState.action);
-          quickState.open = quickState.sticky = false;
-          quickState.chordConsumed = (in.buttons & quickMask) != 0;
-          quickState.heldAt = quickState.chordConsumed ? time : 0;
-        }
-      } else {
-        if (std::abs(quickY) < .35f)
-          quickState.stickNavArmed = true;
-        const bool upHeld = ((in.buttons & XINPUT_GAMEPAD_DPAD_UP) != 0) ||
-                            (quickState.stickNavArmed && quickY > .55f);
-        const bool downHeld = ((in.buttons & XINPUT_GAMEPAD_DPAD_DOWN) != 0) ||
-                              (quickState.stickNavArmed && quickY < -.55f);
-        if (quickState.navRepeat[0].update(upHeld, time, true))
-          quickState.hub.moveRow(-1);
-        if (quickState.navRepeat[1].update(downHeld, time, true))
-          quickState.hub.moveRow(1);
-        if ((in.pressed & XINPUT_GAMEPAD_A) || in.diagnosticConfirm)
-          executeDrivingShortcut(quickState.hub.activeShortcutIndex(), time);
-      }
+      if (std::abs(quickY) < .35f)
+        quickState.stickNavArmed = true;
+      const bool upHeld = ((in.buttons & XINPUT_GAMEPAD_DPAD_UP) != 0) ||
+                          (quickState.stickNavArmed && quickY > .55f);
+      const bool downHeld = ((in.buttons & XINPUT_GAMEPAD_DPAD_DOWN) != 0) ||
+                            (quickState.stickNavArmed && quickY < -.55f);
+      if (quickState.navRepeat[0].update(upHeld, time, true))
+        quickState.hub.moveRow(-1);
+      if (quickState.navRepeat[1].update(downHeld, time, true))
+        quickState.hub.moveRow(1);
+      if ((in.pressed & XINPUT_GAMEPAD_A) || in.diagnosticConfirm)
+        executeDrivingShortcut(quickState.hub.activeShortcutIndex(), time);
     }
   } else if (!modConflict && ((quickState.heldAt != 0 ? in.buttons : in.held) & quickMask)) {
     if (quickState.heldAt == 0) {
       quickState.heldAt = time;
       quickState.chordConsumed = false;
+      quickState.openedDuringHold = false;
     }
-    if (!quickState.sticky && (!quickState.open || quickState.hub.tab == 0)) {
-      const auto dpadPressed = in.pressed & dpad;
-      if (quickChordAllowed && dpadPressed) {
-        const int sc = resolveDrivingShortcutTrigger(
-            cfg.drivingShortcutsMode, cfg.drivingShortcuts, true, in.buttons & dpad, dpadPressed);
-        if (sc >= 0) {
-          executeDrivingShortcut(sc, time);
-          quickState.chordConsumed = true;
-          quickState.open = false;
-          quickState.action = QuickAction::None;
-        }
-      }
-      if (quickHubAllowed && !quickState.open && !quickState.chordConsumed &&
-          time - quickState.heldAt >= .28) {
-        quickState.open = true;
-        quickState.drain = ctrl.connected;
-        quickState.action = QuickAction::None;
-        quickState.hub.reset();
-        quickState.navRepeat[0] = {};
-        quickState.navRepeat[1] = {};
-        quickState.stickNavArmed = (quickY == 0);
+    const auto dpadPressed = in.pressed & dpad;
+    if (quickChordAllowed && dpadPressed) {
+      const int sc = resolveDrivingShortcutTrigger(
+          cfg.drivingShortcutsMode, cfg.drivingShortcuts, true, in.buttons & dpad, dpadPressed);
+      if (sc >= 0) {
+        executeDrivingShortcut(sc, time);
+        quickState.chordConsumed = true;
       }
     }
-    if (quickState.open) {
-      if (cfg.drivingShortcutsMode != DrivingShortcutMode::Off) {
-        if (in.pressed & XINPUT_GAMEPAD_LEFT_SHOULDER) {
-          quickState.hub.switchTab(-1);
-          quickState.sticky = quickState.hub.tab != 0;
-        }
-        if (in.pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) {
-          quickState.hub.switchTab(1);
-          quickState.sticky = quickState.hub.tab != 0;
-        }
-      }
-      if (quickState.hub.tab == 0) {
-        if (quickX == 0 && quickY == 0)
-          quickState.stickArmed = true;
-        if (quickState.stickArmed)
-          quickState.action = quickDirection(quickX, quickY);
-      } else {
-        if (std::abs(quickY) < .35f)
-          quickState.stickNavArmed = true;
-        const bool upHeld = ((in.buttons & XINPUT_GAMEPAD_DPAD_UP) != 0) ||
-                            (quickState.stickNavArmed && quickY > .55f);
-        const bool downHeld = ((in.buttons & XINPUT_GAMEPAD_DPAD_DOWN) != 0) ||
-                              (quickState.stickNavArmed && quickY < -.55f);
-        if (quickState.navRepeat[0].update(upHeld, time, true))
-          quickState.hub.moveRow(-1);
-        if (quickState.navRepeat[1].update(downHeld, time, true))
-          quickState.hub.moveRow(1);
-        if ((in.pressed & XINPUT_GAMEPAD_A) || in.diagnosticConfirm)
-          executeDrivingShortcut(quickState.hub.activeShortcutIndex(), time);
-        if (in.pressed & XINPUT_GAMEPAD_B) {
-          closedButtons |= (1u << 1);
-          quickState.open = quickState.sticky = false;
-          quickState.chordConsumed = true;
-        }
-      }
+    if (quickHubAllowed && !quickState.chordConsumed && time - quickState.heldAt >= .35) {
+      quickState.open = quickState.sticky = quickState.openedDuringHold = true;
+      quickState.drain = ctrl.connected;
+      quickState.hub.reset();
+      quickState.navRepeat[0] = {};
+      quickState.navRepeat[1] = {};
+      quickState.stickNavArmed = (quickY == 0);
     }
-  } else {
-    if (quickState.open && quickState.hub.tab == 0)
-      applyQuickAction(quickState.action);
+  } else if (quickState.heldAt != 0) {
+    if (!quickState.chordConsumed && quickHubAllowed && (time - quickState.heldAt) < .45) {
+      quickState.open = quickState.sticky = true;
+      quickState.openedDuringHold = false;
+      quickState.drain = ctrl.connected;
+      quickState.hub.reset();
+      quickState.navRepeat[0] = {};
+      quickState.navRepeat[1] = {};
+      quickState.stickNavArmed = (quickY == 0);
+    }
     quickState.heldAt = 0;
-    quickState.open = quickState.sticky = quickState.stickArmed = quickState.chordConsumed = false;
+    quickState.chordConsumed = false;
   }
   if (!quickState.open && !quickState.sticky && quickState.heldAt == 0 && !quickState.chordConsumed &&
       drivingShortcutAllowed && !secondaryModHeld) {

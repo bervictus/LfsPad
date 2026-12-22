@@ -1,8 +1,8 @@
 # LfsPad mimarisi
 
-[Ana Sayfa (TR)](README.md) · [Home (EN)](README.en.md)
+[Ana Sayfa (TR)](README.md) | [Home (EN)](README.en.md)
 
-LfsPad, Windows için 32 bit LFS **0.8C38** (`77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52`), **0.8C39** (`B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881`), **0.8C40** (`A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7`), **0.8C41** (`B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E`), **0.8C43** (`E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC`) ve **0.8C45** (`69708C8E191CCA1DA7C6EBD437BF90BE2659A48D9123A2243B02ACDF9ED14385`) ve **0.8D** (`B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) sürümlerini doğrulanmış profillerle destekler. Aşağıdaki örnek adresler 0.8C38 baz alınarak listelenmiştir; desteklenen sürümlerin RVA eşlemeleri `src/lfs_profile.hpp` dosyasında tutulur. Başka bir sürümde aynı adresler farklı kodu gösterebilir. Oyun EXE'si ve oyun varlıkları dağıtıma dahil değildir.
+LfsPad, Windows için 32 bit LFS **0.8C38** (`77606E57885FEC33CDDABDFD2271D2F181C65806C2D7EC0049654BD5487D8A52`), **0.8C39** (`B7E3BB23288C907F5060075BCDD9ACCF9B7BB26ED57AD76BBE3A3404DA76E881`), **0.8C40** (`A3E1C4F0E2A5343FE8DD008EB6B77BB967128CD1F2C4B63E8EC2A113901140E7`), **0.8C41** (`B592128078E33D30D3971EE1FA81A4BC613229312F1267D1096942A8E749923E`), **0.8C43** (`E5E85A95B9B735AF45A8CDDAB4273C9CDCA4868D47C1A17952362BC65D0D5EAC`), **0.8C45** (`69708C8E191CCA1DA7C6EBD437BF90BE2659A48D9123A2243B02ACDF9ED14385`) ve **0.8D** (`B6C35684C8E6719B61216B709D2E6F6761587B01ECA24F36C3401BF448D9994A`) sürümlerini doğrulanmış profillerle destekler. Aşağıdaki örnek adresler 0.8C38 sürümüne göredir; tüm desteklenen sürümlerin RVA eşlemeleri `src/lfs_profile.hpp` dosyasında tutulur. Oyun EXE'si ve oyun varlıkları pakette yer almaz.
 
 ## Yükleme ve çizim
 
@@ -92,19 +92,19 @@ Türkçe Q klavye Unicode giriş üretir. Metin/parola içeriği kopyalanmaz, ç
 `menu_nav.cpp`: LFS menü öğe tarayıcısı, anlık görünüm/etiket önbelleği, liste kaydırma ve garaj/renk/görüntüleyici denetimi.
 `hud.cpp`: kontrolcü simgeleri, köşe ipuçları, devir/vites/ABS/pit telemetri HUD'u ve 4 sekmeli hızlı merkez çizimleri.
 `keyboard.cpp`: Türkçe Q / English QWERTY ekran klavyesi.
-`settings_ui.cpp`: üç sütunlu yerel ayarlar içeriği (`paintNativeSettings()`, `paintNativeDisplayExtras()`, `paintNativeMiscExtras()`), tuş atamaları, sürüş kısayolları ve sürüş hissi/donanım alt görünümleri.
-`native_options.cpp`: desteklenen LFS sürümlerinin **Seçenekler → Kontroller** alt sekme çubuğuna `Gamepad` sekmesini, **Görünüm** ve **Diğer** sekmelerine çakışmasız ek satırları enjekte eder ve `WM_CLOSE`/çıkış sarmasını yönetir.
+`settings_ui.cpp`: 4 sekmeli yerel ayarlar arayüzü ve sağ bilgi/yardım paneli (`paintNativeSettings()`, `paintNativeDisplayExtras()`, `paintNativeMiscExtras()`), tuş atamaları, sürüş kısayolları ve hazır şablonlar.
+`native_options.cpp`: desteklenen LFS sürümlerinin **Seçenekler -> Kontroller** alt sekme çubuğuna `Gamepad` sekmesini, **Görünüm** ve **Diğer** sekmelerine ek satırları çakışmadan ekler ve `WM_CLOSE`/çıkış sarmasını yönetir.
 
 `controllers.cpp`, `controller_internal.hpp`: XInput ve SDL3 gamepad keşfi, yuva seçimi ve durum okuma.
 `controller_wgi.cpp`: dinamik `Windows.Gaming.Input` COM köprüsü (Xbox Impulse Triggers tetik titreşimi).
 `controller_haptics.cpp`: titreşim yönlendirme, SDL3 DualSense adaptif tetik efektleri, tetik titreşimi ve RGB LED yönetimi.
 `platform.cpp`, `dinput_hook.hpp`, `dinput_hook.cpp`: `dxgi.dll` yükleme zinciri, profil/AoB doğrulama, DXGI/InSim/OutSim kancaları ile ayrıştırılmış DirectInput8 veri biçimi, ayrık pedal, sanal tuş katmanı ve direksiyon şekillendirme kancaları.
 `insim.cpp`: süreç içi yerel durum bağlantısı (`IS_NPL` + `SMALL_AII` `ShowLights`).
-`tools/setup/LfsPadInstaller.cs`, `LfsPadSetup.cs`: sıfır PowerShell bağımlılıklı saf C# kurulum, güncelleme, kaldırma ve tanılama/onarım motoru.
+`tools/setup/LfsPadInstaller.cs`, `LfsPadSetup.cs`: PowerShell gerektirmeyen C# kurulum, güncelleme, kaldırma ve tanılama/onarım aracı.
 
 ## Kurulum betikleri
 
-Kurulum EXE’si tamamen kendi içindeki C# kurulum motorunu (`tools/setup/LfsPadInstaller.cs`) çalıştırır ve PowerShell'e ihtiyaç duymaz; oyun içi güncelleyici ve taşınabilir ZIP paketi ise aynı yedekleme, sürüm kontrolü ve `cfg.txt` OutSim kurulumunu PowerShell betikleriyle yürütür.
+Kurulum EXE'si kendi içindeki C# motorunu (`tools/setup/LfsPadInstaller.cs`) çalıştırır ve PowerShell gerektirmez. Oyun içi güncelleyici ve taşınabilir ZIP paketi ise aynı yedekleme, sürüm kontrolü ve `cfg.txt` OutSim kurulumunu PowerShell betikleriyle yapar.
 
 ZIP paketinde de aynı betikler bulunur. LFS kapalıyken paketi çıkardığın klasörde PowerShell aç.
 
@@ -125,7 +125,7 @@ Kurucu, eski kurulumları kayıtlı SHA-256 özetleriyle doğrular. Eski LfsPad 
 
 Oyun açıldığında veya kullanıcı elle denetim istediğinde oyun içi güncelleyici (`src/updater.cpp`), WinHTTP + TLS 1.2/1.3 ile GitHub sürüm bilgilerini doğrudan bellek içinde okur ve doğrular. Kullanıcı onayından sonra ayrı bir süreç (`addons/LfsPad/update/update.ps1 -Phase Install`), belirli sürümün Windows ZIP dosyasını indirip beklenen boyut ve SHA-256 özetini doğrular. Yalnızca beklenen DLL ve güncelleme betikleri çıkarılır. DLL’nin x86 biçimi doğrulandıktan sonra LFS’ye InSim üzerinden temiz kapanma isteği gönderilir. Kurulum kilidi altında DLL, güncelleme betikleri ve kurulum kaydı hep birlikte değiştirilir. İşlem ardından LFS’yi aynı klasörden yeniden açar.
 
-**Seçenekler → Diğer → Açılışta güncelleme** seçeneği `LfsPad.ini` içindeki `[General]` bölümüne kaydedilir. Oyun içi güncelleyici GitHub’daki `LfsPad-<sürüm>-win32.zip` dosyasını kullanır (eski paket adlarıyla da geriye dönük uyumludur).
+**Seçenekler -> Diğer -> Açılışta güncelleme** seçeneği `LfsPad.ini` içindeki `[General]` bölümüne kaydedilir. Oyun içi güncelleyici GitHub'daki `LfsPad-<sürüm>-win32.zip` dosyasını kullanır (eski paket adlarıyla da uyumludur).
 
 Yedekler oyun klasöründe `addons/LfsPad/backups` altında tutulur; güncellemeler özgün yedek klasörünü koruyarak son 3 `update-*` / `worker-*` / `repair-*` yedeğini saklar ve daha eskilerini temizler.
 

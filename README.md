@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg?v=1.1.2" alt="LfsPad - Native gamepad support for Live for Speed" width="100%" />
+<img src="docs/assets/banner.svg?v=1.1.2" alt="LfsPad - Gamepad support for Live for Speed" width="100%" />
 
-**English** · [Türkçe](#türkçe) · [Controls (EN)](CONTROLS.md) · [Kontroller (TR)](KONTROLLER.md)
+**English** | [Türkçe](docs/i18n/README.tr.md) | [Deutsch](docs/i18n/README.de.md) | [Français](docs/i18n/README.fr.md) | [Español](docs/i18n/README.es.md) | [Português (BR)](docs/i18n/README.pt-BR.md) | [Polski](docs/i18n/README.pl.md) | [Русский](docs/i18n/README.ru.md)
 
 <p>
   <a href="https://github.com/bervictus/LfsPad/releases/latest">
@@ -24,59 +24,58 @@
 
 # LfsPad
 
-LfsPad adds console-style controller support to **Live for Speed** (`0.8C38`–`0.8C45` + `0.8D`), covering every menu, the garage, Mods/Servers browsers, text input, and on-track driving. It loads directly with the game via `dxgi.dll`, integrates its controls, display, and updater settings straight into LFS's native **Options** tabs (**Controls → Gamepad**, **Display**, and **Misc**), and automatically steps out of the way whenever you touch your mouse or keyboard.
+LfsPad adds full gamepad support to **Live for Speed** (`0.8C38`-`0.8C45` and `0.8D`). It loads with the game as `dxgi.dll`, adds a **Gamepad** tab inside **Options -> Controls**, puts display, update, and language toggles under **Display** and **Misc**, and hides its menu overlay whenever you move the mouse or type on a keyboard.
+
+The interface and setup utility ship in 8 languages: **English, Türkçe, Deutsch, Français, Español, Português (BR), Polski, and Русский**. By default LfsPad follows LFS's language (`Language=auto`), and you can pick a fixed language under **Options -> Misc**.
 
 ---
 
-## Screenshots
+## Features
 
-<div align="center">
-  <img src="docs/assets/screenshot-settings.png" alt="LfsPad Options screen inside Live for Speed 0.8C43" width="96%" />
-  <br />
-  <sub><em>Native <strong>Options → Controls → Gamepad</strong> integration running inside LFS.</em></sub>
-  <br /><br />
-  <img src="docs/assets/screenshot-driving-feel.png" alt="Pedals and haptics subpage" width="48%" />
-  <img src="docs/assets/screenshot-keyboard.png" alt="Built-in Turkish Q / English QWERTY on-screen keyboard" width="48%" />
-  <br />
-  <sub><em><strong>Driving feel &amp; haptics</strong> (curves, Soft-ABS, triggers, LED) and the built-in <strong>on-screen keyboard</strong>.</em></sub>
-</div>
+### Menus, garage, and text input
+You can move through main menus, replays, server and mod lists, garage tabs, colours, and the 3D viewer with the D-pad or left stick. `LT` and `RT` page through long lists and adjust sliders faster (`Left`/`Right` adjusts sliders directly without entering them). Moving the right stick switches to a pointer that slows down over buttons (`R3` locks it on). Pressing `Y` jumps to the search box on Mods and Servers, and `Start` triggers the main confirm button on sub-screens.
 
----
+When you move the mouse or press a key, the focus box, corner prompts, pointer ring, and auto-opened keyboard hide right away without affecting driving. Moving the controller brings focus back to the item under the cursor.
 
-## What It Does
+The on-screen keyboard matches the active language (QWERTY, Turkish Q, German QWERTZ, French AZERTY, Spanish/Portuguese accented QWERTY, Polish QWERTY, and Russian ЙЦУКЕН). It opens automatically in standard text dialogs, chat (`T`), Mods Search/Author, and Servers Search, and docks above bottom-edge fields so it does not cover what you type.
 
-- **Full Menu & Garage Navigation:** Browse main screens, replays, multiplayer servers, the Mods grid, setups, car colours, and the 3D viewer with D-pad or left stick. Jump long lists with `LT` / `RT`, or tilt the right stick anytime for an instant precision cursor (`R3` locks/toggles).
-- **Automatic Mouse/Keyboard ↔ Gamepad Handoff:** Moving the mouse or typing on a real keyboard immediately hides the gamepad focus box, cursor ring, corner hints, and auto keyboard without disturbing driving. Touching the pad picks focus back up from whichever button you are pointing at.
-- **On-Screen Virtual Keyboard Everywhere:** Pops up automatically across all LFS text fields — standard modal dialogs, in-game chat (`T`), **Search / Author** in Mods, and **Search** in Multiplayer Servers (docking above bottom-edge boxes so it never covers what you type). Includes English QWERTY and Turkish Q layouts.
-- **Steering & Pedal Feel:** Speed-sensitive steering assist (*Balanced*, *Strong*, *Drift*) scaled to each car's wheelbase while keeping full parking lock, *Soft* / *Extra soft* steering curves, independent steering and trigger deadzones, throttle/brake response curves, optional **Soft-ABS** brake lockup assist, and one-click *Road / Formula / Drift / Raw* presets.
-- **Rumble, Trigger Haptics & RGB LED:** Engine, shift, tyre slip, lockup, and impact rumble via OutSim + InSim, plus **Xbox Impulse Triggers** (`Windows.Gaming.Input`) and **USB DualSense** adaptive trigger resistance + shift/pit/ABS lightbar LED.
-- **38 On-Track Shortcuts & Quick Hub:** Direct D-pad indicators and headlights, customizable Quick button + D-pad chord, customizable Secondary & Long-press DirectInput layers (`28` virtual combos for any LFS control), and a 4-tab sticky Quick Hub (`Back + LB/RB`) including LFS keyboard commands (`F9–F12`, HUD toggle, auto/manual gears, chat, votes) with `2x` confirmation and live light indicators.
-- **Safe Loader & Verified Updater:** Loads cleanly via `dxgi.dll` without interfering with `dinput8.dll` plugins, includes an AoB scanner fallback for future/unlisted LFS builds, and checks GitHub releases over HTTPS with SHA-256 verification.
+### Driving feel and haptics
+Steering assist (`Balanced`, `Strong`, `Drift`, or `Off`) scales with speed and each car's wheelbase while keeping full steering lock for parking. Steering curves (`Soft`, `Extra soft`), steering and trigger deadzones, separate throttle and brake curves, optional Soft-ABS lockup assist, and four presets (`Road / GT`, `Formula`, `Drift`, `Raw`) are available in the **Driving & Pedals** tab.
+
+Vibration reacts to RPM, shifts, tyre slip, lockups, and impacts using OutSim and InSim. Xbox One/Series controllers get Impulse Trigger rumble through `Windows.Gaming.Input`, and USB DualSense controllers get adaptive trigger resistance plus RPM/pit/ABS LED feedback.
+
+### Shortcuts and controller layers
+On track, the D-pad controls indicators and headlights by default. A customizable quick button plus D-pad runs four extra commands, and a short tap on `Back` (or holding without pressing D-pad) opens a sticky 4-tab Quick Hub (`Quick`, `Lights`, `View / HUD`, `Race & Pit`) with 38 LFS commands. Commands that interrupt a race (`enter_pits`, `reset_car`, `spectate`, votes) ask for a second press within 2 seconds.
+
+An optional secondary modifier (`LB`, `RB`, `L3`, `R3`, or `Back`) and a long-press layer add 28 virtual DirectInput buttons (16 secondary, 12 long-press) that can be bound in LFS's native Controls screen.
+
+### Loader and updates
+LfsPad loads as `dxgi.dll`, so it does not conflict with `dinput8.dll` plugins. On unlisted LFS builds, an AoB scanner looks for the native Options offsets; if they cannot be found, menu hooks stay off while driving and the pointer still work. Update checks run over HTTPS to GitHub and verify SHA-256 checksums before installing.
 
 ---
 
 ## Installation
 
-1. **Close LFS**, then download `LfsPad-1.1.2-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest) and run it.
-2. Pick **EN** or **TR** in the top-right corner if needed, and confirm your LFS folder (the one containing `LFS.exe`).
-3. Click **Install** (or **Update** if upgrading) and launch LFS. Your bindings and `LfsPad.ini` are preserved, and `OutSim` in `cfg.txt` is enabled automatically if off.
+1. Close LFS, download `LfsPad-1.1.2-setup.exe` from [GitHub Releases](https://github.com/bervictus/LfsPad/releases/latest), and run it.
+2. Pick your language at the top right if needed, then confirm your LFS folder (the one with `LFS.exe`).
+3. Click **Install** (or **Update**), then start LFS. Your existing `LfsPad.ini` and bindings are kept, and `OutSim` in `cfg.txt` is turned on if it is currently set to `0`.
 
 > [!NOTE]
-> **Windows SmartScreen:** Since LfsPad is an open-source release without a commercial code-signing certificate, Windows SmartScreen may show a prompt on first launch. Click **More info → Run anyway** (you can compare the `.exe` SHA-256 checksum on the release page first). LfsPad only uses local controller hooks and official InSim/OutSim telemetry.
+> **Windows SmartScreen:** Because LfsPad is not signed with a commercial certificate, SmartScreen may warn on first run. Click **More info -> Run anyway**, or verify the `.exe` SHA-256 checksum on the release page first.
 
 <details>
-<summary><strong>Separate Throttle (RT) and Brake (LT) axis setup</strong></summary>
+<summary><strong>Separate throttle (RT) and brake (LT) setup</strong></summary>
 
-1. In LFS **Options → Controls**, set throttle and brake axes to **separate**.
+1. In LFS **Options -> Controls**, set throttle and brake axes to **separate**.
 2. Open **Axes / FF**, assign throttle to **Slider 0** (`RT`) and brake to **Slider 1** (`LT`), and set both directions to normal.
-3. Pull both triggers together and confirm both bars move independently.
+3. Pull both triggers together to check that both bars move separately.
 
 </details>
 
 <details>
 <summary><strong>Manual ZIP install, uninstall, and remote InSim</strong></summary>
 
-With LFS closed, extract `LfsPad-<version>-win32.zip` and run PowerShell inside the extracted folder:
+With LFS closed, extract `LfsPad-<version>-win32.zip` and run PowerShell inside that folder:
 
 ```powershell
 # Install
@@ -85,11 +84,11 @@ With LFS closed, extract `LfsPad-<version>-win32.zip` and run PowerShell inside 
 # Update
 ./tools/install.ps1 -GameDirectory 'C:\LFS' -Update
 
-# Uninstall (preserves LfsPad.ini and existing plugins)
+# Uninstall (keeps LfsPad.ini and other plugins)
 ./tools/uninstall.ps1 -GameDirectory 'C:\LFS'
 ```
 
-By default LfsPad binds to `127.0.0.1` on the InSim port in your startup script. To allow another InSim client on your LAN, add `AllowRemoteInSim=1` under `[General]` in `LfsPad.ini` and restart LFS.
+By default LfsPad binds to `127.0.0.1` on the InSim port from your startup script. To let another InSim client on your LAN connect, add `AllowRemoteInSim=1` under `[General]` in `LfsPad.ini` and restart LFS.
 
 </details>
 
@@ -101,7 +100,7 @@ By default LfsPad binds to `127.0.0.1` on the InSim port in your startup script.
 ./tools/build-setup.ps1
 ```
 
-Build outputs and the setup `.exe` are written to `artifacts/`.
+Outputs and the setup executable are written to `artifacts/`.
 
 </details>
 
@@ -111,14 +110,14 @@ Build outputs and the setup `.exe` are written to `artifacts/`.
 
 | LFS Build | Status | Notes |
 |---|---|---|
-| **0.8C38 – 0.8C41, 0.8C43, 0.8C45, 0.8D** | Full support | Verified offsets for menus, garage, lists, and native Options |
-| **Other / newer builds** | AoB fallback | Signature scan locates native Options; safely disables hooks if unmatched while driving & pointer stay active |
+| **0.8C38 - 0.8C41, 0.8C43, 0.8C45, 0.8D** | Full support | Verified offsets for menus, garage, lists, and native Options |
+| **Other / newer builds** | AoB fallback | Scans for native Options; skips unmatched hooks while driving and pointer stay on |
 
 | Controller | Notes |
 |---|---|
-| **Xbox One / Series / 360 & XInput** | Plug & play over USB or wireless. Impulse Triggers work on Xbox One / Series over WGI. |
-| **DualSense / DualShock 4** | Supported over USB and Bluetooth; USB is required for adaptive triggers, RGB LED, and rumble. |
-| **Other SDL3 / DirectInput pads** | Supported via SDL3 / XInput mapping and USB adapters; controller notes covered in [CONTROLS.md](CONTROLS.md). |
+| **Xbox One / Series / 360 & XInput** | Plug and play over USB or wireless. Impulse Triggers work on Xbox One / Series via WGI. |
+| **DualSense / DualShock 4** | USB and Bluetooth supported. USB is needed for adaptive triggers, RGB LED, and rumble. |
+| **Other SDL3 / DirectInput pads** | Supported through SDL3 / XInput mapping and USB adapters; see [CONTROLS.md](CONTROLS.md). |
 
 ---
 
@@ -126,89 +125,18 @@ Build outputs and the setup `.exe` are written to `artifacts/`.
 
 | Action | Default | PlayStation |
 |---|---|---|
-| Navigate / Move focus | `D-pad` or `Left Stick` | `D-pad` or `Left Stick` |
+| Move focus | `D-pad` or `Left Stick` | `D-pad` or `Left Stick` |
 | Select / Back | `A` / `B` | `Cross` / `Circle` |
-| Switch tabs / List pages | `LB` / `RB` · Fast paging `LT` / `RT` | `L1` / `R1` · `L2` / `R2` |
-| Pause / Race menu | `Start` | `Options` |
-| Open LfsPad settings | `Options → Controls → Gamepad` sub-tab | `Options → Controls → Gamepad` |
-| Pointer mode | Tilt `Right Stick` (instant) or `R3` (lock) | `Right Stick` / `R3` |
-| On-screen keyboard | `Y` (auto-opens on text fields) | `Triangle` |
-| On-track signals & lights | `D-pad` (`←/→` signals, `↓` hazards, `↑` lights) | `D-pad` |
-| 38 LFS shortcuts Quick Hub | Hold `Back` + `D-pad` / `LB/RB` | `Share/Create` + `D-pad` / `L1/R1` |
-
-See **[CONTROLS.md](CONTROLS.md)** for custom bindings, telemetry HUD, steering assist tuning, and replay controls.
+| Tabs / List paging | `LB` / `RB`, fast paging `LT` / `RT` | `L1` / `R1`, `L2` / `R2` |
+| Pause / quick confirm | `Start` | `Options` |
+| LfsPad settings | `Options -> Controls -> Gamepad` | `Options -> Controls -> Gamepad` |
+| Pointer mode | Tilt `Right Stick`, or `R3` to lock | `Right Stick` / `R3` |
+| On-screen keyboard / Search | `Y` (opens automatically on text fields) | `Triangle` |
+| On-track lights & signals | `D-pad` (`Left/Right` signals, `Down` hazards, `Up` lights) | `D-pad` |
+| Quick Hub (38 shortcuts) | Tap `Back` to toggle, or hold `Back` + `D-pad` | `Share/Create` |
 
 ## Documentation
 
-[CONTROLS.md](CONTROLS.md) · [KONTROLLER.md](KONTROLLER.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [CHANGELOG.md](CHANGELOG.md) · [VALIDATION.md](VALIDATION.md) · [SECURITY.md](SECURITY.md) · [LICENSE](LICENSE)
+Controls guide: [EN](CONTROLS.md) | [TR](KONTROLLER.md) | [DE](docs/i18n/CONTROLS.de.md) | [FR](docs/i18n/CONTROLS.fr.md) | [ES](docs/i18n/CONTROLS.es.md) | [PT-BR](docs/i18n/CONTROLS.pt-BR.md) | [PL](docs/i18n/CONTROLS.pl.md) | [RU](docs/i18n/CONTROLS.ru.md)
 
----
-
-## Türkçe
-
-**LfsPad**, Live for Speed (`0.8C38`–`0.8C45` + `0.8D`) için oyun içi gamepad katmanıdır. Oyunla birlikte `dxgi.dll` üzerinden otomatik yüklenir; tüm ayarlarını doğrudan oyunun kendi **Seçenekler** sekmelerine (**Kontroller → Gamepad**, **Görünüm** ve **Diğer**) yerleştirip anında kaydeder ve fareye ya da klavyeye dokunduğun anda kendiliğinden geri çekilir.
-
-### Neler Sunuyor?
-
-- **Tam Menü ve Garaj Kontrolü:** Ana menüler, tekrarlar, çok oyunculu sunucular, Modlar ekranı, garaj ayarları/renkler ve 3B araç görüntüleyicide D-pad veya sol analogla gezinebilirsin. Uzun listelerde `LT` / `RT` sayfa atlar; sağ analoğu oynatınca düğme üstünde hassaslaşan imleç anında açılır (`R3` ile sabitlenebilir).
-- **Klavye/Fare ↔ Gamepad Otomatik Geçişi:** Menüde fareyi oynattığında veya klavyeden yazdığında yeşil odak çerçevesi, köşe ipuçları, imleç ve otomatik ekran klavyesi anında gizlenir (pistteki sürüş etkilenmez). Kola tekrar bastığında farenin altındaki düğmeden devam edersin.
-- **Tüm Yazı Alanlarında Sanal Klavye:** Standart pencereler (sürücü adı, plaka, kurulum kaydetme, şifre), oyun içi sohbet (`T`), Modlar (**Ara / Yazar**) ve Çoklu Oyuncu Sunucular (**Ara**) dahil tüm yazı alanlarında otomatik açılır; ekranın altındaki kutuları kapatmamak için alanın üstüne yerleşir. **Türkçe Q** ve **İngilizce QWERTY** düzenlerini içerir.
-- **Direksiyon Yardımı ve Pedal Hissiyatı:** Park manevralarında tam dönüşü korurken aracın dingil mesafesine göre çalışan *Dengeli / Güçlü / Drift* direksiyon yardımı, *Yumuşak / Çok yumuşak* direksiyon eğrileri, menüden ayrı direksiyon ve tetik ölü bölgeleri, gaz/fren eğrileri, **Soft-ABS (fren kilidi desteği)** ve tek tık *Yol / Formula / Drift / Ham* şablonları sunar.
-- **Titreşim, Tetik Geri Bildirimi ve RGB LED:** OutSim/InSim verisiyle motor devri, vites, kayma ve darbe titreşimi verir; **Xbox Impulse Triggers** (`Windows.Gaming.Input`) ve **USB DualSense** adaptif tetik direnci ile devir/pit/ABS LED desteğine sahiptir.
-- **38 Sürüş Kısayolu, Hızlı İşlem Merkezi ve İkincil/Uzun Basış Katmanı:** Pistte D-pad sinyal ve far kontrolü, `LB/RB` ile kilitlenebilir 4 sekmeli hızlı menüde 38 LFS komutu (LFS'nin `F9–F12`, HUD gizleme, oto/manuel vites, sohbet ve oylama komutları dahil), tüm LFS kontrolleri için özelleştirilebilir ikincil kombinasyon katmanı (`Örn. LB + Sağ analog ↑/↓`) ve uzun basış katmanı içerir.
-- **Temiz Yükleyici ve Güvenli Güncelleme:** `dxgi.dll` üzerinden yüklendiği için `dinput8.dll` eklentileriyle çakışmaz; listede olmayan yeni LFS sürümleri için imza taraması (AoB) uygular ve güncellemeleri GitHub üzerinden SHA-256 ile doğrular.
-
-### Kurulum
-
-1. **LFS'yi kapat** ve [Son Sürüm sayfasından](https://github.com/bervictus/LfsPad/releases/latest) `LfsPad-1.1.2-setup.exe` dosyasını indirip çalıştır.
-2. İstersen sağ üstten **TR** / **EN** dilini seç ve otomatik bulunan `LFS.exe` klasörünü doğrula.
-3. **Kur** (zaten yüklüyse **Güncelle**) butonuna basıp oyunu başlat. Tuş atamaların ve `LfsPad.ini` ayarların korunur; `cfg.txt` içindeki `OutSim` kapalıysa otomatik açılır.
-
-> [!NOTE]
-> **Windows SmartScreen Uyarısı:** Kurucu ticari bir kod imzası sertifikasına sahip olmadığı için Windows ilk çalıştırmada uyarı gösterebilir. **Ek bilgi → Yine de çalıştır** ile devam edebilir, dilersen sürüm sayfasındaki `SHA-256` özetini karşılaştırabilirsin. LfsPad yalnızca yerel kontrolcü kancaları ve resmi InSim/OutSim arayüzünü kullanır.
-
-<details>
-<summary><strong>Gaz (RT) ve Freni (LT) ayrı eksen olarak ayarlama</strong></summary>
-
-1. LFS içinde **Seçenekler → Kontroller** ekranında gaz ve fren eksenlerini **ayrı** seç.
-2. **Eksenler / FF** sayfasına geç; **Gaz** için **Kaydırıcı 0** (`RT`), **Fren** için **Kaydırıcı 1** (`LT`) atayıp ikisinin yönünü de **düz** yap.
-3. İki tetiği aynı anda sıktığında göstergelerin bağımsız hareket ettiğini doğrula.
-
-</details>
-
-<details>
-<summary><strong>ZIP ile elle kurulum, kaldırma ve uzaktan InSim</strong></summary>
-
-LFS kapalıyken `LfsPad-<sürüm>-win32.zip` arşivini çıkardığın klasörde PowerShell aç:
-
-```powershell
-# Kurulum
-./tools/install.ps1 -GameDirectory 'C:\LFS'
-
-# Güncelleme
-./tools/install.ps1 -GameDirectory 'C:\LFS' -Update
-
-# Kaldırma (LfsPad.ini ve diğer eklentiler korunur)
-./tools/uninstall.ps1 -GameDirectory 'C:\LFS'
-```
-
-LfsPad varsayılan olarak `127.0.0.1` üzerindeki InSim portuna bağlanır. Ağdaki başka bir InSim aracına da izin vermek için `LfsPad.ini` içinde `[General]` altına `AllowRemoteInSim=1` ekleyip oyunu yeniden başlatabilirsin.
-
-</details>
-
-### Temel Tuşlar
-
-| Eylem | Varsayılan Tuş | PlayStation |
-|---|---|---|
-| Gezinme | `D-pad` veya `Sol Analog` | `D-pad` veya `Sol Analog` |
-| Seç / Geri | `A` / `B` | `Çarpı` / `Daire` |
-| Sekme / Sayfa atlama | `LB` / `RB` · Listede hızlı sayfa `LT` / `RT` | `L1` / `R1` · `L2` / `R2` |
-| Durdurma / Yarış menüsü | `Start` | `Options` |
-| LfsPad Ayarları | `Seçenekler → Kontroller → Gamepad` alt sekmesi | `Seçenekler → Kontroller → Gamepad` |
-| Fare imleci | `Sağ Analog` oynat (anında) veya `R3` (kilitle) | `Sağ Analog` / `R3` |
-| Klavye/Fare ↔ Gamepad | Fare/klavyeyle gizlenir · kola basınca devam eder | Otomatik |
-| Sanal klavye (Türkçe Q) | `Y` (yazı alanlarında otomatik) | `Üçgen` |
-| Pistte sinyal ve far | `D-pad` (`←/→` sinyal, `↓` dörtlü, `↑` far) | `D-pad` |
-| 38 kısayol hızlı menüsü | `Back` + `D-pad` / `LB/RB` | `Share/Create` + `D-pad` / `L1/R1` |
-
-Tüm ayrıntılar için **[KONTROLLER.md](KONTROLLER.md)**, sürüm geçmişi için **[CHANGELOG.md](CHANGELOG.md)** ve test kayıtları için **[VALIDATION.md](VALIDATION.md)** belgelerine göz atabilirsin.
+Technical docs: [ARCHITECTURE.md](ARCHITECTURE.md) | [CHANGELOG.md](CHANGELOG.md) | [VALIDATION.md](VALIDATION.md) | [SECURITY.md](SECURITY.md) | [LICENSE](LICENSE)

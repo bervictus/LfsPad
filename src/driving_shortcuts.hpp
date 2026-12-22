@@ -42,7 +42,7 @@ inline constexpr std::array<DrivingShortcut, 38> drivingShortcuts{{
     {"head_beam", {"Kısa / Uzun far", "Low / high beam"}, "/light", "/light head low_high", DrivingShortcutCategory::Lights, false},
     {"fog_front", {"Ön sis farları", "Front fog lights"}, "/light", "/light ffog toggle", DrivingShortcutCategory::Lights, false},
     {"fog_rear", {"Arka sis farı", "Rear fog light"}, "/light", "/light rfog toggle", DrivingShortcutCategory::Lights, false},
-    {"head_flash", {"Selektör (far yak)", "Headlight flash"}, "Flash", "/light head high", DrivingShortcutCategory::Lights, false},
+    {"head_flash", {"Selektör", "Headlight flash"}, "Flash", "/light head high", DrivingShortcutCategory::Lights, false},
     {"head_side", {"Park lambaları", "Sidelights"}, "/light", "/light head side", DrivingShortcutCategory::Lights, false},
     {"extra_light", {"Ek ışık", "Extra light"}, "/light", "/light extra toggle", DrivingShortcutCategory::Lights, false},
     {"lights_off", {"Tüm ışıkları kapat", "All lights off"}, "/light", "/light all off", DrivingShortcutCategory::Lights, false},
@@ -54,13 +54,13 @@ inline constexpr std::array<DrivingShortcut, 38> drivingShortcuts{{
     {"pit_info", {"Pit talimatları", "Pit instructions"}, "F12", "/press f12", DrivingShortcutCategory::ViewHud, false},
     {"tyre_temp", {"Lastik sıcaklıkları", "Tyre temperatures"}, "F9", "/press f9", DrivingShortcutCategory::ViewHud, false},
     {"damage", {"Hasar göstergesi", "Damage display"}, "F10", "/press f10", DrivingShortcutCategory::ViewHud, false},
-    {"forces_view", {"Kuvvet görünümü", "Forces view"}, "F", "/press f", DrivingShortcutCategory::ViewHud, false},
-    {"suspension_view", {"Süspansiyon görünümü", "Suspension view"}, "Shift+L", "/shift l", DrivingShortcutCategory::ViewHud, false},
+    {"forces_view", {"Kuvvetler", "Forces view"}, "F", "/press f", DrivingShortcutCategory::ViewHud, false},
+    {"suspension_view", {"Süspansiyon", "Suspension view"}, "Shift+L", "/shift l", DrivingShortcutCategory::ViewHud, false},
     {"names", {"Sürücü isimleri", "Driver names"}, "N", "/press n", DrivingShortcutCategory::ViewHud, false},
     {"race_positions", {"Sıralama paneli", "Race positions"}, "Ctrl+Tab", "/ctrl tab", DrivingShortcutCategory::ViewHud, false},
-    {"hud_toggle", {"Tüm HUD gizle/göster", "Toggle all HUD"}, "Shift+F", "/shift f", DrivingShortcutCategory::ViewHud, false},
+    {"hud_toggle", {"HUD gizle / göster", "Toggle HUD"}, "Shift+F", "/shift f", DrivingShortcutCategory::ViewHud, false},
     {"free_view", {"Serbest kamera", "Free view"}, "Shift+U", "/shift u", DrivingShortcutCategory::ViewHud, false},
-    {"screenshot", {"Ekran görüntüsü", "Save screenshot"}, "Ctrl+S", "/ctrl s", DrivingShortcutCategory::ViewHud, false},
+    {"screenshot", {"Ekran görüntüsü", "Screenshot"}, "Ctrl+S", "/ctrl s", DrivingShortcutCategory::ViewHud, false},
 
     // Race & Pit (25..37)
     {"pit_limiter", {"Pit hız sınırlayıcı", "Pit speed limiter"}, "L", "/press l", DrivingShortcutCategory::RaceSystem, false},
@@ -227,29 +227,39 @@ inline std::uint16_t secondaryDpadMaskFilter(bool sharedButton, bool onTrackShor
   return keep;
 }
 
+// Camera, Mirror, Pit info, Headlights, Hazards, Ignition, Pit limiter, Auto/manual gears
+inline constexpr std::array<int, 8> quickHubFavorites{12, 13, 15, 4, 2, 26, 25, 27};
+
 struct QuickHubState {
-  static constexpr int tabCount = 4; // 0: Quick stick, 1: Lights, 2: View/HUD, 3: Race
+  static constexpr int tabCount = 4; // 0: Favorites, 1: Lights, 2: View/HUD, 3: Race
   int tab = 0;
-  std::array<int, 3> row{0, 0, 0};
+  std::array<int, 4> row{0, 0, 0, 0};
 
   void reset() { tab = 0; }
+
+  int rowCount() const {
+    return tab == 0 ? int(quickHubFavorites.size())
+                    : drivingShortcutCategories[tab - 1].count;
+  }
 
   void switchTab(int step) {
     tab = ((tab + step) % tabCount + tabCount) % tabCount;
   }
 
   void moveRow(int step) {
-    if (tab <= 0 || tab > 3 || !step)
+    if (tab < 0 || tab >= tabCount || !step)
       return;
-    const int count = drivingShortcutCategories[tab - 1].count;
-    row[tab - 1] = ((row[tab - 1] + step) % count + count) % count;
+    const int count = rowCount();
+    row[tab] = ((row[tab] + step) % count + count) % count;
   }
 
   int activeShortcutIndex() const {
-    if (tab <= 0 || tab > 3)
+    if (tab == 0)
+      return quickHubFavorites[std::clamp(row[0], 0, int(quickHubFavorites.size()) - 1)];
+    if (tab < 0 || tab >= tabCount)
       return drivingShortcutNone;
     const auto &cat = drivingShortcutCategories[tab - 1];
-    const int clamped = std::clamp(row[tab - 1], 0, cat.count - 1);
+    const int clamped = std::clamp(row[tab], 0, cat.count - 1);
     return cat.first + clamped;
   }
 };

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -9,6 +9,529 @@ using System.Text.RegularExpressions;
 
 namespace LfsPadSetup
 {
+    public static class SetupLocale
+    {
+        public static readonly string[] SupportedCodes = new[] { "en", "tr", "de", "fr", "es", "pt-BR", "pl", "ru" };
+        public static readonly string[] ComboLabels = new[] { "EN", "TR", "DE", "FR", "ES", "PT", "PL", "RU" };
+
+        private static readonly Dictionary<string, string[]> Table = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            // Order: EN, TR, DE, FR, ES, PT-BR, PL, RU
+            { "already_open", new[] {
+                "LfsPad Setup is already open.",
+                "Bir LfsPad kurulum penceresi zaten açık.",
+                "LfsPad-Setup ist bereits geöffnet.",
+                "L'installation de LfsPad est déjà ouverte.",
+                "El instalador de LfsPad ya está abierto.",
+                "O instalador do LfsPad já está aberto.",
+                "Instalator LfsPad jest już otwarty.",
+                "Установщик LfsPad уже открыт." } },
+            { "window_title", new[] {
+                "LfsPad Setup", "LfsPad Kurulumu", "LfsPad-Setup", "Installation LfsPad",
+                "Instalación de LfsPad", "Instalação do LfsPad", "Instalator LfsPad", "Установка LfsPad" } },
+            { "header_sub", new[] {
+                "Gamepad support for Live for Speed ({0})",
+                "Live for Speed gamepad desteği ({0})",
+                "Gamepad-Support für Live for Speed ({0})",
+                "Support manette pour Live for Speed ({0})",
+                "Soporte de mando para Live for Speed ({0})",
+                "Suporte a controle para Live for Speed ({0})",
+                "Obsługa pada dla Live for Speed ({0})",
+                "Поддержка геймпадов для Live for Speed ({0})" } },
+            { "pick_folder", new[] {
+                "Choose the folder containing LFS.exe",
+                "LFS.exe dosyasının bulunduğu klasörü seçin",
+                "Ordner mit LFS.exe auswählen",
+                "Choisissez le dossier contenant LFS.exe",
+                "Elige la carpeta que contiene LFS.exe",
+                "Escolha a pasta que contém LFS.exe",
+                "Wybierz folder zawierający LFS.exe",
+                "Выберите папку с LFS.exe" } },
+            { "folder_label", new[] {
+                "Game folder (LFS.exe):", "Oyun klasörü (LFS.exe):", "Spielordner (LFS.exe):",
+                "Dossier du jeu (LFS.exe) :", "Carpeta del juego (LFS.exe):", "Pasta do jogo (LFS.exe):",
+                "Folder gry (LFS.exe):", "Папка игры (LFS.exe):" } },
+            { "browse", new[] {
+                "Browse…", "Göz at…", "Durchsuchen…", "Parcourir…",
+                "Examinar…", "Procurar…", "Przeglądaj…", "Обзор…" } },
+            { "running_banner", new[] {
+                "Live for Speed is running. Close it before continuing.",
+                "Live for Speed açık. Devam etmeden önce kapatın.",
+                "Live for Speed läuft. Vor dem Fortfahren schließen.",
+                "Live for Speed est lancé. Fermez-le avant de continuer.",
+                "Live for Speed está abierto. Ciérralo antes de continuar.",
+                "Live for Speed está aberto. Feche antes de continuar.",
+                "Live for Speed jest uruchomiony. Zamknij grę.",
+                "Live for Speed запущена. Закройте игру." } },
+            { "checking_build", new[] {
+                "Checking LFS.exe build…", "LFS.exe sürümü kontrol ediliyor…",
+                "LFS.exe-Version wird geprüft…", "Vérification de LFS.exe…",
+                "Comprobando versión de LFS.exe…", "Verificando versão do LFS.exe…",
+                "Sprawdzanie wersji LFS.exe…", "Проверка версии LFS.exe…" } },
+            { "status_update", new[] {
+                "Found LFS {0}. Existing installation can be updated.",
+                "LFS {0} bulundu. Mevcut kurulum güncellenebilir.",
+                "LFS {0} gefunden. Installation kann aktualisiert werden.",
+                "LFS {0} trouvé. L'installation peut être mise à jour.",
+                "LFS {0} encontrado. La instalación puede actualizarse.",
+                "LFS {0} encontrado. A instalação pode ser atualizada.",
+                "Znaleziono LFS {0}. Można zaktualizować.",
+                "Найдена LFS {0}. Можно обновить." } },
+            { "status_auto", new[] {
+                "Found LFS {0} automatically. Ready to install.",
+                "LFS {0} otomatik bulundu. Kuruluma hazır.",
+                "LFS {0} automatisch gefunden. Bereit zur Installation.",
+                "LFS {0} détecté automatiquement. Prêt à installer.",
+                "LFS {0} detectado automáticamente. Listo para instalar.",
+                "LFS {0} detectado automaticamente. Pronto para instalar.",
+                "Automatycznie znaleziono LFS {0}. Gotowe do instalacji.",
+                "LFS {0} найдена автоматически. Готово к установке." } },
+            { "status_ready", new[] {
+                "Found LFS {0}. Ready to install.",
+                "LFS {0} bulundu. Kuruluma hazır.",
+                "LFS {0} gefunden. Bereit zur Installation.",
+                "LFS {0} trouvé. Prêt à installer.",
+                "LFS {0} encontrado. Listo para instalar.",
+                "LFS {0} encontrado. Pronto para instalar.",
+                "Znaleziono LFS {0}. Gotowe do instalacji.",
+                "Найдена LFS {0}. Готово к установке." } },
+            { "status_unsupported", new[] {
+                "Unsupported LFS.exe build. Supported: {0}.",
+                "Desteklenmeyen LFS.exe sürümü. Desteklenenler: {0}.",
+                "Nicht unterstützte LFS.exe. Unterstützt: {0}.",
+                "Version LFS.exe non supportée. Supportées : {0}.",
+                "Versión LFS.exe no soportada. Soportadas: {0}.",
+                "Versão LFS.exe não suportada. Suportadas: {0}.",
+                "Nieobsługiwana wersja LFS.exe. Obsługiwane: {0}.",
+                "Неподдерживаемая версия LFS.exe. Поддержка: {0}." } },
+            { "searching", new[] {
+                "Searching for Live for Speed…", "Live for Speed klasörü aranıyor…",
+                "Live for Speed wird gesucht…", "Recherche de Live for Speed…",
+                "Buscando Live for Speed…", "Procurando Live for Speed…",
+                "Szukanie Live for Speed…", "Поиск Live for Speed…" } },
+            { "select_hint", new[] {
+                "Select the folder containing LFS.exe (e.g. C:\\LFS).",
+                "LFS.exe dosyasının bulunduğu klasörü seçin (ör. C:\\LFS).",
+                "Ordner mit LFS.exe wählen (z. B. C:\\LFS).",
+                "Sélectionnez le dossier de LFS.exe (ex. C:\\LFS).",
+                "Elige la carpeta de LFS.exe (ej. C:\\LFS).",
+                "Selecione a pasta do LFS.exe (ex.: C:\\LFS).",
+                "Wybierz folder z LFS.exe (np. C:\\LFS).",
+                "Выберите папку с LFS.exe (напр. C:\\LFS)." } },
+            { "summary_update_title", new[] {
+                "What will be updated:", "Güncellemede yapılacaklar:",
+                "Was aktualisiert wird:", "Ce qui sera mis à jour :",
+                "Qué se actualizará:", "O que será atualizado:",
+                "Co zostanie zaktualizowane:", "Что будет обновлено:" } },
+            { "summary_install_title", new[] {
+                "What will be installed:", "Kurulumda yapılacaklar:",
+                "Was installiert wird:", "Ce qui sera installé :",
+                "Qué se instalará:", "O que será instalado:",
+                "Co zostanie zainstalowane:", "Что будет установлено:" } },
+            { "summary_update_body", new[] {
+                "• Updates dxgi.dll (keeps your existing settings)\r\n• Sets up autoexec.lfs (/insim) and cfg.txt (OutSim) if needed\r\n• Backs up previous files under addons\\LfsPad\\backups",
+                "• dxgi.dll güncellenir (mevcut ayarlarınız korunur)\r\n• Gerekirse autoexec.lfs (/insim) ve cfg.txt (OutSim) düzenlenir\r\n• Önceki dosyalar addons\\LfsPad\\backups içine yedeklenir",
+                "• Aktualisiert dxgi.dll (Einstellungen bleiben erhalten)\r\n• Richtet autoexec.lfs (/insim) und cfg.txt (OutSim) ein\r\n• Sichert alte Dateien unter addons\\LfsPad\\backups",
+                "• Met à jour dxgi.dll (paramètres conservés)\r\n• Configure autoexec.lfs (/insim) et cfg.txt (OutSim)\r\n• Sauvegarde dans addons\\LfsPad\\backups",
+                "• Actualiza dxgi.dll (mantiene tus ajustes)\r\n• Configura autoexec.lfs (/insim) y cfg.txt (OutSim)\r\n• Crea copia en addons\\LfsPad\\backups",
+                "• Atualiza dxgi.dll (mantém suas configurações)\r\n• Configura autoexec.lfs (/insim) e cfg.txt (OutSim)\r\n• Faz backup em addons\\LfsPad\\backups",
+                "• Aktualizuje dxgi.dll (ustawienia zostają)\r\n• Konfiguruje autoexec.lfs (/insim) i cfg.txt (OutSim)\r\n• Tworzy kopię w addons\\LfsPad\\backups",
+                "• Обновляет dxgi.dll (настройки сохраняются)\r\n• Настраивает autoexec.lfs (/insim) и cfg.txt (OutSim)\r\n• Резервная копия в addons\\LfsPad\\backups" } },
+            { "summary_install_body", new[] {
+                "• Copies dxgi.dll and default LfsPad.ini to the game folder\r\n• Sets up data\\script\\autoexec.lfs (/insim) and cfg.txt (OutSim Mode 2)\r\n• Backs up changed files so you can uninstall later",
+                "• dxgi.dll ve varsayılan LfsPad.ini oyun klasörüne kopyalanır\r\n• data\\script\\autoexec.lfs (/insim) ve cfg.txt (OutSim Mode 2) ayarlanır\r\n• Değişen dosyalar yedeklenir; istediğiniz zaman kaldırabilirsiniz",
+                "• Kopiert dxgi.dll und LfsPad.ini in den Spielordner\r\n• Richtet autoexec.lfs (/insim) und cfg.txt (OutSim Mode 2) ein\r\n• Sichert geänderte Dateien zur späteren Deinstallation",
+                "• Copie dxgi.dll et LfsPad.ini dans le jeu\r\n• Configure autoexec.lfs (/insim) et cfg.txt (OutSim Mode 2)\r\n• Sauvegarde les fichiers modifiés",
+                "• Copia dxgi.dll y LfsPad.ini en el juego\r\n• Configura autoexec.lfs (/insim) y cfg.txt (OutSim Mode 2)\r\n• Guarda copia de los archivos modificados",
+                "• Copia dxgi.dll e LfsPad.ini para o jogo\r\n• Configura autoexec.lfs (/insim) e cfg.txt (OutSim Mode 2)\r\n• Faz backup dos arquivos alterados",
+                "• Kopiuje dxgi.dll i LfsPad.ini do folderu gry\r\n• Konfiguruje autoexec.lfs (/insim) i cfg.txt (OutSim Mode 2)\r\n• Zapisuje kopię zmienionych plików",
+                "• Копирует dxgi.dll и LfsPad.ini в папку игры\r\n• Настраивает autoexec.lfs (/insim) и cfg.txt (OutSim Mode 2)\r\n• Сохраняет копии изменённых файлов" } },
+            { "folder_prefix", new[] {
+                "Folder: ", "Klasör: ", "Ordner: ", "Dossier : ",
+                "Carpeta: ", "Pasta: ", "Folder: ", "Папка: " } },
+            { "done_uninstalled", new[] {
+                "LfsPad uninstalled", "LfsPad kaldırıldı", "LfsPad deinstalliert", "LfsPad désinstallé",
+                "LfsPad desinstalado", "LfsPad desinstalado", "LfsPad odinstalowany", "LfsPad удалён" } },
+            { "done_current", new[] {
+                "LfsPad is already up to date", "LfsPad zaten güncel", "LfsPad ist aktuell", "LfsPad est déjà à jour",
+                "LfsPad ya está al día", "LfsPad já está atualizado", "LfsPad jest już aktualny", "LfsPad уже обновлён" } },
+            { "done_updated", new[] {
+                "LfsPad updated", "LfsPad güncellendi", "LfsPad aktualisiert", "LfsPad mis à jour",
+                "LfsPad actualizado", "LfsPad atualizado", "LfsPad zaktualizowany", "LfsPad обновлён" } },
+            { "done_installed", new[] {
+                "LfsPad installed", "LfsPad kuruldu", "LfsPad installiert", "LfsPad installé",
+                "LfsPad instalado", "LfsPad instalado", "LfsPad zainstalowany", "LfsPad установлен" } },
+            { "done_hint_uninstall", new[] {
+                "Backed-up files were restored. You can reinstall anytime with this setup.",
+                "Yedeklenen dosyalar geri yüklendi. İsterseniz bu araçla yeniden kurabilirsiniz.",
+                "Gesicherte Dateien wurden wiederhergestellt.",
+                "Les fichiers sauvegardés ont été restaurés.",
+                "Se restauraron los archivos de copia de seguridad.",
+                "Os arquivos de backup foram restaurados.",
+                "Przywrócono pliki z kopii zapasowej.",
+                "Резервные копии файлов восстановлены." } },
+            { "done_hint_install", new[] {
+                "Open Options -> Controls -> Gamepad in Live for Speed. Display and language options are under Display and Misc.",
+                "LFS açıldığında Seçenekler -> Kontroller -> Gamepad sekmesinden ayarları yapabilirsiniz. Ek ayarlar Görünüm ve Diğer sekmelerindedir.",
+                "Öffnen Sie Optionen -> Steuerung -> Gamepad in LFS. Anzeige und Sprache unter Anzeige/Sonstige.",
+                "Ouvrez Options -> Contrôles -> Gamepad dans LFS. Affichage et langue dans Affichage/Divers.",
+                "Abre Opciones -> Controles -> Gamepad en LFS. Pantalla e idioma en Pantalla y Otros.",
+                "Abra Opções -> Controles -> Gamepad no LFS. Tela e idioma em Tela e Diversos.",
+                "Otwórz Opcje -> Sterowanie -> Gamepad w LFS. Język i HUD są w Ekran i Różne.",
+                "Откройте Настройки -> Управление -> Gamepad в LFS. Язык и HUD в Экран и Прочее." } },
+            { "launch_check", new[] {
+                "Launch Live for Speed on exit", "Kapatırken Live for Speed'i başlat",
+                "Live for Speed beim Beenden starten", "Lancer Live for Speed à la fermeture",
+                "Abrir Live for Speed al salir", "Abrir Live for Speed ao sair",
+                "Uruchom Live for Speed po zamknięciu", "Запустить Live for Speed после закрытия" } },
+            { "link_diag", new[] {
+                "Diagnose / Repair", "Tanılama / Onar", "Diagnose / Reparieren", "Diagnostic / Réparer",
+                "Diagnóstico / Reparar", "Diagnóstico / Reparar", "Diagnostyka / Napraw", "Диагностика / Ремонт" } },
+            { "link_uninstall", new[] {
+                "Uninstall", "Kaldır", "Deinstallieren", "Désinstaller",
+                "Desinstalar", "Desinstalar", "Odinstaluj", "Удалить" } },
+            { "link_licenses", new[] {
+                "Licenses", "Lisanslar", "Lizenzen", "Licences",
+                "Licencias", "Licenças", "Licencje", "Лицензии" } },
+            { "btn_close", new[] {
+                "Close", "Kapat", "Schließen", "Fermer", "Cerrar", "Fechar", "Zamknij", "Закрыть" } },
+            { "btn_finish", new[] {
+                "Finish", "Bitir", "Fertig", "Terminer", "Finalizar", "Concluir", "Zakończ", "Готово" } },
+            { "btn_update", new[] {
+                "Update", "Güncelle", "Aktualisieren", "Mettre à jour",
+                "Actualizar", "Atualizar", "Aktualizuj", "Обновить" } },
+            { "btn_install", new[] {
+                "Install", "Kur", "Installieren", "Installer", "Instalar", "Instalar", "Zainstaluj", "Установить" } },
+            { "err_no_lfs", new[] {
+                "LFS.exe was not found in the selected folder.",
+                "Seçilen klasörde LFS.exe bulunamadı.",
+                "LFS.exe wurde im gewählten Ordner nicht gefunden.",
+                "LFS.exe introuvable dans ce dossier.",
+                "No se encontró LFS.exe en esta carpeta.",
+                "LFS.exe não encontrado nesta pasta.",
+                "Nie znaleziono LFS.exe w tym folderze.",
+                "LFS.exe не найден в выбранной папке." } },
+            { "err_unsupported_build", new[] {
+                "Unsupported LFS build. Supported builds: {0}.",
+                "Bu klasörde desteklenmeyen bir LFS sürümü var. Desteklenen sürümler: {0}.",
+                "Nicht unterstützte LFS-Version. Unterstützt: {0}.",
+                "Version LFS non supportée. Supportées : {0}.",
+                "Versión de LFS no soportada. Soportadas: {0}.",
+                "Versão do LFS não suportada. Suportadas: {0}.",
+                "Nieobsługiwana wersja LFS. Obsługiwane: {0}.",
+                "Неподдерживаемая версия LFS. Поддержка: {0}." } },
+            { "err_running", new[] {
+                "Close Live for Speed before continuing.",
+                "Live for Speed açık. Oyunu kapatıp tekrar deneyin.",
+                "Schließen Sie Live for Speed zuerst.",
+                "Fermez Live for Speed avant de continuer.",
+                "Cierra Live for Speed antes de continuar.",
+                "Feche o Live for Speed antes de continuar.",
+                "Zamknij Live for Speed przed kontynuowaniem.",
+                "Закройте Live for Speed перед продолжением." } },
+            { "confirm_uninstall", new[] {
+                "Uninstall LfsPad from this folder?",
+                "Bu klasördeki LfsPad kaldırılsın mı?",
+                "LfsPad aus diesem Ordner entfernen?",
+                "Désinstaller LfsPad de ce dossier ?",
+                "¿Desinstalar LfsPad de esta carpeta?",
+                "Desinstalar o LfsPad desta pasta?",
+                "Odinstalować LfsPad z tego folderu?",
+                "Удалить LfsPad из этой папки?" } },
+            { "work_uninstall", new[] {
+                "Uninstalling LfsPad…", "LfsPad kaldırılıyor…", "LfsPad wird entfernt…", "Désinstallation de LfsPad…",
+                "Desinstalando LfsPad…", "Desinstalando LfsPad…", "Odinstalowywanie LfsPad…", "Удаление LfsPad…" } },
+            { "work_update", new[] {
+                "Updating LfsPad…", "LfsPad güncelleniyor…", "LfsPad wird aktualisiert…", "Mise à jour de LfsPad…",
+                "Actualizando LfsPad…", "Atualizando LfsPad…", "Aktualizacja LfsPad…", "Обновление LfsPad…" } },
+            { "work_install", new[] {
+                "Installing LfsPad…", "LfsPad kuruluyor…", "LfsPad wird installiert…", "Installation de LfsPad…",
+                "Instalando LfsPad…", "Instalando LfsPad…", "Instalacja LfsPad…", "Установка LfsPad…" } },
+            { "err_incomplete", new[] {
+                "The setup file is incomplete. Download it again.",
+                "Kurulum dosyası eksik. EXE dosyasını yeniden indirin.",
+                "Die Setup-Datei ist unvollständig. Bitte erneut laden.",
+                "Fichier d'installation incomplet. Téléchargez-le à nouveau.",
+                "El instalador está incompleto. Descárgalo de nuevo.",
+                "O instalador está incompleto. Baixe novamente.",
+                "Plik instalatora jest niekompletny. Pobierz ponownie.",
+                "Файл установщика повреждён. Скачайте его снова." } },
+            { "licenses_title", new[] {
+                "Third-party licenses", "Üçüncü taraf lisansları", "Drittanbieter-Lizenzen", "Licences tierces",
+                "Licencias de terceros", "Licenças de terceiros", "Licencje zewnętrzne", "Сторонние лицензии" } },
+            { "diag_title", new[] {
+                "LfsPad Diagnostics & Repair", "LfsPad Tanılama ve Onarım",
+                "LfsPad Diagnose & Reparatur", "Diagnostic & réparation LfsPad",
+                "Diagnóstico y reparación LfsPad", "Diagnóstico e reparo LfsPad",
+                "Diagnostyka i naprawa LfsPad", "Диагностика и ремонт LfsPad" } },
+            { "diag_running", new[] {
+                "Live for Speed is running. Close it to repair.",
+                "Live for Speed açık. Onarım için oyunu kapatın.",
+                "Live for Speed läuft. Zum Reparieren schließen.",
+                "Live for Speed est lancé. Fermez-le pour réparer.",
+                "Live for Speed está abierto. Ciérralo para reparar.",
+                "Live for Speed está aberto. Feche para reparar.",
+                "Live for Speed jest uruchomiony. Zamknij, aby naprawić.",
+                "Live for Speed запущена. Закройте для ремонта." } },
+            { "diag_repair_btn", new[] {
+                "Repair Installation", "Kurulumu Onar", "Installation reparieren", "Réparer l'installation",
+                "Reparar instalación", "Reparar instalação", "Napraw instalację", "Починить установку" } },
+            { "diag_open_log", new[] {
+                "Open Log", "Günlüğü Aç", "Log öffnen", "Ouvrir le journal",
+                "Abrir registro", "Abrir log", "Otwórz log", "Открыть лог" } },
+            { "diag_open_folder", new[] {
+                "Open Folder", "Klasörü Aç", "Ordner öffnen", "Ouvrir le dossier",
+                "Abrir carpeta", "Abrir pasta", "Otwórz folder", "Открыть папку" } },
+            { "err_invalid_path", new[] {
+                "The game folder path is invalid.", "Oyun klasörünün yolu geçersiz.",
+                "Der Spielpfad ist ungültig.", "Chemin du jeu invalide.",
+                "La ruta del juego no es válida.", "O caminho da pasta é inválido.",
+                "Ścieżka folderu gry jest nieprawidłowa.", "Неверный путь к папке игры." } },
+            { "err_no_dir", new[] {
+                "LFS directory not found.", "LFS klasörü bulunamadı.",
+                "LFS-Ordner nicht gefunden.", "Dossier LFS introuvable.",
+                "Carpeta de LFS no encontrada.", "Pasta do LFS não encontrada.",
+                "Nie znaleziono folderu LFS.", "Папка LFS не найдена." } },
+            { "err_bad_insim", new[] {
+                "The InSim port in autoexec.lfs is invalid. Use a port from 1 to 65535 after /insim.",
+                "autoexec.lfs dosyasındaki InSim portu geçersiz. /insim komutunda 1 ile 65535 arasında bir port kullanın.",
+                "Ungültiger InSim-Port in autoexec.lfs (1-65535).",
+                "Port InSim invalide dans autoexec.lfs (1-65535).",
+                "Puerto InSim inválido en autoexec.lfs (1-65535).",
+                "Porta InSim inválida em autoexec.lfs (1-65535).",
+                "Nieprawidłowy port InSim w autoexec.lfs (1-65535).",
+                "Неверный порт InSim в autoexec.lfs (1-65535)." } },
+            { "err_other_dxgi", new[] {
+                "Another dxgi.dll is already installed in the game folder.",
+                "Oyun klasöründe başka bir moda ait dxgi.dll var. Kurulum bu dosyayı değiştirmedi.",
+                "Eine andere dxgi.dll ist bereits vorhanden.",
+                "Une autre dxgi.dll existe déjà dans le dossier.",
+                "Ya existe otra dxgi.dll en la carpeta.",
+                "Já existe outra dxgi.dll na pasta.",
+                "W folderze jest już inny plik dxgi.dll.",
+                "В папке уже есть другой файл dxgi.dll." } },
+            { "res_already", new[] {
+                "This version is already installed.", "Bu LfsPad sürümü zaten kurulu.",
+                "Diese Version ist bereits installiert.", "Cette version est déjà installée.",
+                "Esta versión ya está instalada.", "Esta versão já está instalada.",
+                "Ta wersja jest już zainstalowana.", "Эта версия уже установлена." } },
+            { "res_repaired", new[] {
+                "LfsPad installation repaired. You can start LFS.",
+                "LfsPad kurulumu onarıldı. LFS'yi açabilirsiniz.",
+                "LfsPad repariert. Sie können LFS starten.",
+                "LfsPad réparé. Vous pouvez lancer LFS.",
+                "LfsPad reparado. Ya puedes abrir LFS.",
+                "LfsPad reparado. Você pode abrir o LFS.",
+                "Naprawiono LfsPad. Możesz uruchomić LFS.",
+                "LfsPad восстановлен. Можно запускать LFS." } },
+            { "res_updated", new[] {
+                "LfsPad has been updated. You can start LFS.",
+                "LfsPad güncellendi. LFS'yi açabilirsiniz.",
+                "LfsPad aktualisiert. Sie können LFS starten.",
+                "LfsPad mis à jour. Vous pouvez lancer LFS.",
+                "LfsPad actualizado. Ya puedes abrir LFS.",
+                "LfsPad atualizado. Você pode abrir o LFS.",
+                "Zaktualizowano LfsPad. Możesz uruchomić LFS.",
+                "LfsPad обновлён. Можно запускать LFS." } },
+            { "res_installed", new[] {
+                "LfsPad is installed. You can start LFS.",
+                "LfsPad kuruldu. LFS'yi açabilirsiniz.",
+                "LfsPad installiert. Sie können LFS starten.",
+                "LfsPad installé. Vous pouvez lancer LFS.",
+                "LfsPad instalado. Ya puedes abrir LFS.",
+                "LfsPad instalado. Você pode abrir o LFS.",
+                "Zainstalowano LfsPad. Możesz uruchomić LFS.",
+                "LfsPad установлен. Можно запускать LFS." } },
+            { "err_not_installed", new[] {
+                "No active LfsPad installation was found.",
+                "Aktif LfsPad kurulumu bulunamadı.",
+                "Keine aktive LfsPad-Installation gefunden.",
+                "Aucune installation LfsPad active trouvée.",
+                "No se encontró instalación activa de LfsPad.",
+                "Nenhuma instalação ativa do LfsPad encontrada.",
+                "Nie znaleziono aktywnej instalacji LfsPad.",
+                "Активная установка LfsPad не найдена." } },
+            { "res_uninstalled", new[] {
+                "LfsPad has been uninstalled.",
+                "LfsPad oyun klasöründen kaldırıldı.",
+                "LfsPad wurde entfernt.",
+                "LfsPad a été désinstallé.",
+                "LfsPad se ha desinstalado.",
+                "LfsPad foi desinstalado.",
+                "LfsPad został odinstalowany.",
+                "LfsPad удалён." } },
+            { "diag_warn_tag", new[] { "[WARN] ", "[UYARI] ", "[WARN] ", "[AVERT] ", "[AVISO] ", "[AVISO] ", "[OSTRZ] ", "[ВНИМ] " } },
+            { "diag_err_tag", new[] { "[ERR] ", "[HATA] ", "[FEHLER] ", "[ERR] ", "[ERR] ", "[ERRO] ", "[BŁĄD] ", "[ОШИБ] " } },
+            { "diag_log_hdr", new[] {
+                "--- Recent LfsPad.log lines ---", "--- Son LfsPad.log satırları ---",
+                "--- Letzte LfsPad.log-Zeilen ---", "--- Dernières lignes LfsPad.log ---",
+                "--- Últimas líneas de LfsPad.log ---", "--- Últimas linhas do LfsPad.log ---",
+                "--- Ostatnie linie LfsPad.log ---", "--- Последние строки LfsPad.log ---" } },
+            { "diag_lbl_folder", new[] {
+                "Game folder", "Oyun klasörü", "Spielordner", "Dossier du jeu",
+                "Carpeta del juego", "Pasta do jogo", "Folder gry", "Папка игры" } },
+            { "diag_folder_missing", new[] {
+                "Folder not found.", "Klasör bulunamadı.", "Ordner nicht gefunden.", "Dossier introuvable.",
+                "Carpeta no encontrada.", "Pasta não encontrada.", "Nie znaleziono folderu.", "Папка не найдена." } },
+            { "diag_lfs_missing", new[] {
+                "LFS.exe was not found.", "LFS.exe bulunamadı.", "LFS.exe nicht gefunden.", "LFS.exe introuvable.",
+                "LFS.exe no encontrado.", "LFS.exe não encontrado.", "Nie znaleziono LFS.exe.", "LFS.exe не найден." } },
+            { "diag_verified", new[] {
+                "Verified: ", "Doğrulandı: ", "Geprüft: ", "Vérifié : ",
+                "Verificado: ", "Verificado: ", "Zweryfikowano: ", "Проверено: " } },
+            { "diag_aob", new[] {
+                "Not in verified list (AoB mode required).",
+                "Doğrulanmış listede yok (AoB modu kullanılacak).",
+                "Nicht in der Liste (AoB-Modus nötig).",
+                "Absent de la liste (mode AoB requis).",
+                "No está en la lista (requiere modo AoB).",
+                "Fora da lista (requer modo AoB).",
+                "Brak na liście (wymaga trybu AoB).",
+                "Нет в списке (нужен режим AoB)." } },
+            { "diag_rec_missing", new[] {
+                "Installation record missing.", "Kurulum kaydı yok.", "Installationsprotokoll fehlt.", "Journal d'installation absent.",
+                "Falta el registro.", "Registro ausente.", "Brak zapisu instalacji.", "Нет записи об установке." } },
+            { "diag_rec_ok", new[] {
+                "Valid.", "Geçerli.", "Gültig.", "Valide.", "Válido.", "Válido.", "Poprawny.", "Корректна." } },
+            { "diag_rec_bad", new[] {
+                "Mismatch or corrupt record: ", "Uyumsuz/bozuk kayıt: ", "Abweichung/defekt: ", "Incohérence : ",
+                "Registro inválido: ", "Registro inválido: ", "Błędny zapis: ", "Ошибка записи: " } },
+            { "diag_dxgi_missing", new[] {
+                "dxgi.dll is missing.", "dxgi.dll eksik.", "dxgi.dll fehlt.", "dxgi.dll manquant.",
+                "Falta dxgi.dll.", "dxgi.dll ausente.", "Brak dxgi.dll.", "Отсутствует dxgi.dll." } },
+            { "diag_dxgi_other", new[] {
+                "A dxgi.dll from another mod was detected (will not overwrite).",
+                "Başka bir moda ait dxgi.dll algılandı (üzerine yazılmayacak).",
+                "Andere dxgi.dll erkannt (wird nicht überschrieben).",
+                "Autre dxgi.dll détectée (non écrasée).",
+                "Se detectó otra dxgi.dll (no se sobrescribirá).",
+                "Outra dxgi.dll detectada (não será substituída).",
+                "Wykryto inny dxgi.dll (nie zostanie nadpisany).",
+                "Обнаружен чужой dxgi.dll (не перезаписывается)." } },
+            { "diag_dxgi_match", new[] {
+                "Matches the 32-bit DLL in this setup.",
+                "Kurulumdaki 32-bit DLL ile eşleşiyor.",
+                "Entspricht der 32-Bit-DLL in diesem Setup.",
+                "Correspond à la DLL 32 bits du setup.",
+                "Coincide con la DLL de 32 bits.",
+                "Confere com a DLL de 32 bits.",
+                "Zgodny z 32-bitowym DLL instalatora.",
+                "Совпадает с 32-битной DLL установщика." } },
+            { "diag_dxgi_old", new[] {
+                "Different or older LfsPad DLL installed (can update or repair).",
+                "Farklı veya eski bir LfsPad DLL sürümü kurulu (güncelleyebilir veya onarabilirsiniz).",
+                "Andere/ältere LfsPad-DLL (Update/Reparatur möglich).",
+                "DLL LfsPad différente/ancienne (réparation possible).",
+                "DLL de LfsPad diferente o antigua (se puede reparar).",
+                "DLL do LfsPad diferente ou antiga (pode reparar).",
+                "Inna/starsza DLL LfsPad (można naprawić).",
+                "Другая/старая DLL LfsPad (можно обновить)." } },
+            { "diag_dxgi_valid", new[] {
+                "Valid 32-bit Windows DLL.", "Geçerli 32-bit Windows DLL.",
+                "Gültige 32-Bit-Windows-DLL.", "DLL Windows 32 bits valide.",
+                "DLL de Windows 32 bits válida.", "DLL Windows 32 bits válida.",
+                "Poprawna 32-bitowa biblioteka DLL.", "Корректная 32-битная DLL." } },
+            { "diag_autoexec_missing", new[] {
+                "data\\script\\autoexec.lfs missing (/insim not set).",
+                "data\\script\\autoexec.lfs bulunamadı (/insim eksik).",
+                "data\\script\\autoexec.lfs fehlt (/insim fehlt).",
+                "data\\script\\autoexec.lfs absent (/insim manquant).",
+                "Falta data\\script\\autoexec.lfs (/insim ausente).",
+                "data\\script\\autoexec.lfs ausente (/insim faltando).",
+                "Brak data\\script\\autoexec.lfs (brak /insim).",
+                "Нет data\\script\\autoexec.lfs (нет /insim)." } },
+            { "diag_insim_missing", new[] {
+                "Missing /insim <port> command.", "/insim <port> komutu eksik.",
+                "Befehl /insim <port> fehlt.", "Commande /insim <port> absente.",
+                "Falta /insim <port>.", "Falta /insim <port>.",
+                "Brak /insim <port>.", "Нет команды /insim <port>." } },
+            { "diag_insim_mismatch", new[] {
+                "/insim {0}, but LfsPad.ini InSimPort={1}.",
+                "/insim {0}, fakat LfsPad.ini InSimPort={1}.",
+                "/insim {0}, aber LfsPad.ini InSimPort={1}.",
+                "/insim {0}, mais LfsPad.ini InSimPort={1}.",
+                "/insim {0}, pero LfsPad.ini InSimPort={1}.",
+                "/insim {0}, mas LfsPad.ini InSimPort={1}.",
+                "/insim {0}, ale LfsPad.ini InSimPort={1}.",
+                "/insim {0}, но в LfsPad.ini InSimPort={1}." } },
+            { "diag_outsim_on", new[] {
+                "Enabled (OutSim Mode {0}).", "Etkin (OutSim Mode {0}).",
+                "Aktiv (OutSim Mode {0}).", "Actif (OutSim Mode {0}).",
+                "Activado (OutSim Mode {0}).", "Ativado (OutSim Mode {0}).",
+                "Włączony (OutSim Mode {0}).", "Включён (OutSim Mode {0})." } },
+            { "diag_outsim_off", new[] {
+                "Off (enable OutSim in cfg.txt for wheel slip and ABS rumble).",
+                "Kapalı (tekerlek kayması ve ABS titreşimi için cfg.txt içinde OutSim açık olmalı).",
+                "Aus (für Schlupf/ABS-Vibration OutSim in cfg.txt aktivieren).",
+                "Désactivé (activez OutSim dans cfg.txt pour glisse/ABS).",
+                "Apagado (activa OutSim en cfg.txt para derrape y ABS).",
+                "Desligado (ative OutSim em cfg.txt para destracionamento/ABS).",
+                "Wyłączony (włącz OutSim w cfg.txt dla uślizgu i ABS).",
+                "Выключен (включите OutSim в cfg.txt для сноса и ABS)." } },
+            { "diag_log_ok", new[] {
+                "Present ({0} bytes).", "Mevcut ({0} bayt).",
+                "Vorhanden ({0} Bytes).", "Présent ({0} octets).",
+                "Presente ({0} bytes).", "Presente ({0} bytes).",
+                "Istnieje ({0} bajtów).", "Есть ({0} байт)." } },
+            { "diag_log_err", new[] {
+                "Could not be read.", "Okunamadı.", "Nicht lesbar.", "Illisible.",
+                "No se pudo leer.", "Não pôde ser lido.", "Nie można odczytać.", "Не удалось прочитать." } },
+            { "diag_log_none", new[] {
+                "Not created yet (created on first LFS launch).",
+                "Henüz oluşmamış (oyun en az bir kez açıldığında oluşur).",
+                "Noch nicht erstellt (erst beim ersten LFS-Start).",
+                "Pas encore créé (au premier lancement de LFS).",
+                "Aún no existe (se crea al abrir LFS).",
+                "Ainda não criado (criado ao abrir o LFS).",
+                "Jeszcze nie utworzony (powstanie po starcie LFS).",
+                "Ещё не создан (появится после запуска LFS)." } }
+        };
+
+        public static string Normalize(string code)
+        {
+            if (String.IsNullOrEmpty(code)) return "en";
+            string c = code.Trim().ToLowerInvariant();
+            if (c == "tr") return "tr";
+            if (c == "de") return "de";
+            if (c == "fr") return "fr";
+            if (c == "es") return "es";
+            if (c == "pt" || c == "pt-br" || c == "pt_br") return "pt-BR";
+            if (c == "pl") return "pl";
+            if (c == "ru") return "ru";
+            return "en";
+        }
+
+        public static int IndexOf(string code)
+        {
+            string norm = Normalize(code);
+            for (int i = 0; i < SupportedCodes.Length; i++)
+                if (SupportedCodes[i] == norm) return i;
+            return 0;
+        }
+
+        public static string DetectSystemLanguage()
+        {
+            try
+            {
+                string two = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+                if (two == "tr" || two == "de" || two == "fr" || two == "es" || two == "pl" || two == "ru")
+                    return two;
+                if (two == "pt")
+                    return "pt-BR";
+            }
+            catch { }
+            return "en";
+        }
+
+        public static string T(string lang, string key)
+        {
+            string[] row;
+            if (!Table.TryGetValue(key, out row))
+                return key;
+            int idx = IndexOf(lang);
+            return (idx >= 0 && idx < row.Length && !String.IsNullOrEmpty(row[idx])) ? row[idx] : row[0];
+        }
+    }
     public enum InstallOutcome
     {
         Installed,
@@ -51,21 +574,26 @@ namespace LfsPadSetup
 
         public string FormatSummary(bool english)
         {
+            return FormatSummary(english ? "en" : "tr");
+        }
+
+        public string FormatSummary(string lang)
+        {
             var sb = new StringBuilder();
-            sb.AppendLine((english ? "Folder: " : "Klasör: ") + GameDirectory);
+            sb.AppendLine(SetupLocale.T(lang, "folder_prefix") + GameDirectory);
             sb.AppendLine();
             for (int i = 0; i < Items.Count; i++)
             {
                 DiagnosticItem item = Items[i];
                 string tag = item.Status == DiagnosticStatus.Ok ? "[OK] "
-                    : (item.Status == DiagnosticStatus.Warning ? (english ? "[WARN] " : "[UYARI] ")
-                    : (english ? "[ERR] " : "[HATA] "));
+                    : (item.Status == DiagnosticStatus.Warning ? SetupLocale.T(lang, "diag_warn_tag")
+                    : SetupLocale.T(lang, "diag_err_tag"));
                 sb.Append(tag).Append(item.Label).Append(": ").AppendLine(item.Detail);
             }
             if (!String.IsNullOrEmpty(LogTail))
             {
                 sb.AppendLine();
-                sb.AppendLine(english ? "--- Recent LfsPad.log lines ---" : "--- Son LfsPad.log satırları ---");
+                sb.AppendLine(SetupLocale.T(lang, "diag_log_hdr"));
                 sb.AppendLine(LogTail);
             }
             return sb.ToString();
@@ -352,9 +880,9 @@ namespace LfsPadSetup
             return OutSimModeTwoRegex.Replace(text, "OutSim Mode 0");
         }
 
-        private static string Msg(bool english, string tr, string en)
+        private static string Msg(string lang, string key)
         {
-            return english ? en : tr;
+            return SetupLocale.T(lang, key);
         }
 
         public static string DetectGameBuild(string gameDirectory)
@@ -439,10 +967,10 @@ namespace LfsPadSetup
             }
         }
 
-        private static FileStream OpenInstallationLock(string root, bool english)
+        private static FileStream OpenInstallationLock(string root, string lang)
         {
             if (String.IsNullOrEmpty(root) || !Directory.Exists(root))
-                throw new InvalidOperationException(Msg(english, "LFS klasörü bulunamadı.", "LFS directory not found."));
+                throw new InvalidOperationException(Msg(lang, "err_no_dir"));
             AssertSafePath(root, true);
             string lockPath = Path.Combine(root, ".LfsPad-operation.lock");
             AssertSafePath(lockPath, false);
@@ -462,9 +990,7 @@ namespace LfsPadSetup
                         if (String.IsNullOrEmpty(procPath) ||
                             String.Equals(procPath, expectedExe, StringComparison.OrdinalIgnoreCase))
                         {
-                            throw new InvalidOperationException(Msg(english,
-                                "LFS açık. Oyunu kapatıp tekrar dene.",
-                                "Close LFS before changing the installation."));
+                            throw new InvalidOperationException(Msg(lang, "err_running"));
                         }
                     }
                 }
@@ -500,7 +1026,7 @@ namespace LfsPadSetup
             return new GameText { Text = text, Encoding = enc };
         }
 
-        private static int? GetStartupInSimPort(string text, bool english)
+        private static int? GetStartupInSimPort(string text, string lang)
         {
             MatchCollection matches = InSimLineRegex.Matches(text);
             int? port = null;
@@ -512,9 +1038,7 @@ namespace LfsPadSetup
                 if (!m.Success || !Int32.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out candidate) ||
                     candidate < 1 || candidate > 65535)
                 {
-                    throw new InvalidOperationException(Msg(english,
-                        "autoexec.lfs dosyasındaki InSim portu geçersiz. /insim komutunda 1 ile 65535 arasında bir port kullan.",
-                        "The InSim port in autoexec.lfs is invalid. Use a port from 1 to 65535 after /insim."));
+                    throw new InvalidOperationException(Msg(lang, "err_bad_insim"));
                 }
                 port = candidate;
             }
@@ -858,21 +1382,25 @@ namespace LfsPadSetup
         public static InstallResult InstallOrUpdate(string gameDirectory, PayloadProvider payload,
             bool english, bool repairMode)
         {
+            return InstallOrUpdate(gameDirectory, payload, english ? "en" : "tr", repairMode);
+        }
+
+        public static InstallResult InstallOrUpdate(string gameDirectory, PayloadProvider payload,
+            string lang, bool repairMode)
+        {
             if (payload == null)
                 throw new ArgumentNullException("payload");
+            lang = SetupLocale.Normalize(lang);
             string root = Path.GetFullPath(gameDirectory).TrimEnd('\\');
-            using (OpenInstallationLock(root, english))
+            using (OpenInstallationLock(root, lang))
             {
                 string exePath = Path.Combine(root, "LFS.exe");
                 if (!File.Exists(exePath))
-                    throw new InvalidOperationException(Msg(english, "Seçilen klasörde LFS.exe bulunamadı.", "LFS.exe was not found."));
+                    throw new InvalidOperationException(Msg(lang, "err_no_lfs"));
                 string buildVersion = DetectGameBuild(root);
                 if (buildVersion == null)
-                {
-                    throw new InvalidOperationException(Msg(english,
-                        "Bu klasörde doğrulanmamış bir LFS sürümü var. Desteklenen (" + SupportedBuilds.Summary + ") bir LFS sürümü seç.",
-                        "Only verified LFS builds (" + SupportedBuilds.Summary + ") are supported."));
-                }
+                    throw new InvalidOperationException(String.Format(CultureInfo.InvariantCulture,
+                        Msg(lang, "err_unsupported_build"), SupportedBuilds.Summary));
 
                 byte[] dllBytes = payload.ReadBytes("dxgi.dll");
                 byte[] iniBytes = payload.ReadBytes("LfsPad.ini");
@@ -917,7 +1445,7 @@ namespace LfsPadSetup
                     old = existing.Record;
                     newLoader = existing.Legacy;
                     scriptFile = ReadGameText(autoexecPath);
-                    if (GetStartupInSimPort(scriptFile.Text, english) == null)
+                    if (GetStartupInSimPort(scriptFile.Text, lang) == null)
                     {
                         port = GetLfsPadGeneralInt(root, "InSimPort", 29999);
                         if (port < 1 || port > 65535) port = 29999;
@@ -946,13 +1474,11 @@ namespace LfsPadSetup
                         newLoader = !File.Exists(dxgiDest);
                         if (!IsLikelyLfsPadOrEmpty(dxgiDest, manifestPath, newHash))
                         {
-                            throw new InvalidOperationException(Msg(english,
-                                "Oyun klasöründe başka bir moda ait dxgi.dll var. Kurulum bu dosyayı değiştirmedi.",
-                                "Another dxgi.dll is already installed in the game folder."));
+                            throw new InvalidOperationException(Msg(lang, "err_other_dxgi"));
                         }
                     }
                     scriptFile = ReadGameText(autoexecPath);
-                    int? foundPort = GetStartupInSimPort(scriptFile.Text, english);
+                    int? foundPort = GetStartupInSimPort(scriptFile.Text, lang);
                     if (foundPort.HasValue)
                     {
                         port = foundPort.Value;
@@ -973,21 +1499,17 @@ namespace LfsPadSetup
                     newLoader = !File.Exists(dxgiDest);
                     if (File.Exists(dxgiDest) && (!repairMode || !IsLikelyLfsPadOrEmpty(dxgiDest, manifestPath, newHash)))
                     {
-                        throw new InvalidOperationException(Msg(english,
-                            "Oyun klasöründe başka bir moda ait dxgi.dll var. Kurulum bu dosyayı değiştirmedi.",
-                            "Another dxgi.dll is already installed in the game folder."));
+                        throw new InvalidOperationException(Msg(lang, "err_other_dxgi"));
                     }
                     scriptFile = ReadGameText(autoexecPath);
-                    int? foundPort = GetStartupInSimPort(scriptFile.Text, english);
+                    int? foundPort = GetStartupInSimPort(scriptFile.Text, lang);
                     scriptChanged = foundPort == null;
                     port = foundPort.HasValue ? foundPort.Value : 29999;
                 }
 
                 if (newLoader && File.Exists(dxgiDest))
                 {
-                    throw new InvalidOperationException(Msg(english,
-                        "Oyun klasöründe başka bir moda ait dxgi.dll var. Kurulum bu dosyayı değiştirmedi.",
-                        "Another dxgi.dll is already installed in the game folder."));
+                    throw new InvalidOperationException(Msg(lang, "err_other_dxgi"));
                 }
 
                 string cfgPath = Path.Combine(root, "cfg.txt");
@@ -1023,7 +1545,7 @@ namespace LfsPadSetup
                         Outcome = InstallOutcome.AlreadyInstalled,
                         BackupDirectory = returnedBackup,
                         BuildVersion = buildVersion,
-                        Message = Msg(english, "Bu LfsPad sürümü zaten kurulu.", "This version is already installed.")
+                        Message = Msg(lang, "res_already")
                     };
                 }
 
@@ -1069,8 +1591,8 @@ namespace LfsPadSetup
                     else
                     {
                         string text = latin1.GetString(iniBytes);
-                        if (english)
-                            text = text.Replace("Language=tr", "Language=en");
+                        if (lang != "tr")
+                            text = text.Replace("Language=tr", "Language=" + lang.ToLowerInvariant());
                         iniFile = new GameText { Text = text, Encoding = latin1 };
                     }
                     string updatedIni = SetLfsPadInSimPort(iniFile.Text, port);
@@ -1136,10 +1658,8 @@ namespace LfsPadSetup
                 InstallOutcome outcome = repairMode ? InstallOutcome.Repaired
                     : (update ? InstallOutcome.Updated : InstallOutcome.Installed);
                 string message = repairMode
-                    ? Msg(english, "LfsPad kurulumu onarıldı. LFS’yi açabilirsin.", "LfsPad installation repaired. You can start LFS.")
-                    : (update
-                        ? Msg(english, "LfsPad başarıyla güncellendi. LFS’yi açabilirsin.", "LfsPad has been updated. You can start LFS.")
-                        : Msg(english, "LfsPad başarıyla kuruldu. LFS’yi açabilirsin.", "LfsPad is installed. You can start LFS."));
+                    ? Msg(lang, "res_repaired")
+                    : (update ? Msg(lang, "res_updated") : Msg(lang, "res_installed"));
                 return new InstallResult
                 {
                     Outcome = outcome,
@@ -1152,13 +1672,19 @@ namespace LfsPadSetup
 
         public static InstallResult Uninstall(string gameDirectory, bool english)
         {
+            return Uninstall(gameDirectory, english ? "en" : "tr");
+        }
+
+        public static InstallResult Uninstall(string gameDirectory, string lang)
+        {
+            lang = SetupLocale.Normalize(lang);
             string root = Path.GetFullPath(gameDirectory).TrimEnd('\\');
-            using (OpenInstallationLock(root, english))
+            using (OpenInstallationLock(root, lang))
             {
                 const string manifestRel = @"addons\LfsPad\installation.json";
                 string manifestPath = Path.Combine(root, manifestRel);
                 if (!File.Exists(manifestPath))
-                    throw new InvalidOperationException(Msg(english, "Aktif LfsPad kurulumu bulunamadı.", "No active LfsPad installation was found."));
+                    throw new InvalidOperationException(Msg(lang, "err_not_installed"));
                 LoadedInstallation installation = ReadInstallation(root, manifestPath, false);
                 InstallationRecord manifest = installation.Record;
                 string backup = NewBackupFolder(root, "remove-");
@@ -1240,7 +1766,7 @@ namespace LfsPadSetup
                 {
                     Outcome = InstallOutcome.Uninstalled,
                     BackupDirectory = backup,
-                    Message = Msg(english, "LfsPad oyun klasöründen kaldırıldı.", "LfsPad has been uninstalled.")
+                    Message = Msg(lang, "res_uninstalled")
                 };
             }
         }
@@ -1296,6 +1822,12 @@ namespace LfsPadSetup
 
         public static DiagnosticReport Diagnose(string gameDirectory, byte[] expectedDllBytes, bool english)
         {
+            return Diagnose(gameDirectory, expectedDllBytes, english ? "en" : "tr");
+        }
+
+        public static DiagnosticReport Diagnose(string gameDirectory, byte[] expectedDllBytes, string lang)
+        {
+            lang = SetupLocale.Normalize(lang);
             string root = String.IsNullOrWhiteSpace(gameDirectory) ? "" : Path.GetFullPath(gameDirectory.Trim()).TrimEnd('\\');
             var report = new DiagnosticReport
             {
@@ -1307,8 +1839,8 @@ namespace LfsPadSetup
                 report.Items.Add(new DiagnosticItem
                 {
                     Status = DiagnosticStatus.Error,
-                    Label = Msg(english, "Oyun klasörü", "Game folder"),
-                    Detail = Msg(english, "Klasör bulunamadı.", "Folder not found.")
+                    Label = Msg(lang, "diag_lbl_folder"),
+                    Detail = Msg(lang, "diag_folder_missing")
                 });
                 return report;
             }
@@ -1321,7 +1853,7 @@ namespace LfsPadSetup
                 report.Items.Add(new DiagnosticItem
                 {
                     Status = DiagnosticStatus.Error,
-                    Label = Msg(english, "Oyun klasörü", "Game folder"),
+                    Label = Msg(lang, "diag_lbl_folder"),
                     Detail = ex.Message
                 });
                 return report;
@@ -1336,7 +1868,7 @@ namespace LfsPadSetup
                 {
                     Status = DiagnosticStatus.Error,
                     Label = "LFS.exe",
-                    Detail = Msg(english, "LFS.exe bulunamadı.", "LFS.exe was not found.")
+                    Detail = Msg(lang, "diag_lfs_missing")
                 });
             }
             else
@@ -1351,7 +1883,7 @@ namespace LfsPadSetup
                         {
                             Status = DiagnosticStatus.Ok,
                             Label = "LFS.exe",
-                            Detail = Msg(english, "Doğrulandı: ", "Verified: ") + report.BuildVersion
+                            Detail = Msg(lang, "diag_verified") + report.BuildVersion
                         });
                     }
                     else
@@ -1360,9 +1892,7 @@ namespace LfsPadSetup
                         {
                             Status = DiagnosticStatus.Warning,
                             Label = "LFS.exe",
-                            Detail = Msg(english,
-                                "Hash tablosunda yok (sürüş/AoB uyumlu mod gerekir).",
-                                "Unverified executable hash (fallback / AoB mode required).")
+                            Detail = Msg(lang, "diag_aob")
                         });
                     }
                 }
@@ -1387,7 +1917,7 @@ namespace LfsPadSetup
                 {
                     Status = DiagnosticStatus.Warning,
                     Label = "installation.json",
-                    Detail = Msg(english, "Kurulum kaydı yok.", "Installation record missing.")
+                    Detail = Msg(lang, "diag_rec_missing")
                 });
             }
             else
@@ -1401,7 +1931,7 @@ namespace LfsPadSetup
                     {
                         Status = DiagnosticStatus.Ok,
                         Label = "installation.json",
-                        Detail = Msg(english, "Kurulum kaydı geçerli ve bütünlüğü tam.", "Installation record valid and verified.")
+                        Detail = Msg(lang, "diag_rec_ok")
                     });
                 }
                 catch (Exception ex)
@@ -1410,7 +1940,7 @@ namespace LfsPadSetup
                     {
                         Status = DiagnosticStatus.Warning,
                         Label = "installation.json",
-                        Detail = Msg(english, "Uyumsuz/bozuk kayıt: ", "Mismatch or corrupt record: ") + ex.Message
+                        Detail = Msg(lang, "diag_rec_bad") + ex.Message
                     });
                 }
             }
@@ -1424,7 +1954,7 @@ namespace LfsPadSetup
                 {
                     Status = DiagnosticStatus.Error,
                     Label = "dxgi.dll",
-                    Detail = Msg(english, "dxgi.dll eksik.", "dxgi.dll is missing.")
+                    Detail = Msg(lang, "diag_dxgi_missing")
                 });
             }
             else
@@ -1443,9 +1973,7 @@ namespace LfsPadSetup
                         {
                             Status = DiagnosticStatus.Error,
                             Label = "dxgi.dll",
-                            Detail = Msg(english,
-                                "Başka bir moda ait dxgi.dll algılandı (üzerine yazılmayacak).",
-                                "A dxgi.dll from another mod was detected (will not overwrite).")
+                            Detail = Msg(lang, "diag_dxgi_other")
                         });
                     }
                     else if (!String.IsNullOrEmpty(expectedHash))
@@ -1457,7 +1985,7 @@ namespace LfsPadSetup
                             {
                                 Status = DiagnosticStatus.Ok,
                                 Label = "dxgi.dll",
-                                Detail = Msg(english, "Bu kurulumdaki en güncel 32-bit DLL ile eşleşiyor.", "Matches the latest 32-bit DLL in this setup.")
+                                Detail = Msg(lang, "diag_dxgi_match")
                             });
                         }
                         else
@@ -1466,9 +1994,7 @@ namespace LfsPadSetup
                             {
                                 Status = DiagnosticStatus.Warning,
                                 Label = "dxgi.dll",
-                                Detail = Msg(english,
-                                    "Farklı/eski bir LfsPad DLL sürümü kurulu (güncelleme veya onarım yapılabilir).",
-                                    "Different or older LfsPad DLL installed (can update or repair).")
+                                Detail = Msg(lang, "diag_dxgi_old")
                             });
                         }
                     }
@@ -1479,7 +2005,7 @@ namespace LfsPadSetup
                         {
                             Status = DiagnosticStatus.Ok,
                             Label = "dxgi.dll",
-                            Detail = Msg(english, "Geçerli 32-bit Windows DLL.", "Valid 32-bit Windows DLL.")
+                            Detail = Msg(lang, "diag_dxgi_valid")
                         });
                     }
                 }
@@ -1504,7 +2030,7 @@ namespace LfsPadSetup
                 {
                     Status = DiagnosticStatus.Error,
                     Label = "autoexec.lfs",
-                    Detail = Msg(english, "data\\script\\autoexec.lfs bulunamadı (/insim eksik).", "data\\script\\autoexec.lfs missing (/insim not set).")
+                    Detail = Msg(lang, "diag_autoexec_missing")
                 });
             }
             else
@@ -1512,14 +2038,14 @@ namespace LfsPadSetup
                 try
                 {
                     AssertSafePath(autoexecPath, false);
-                    scriptPort = GetStartupInSimPort(ReadGameText(autoexecPath).Text, english);
+                    scriptPort = GetStartupInSimPort(ReadGameText(autoexecPath).Text, lang);
                     if (!scriptPort.HasValue)
                     {
                         report.Items.Add(new DiagnosticItem
                         {
                             Status = DiagnosticStatus.Error,
                             Label = "autoexec.lfs",
-                            Detail = Msg(english, "/insim <port> komutu eksik.", "Missing /insim <port> command.")
+                            Detail = Msg(lang, "diag_insim_missing")
                         });
                     }
                     else
@@ -1533,7 +2059,7 @@ namespace LfsPadSetup
                                 Status = DiagnosticStatus.Warning,
                                 Label = "autoexec.lfs",
                                 Detail = String.Format(CultureInfo.InvariantCulture,
-                                    Msg(english, "/insim {0}, fakat LfsPad.ini InSimPort={1}.", "/insim {0}, but LfsPad.ini InSimPort={1}."),
+                                    Msg(lang, "diag_insim_mismatch"),
                                     scriptPort.Value, iniPort)
                             });
                         }
@@ -1579,8 +2105,8 @@ namespace LfsPadSetup
                         Status = outSimMode > 0 ? DiagnosticStatus.Ok : DiagnosticStatus.Warning,
                         Label = "cfg.txt (OutSim)",
                         Detail = outSimMode > 0
-                            ? String.Format(CultureInfo.InvariantCulture, Msg(english, "Etkin (OutSim Mode {0}).", "Enabled (OutSim Mode {0})."), outSimMode)
-                            : Msg(english, "Kapalı görünüyor (LFS ilk açılışta OutSim Mode kapalıysa lastik/fren titreşimi kısıtlı olur).", "Appears off (wheel slip / ABS lockup rumble requires OutSim enabled in cfg.txt).")
+                            ? String.Format(CultureInfo.InvariantCulture, Msg(lang, "diag_outsim_on"), outSimMode)
+                            : Msg(lang, "diag_outsim_off")
                     });
                 }
                 catch (Exception ex)
@@ -1606,7 +2132,7 @@ namespace LfsPadSetup
                     {
                         Status = DiagnosticStatus.Ok,
                         Label = "LfsPad.log",
-                        Detail = String.Format(CultureInfo.InvariantCulture, Msg(english, "Mevcut ({0} bayt).", "Present ({0} bytes)."), fi.Length)
+                        Detail = String.Format(CultureInfo.InvariantCulture, Msg(lang, "diag_log_ok"), fi.Length)
                     });
                 }
                 catch
@@ -1615,7 +2141,7 @@ namespace LfsPadSetup
                     {
                         Status = DiagnosticStatus.Warning,
                         Label = "LfsPad.log",
-                        Detail = Msg(english, "Okunamadı.", "Could not be read.")
+                        Detail = Msg(lang, "diag_log_err")
                     });
                 }
             }
@@ -1625,7 +2151,7 @@ namespace LfsPadSetup
                 {
                     Status = DiagnosticStatus.Warning,
                     Label = "LfsPad.log",
-                    Detail = Msg(english, "Henüz oluşmamış (oyun en az bir kez açıldığında oluşur).", "Not created yet (created on first LFS launch).")
+                    Detail = Msg(lang, "diag_log_none")
                 });
             }
 

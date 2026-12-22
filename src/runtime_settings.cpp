@@ -15,8 +15,43 @@ void resetSettingsTriggers() {
 }
 
 bool isBindingSetting() {
-  return settingsNav.view == SettingsView::Bindings &&
-         settingsNav.column == SettingsColumn::Left;
+  return settingsNav.view == SettingsView::Bindings;
+}
+
+static int settingRowToTabIndex(int row) {
+  if (row >= firstBindingSetting)
+    return int(SettingsView::Bindings);
+  if (row >= firstShortcutSetting)
+    return int(SettingsView::Shortcuts);
+  if (row >= firstDrivingSetting)
+    return int(SettingsView::Driving);
+  return int(SettingsView::General);
+}
+
+static int settingRowToLocalRow(int row) {
+  if (row >= firstBindingSetting)
+    return row - firstBindingSetting;
+  if (row >= firstShortcutSetting)
+    return row - firstShortcutSetting;
+  if (row >= firstDrivingSetting)
+    return row - firstDrivingSetting;
+  return row;
+}
+
+static int activeSettingRow() {
+  const int local = settingsNav.currentRow();
+  switch (settingsNav.view) {
+  case SettingsView::General: return local;
+  case SettingsView::Driving: return firstDrivingSetting + local;
+  case SettingsView::Shortcuts: return firstShortcutSetting + local;
+  case SettingsView::Bindings: return firstBindingSetting + local;
+  }
+  return local;
+}
+
+static bool isSliderSettingRow(int row) {
+  return row == deadzoneSetting || row == cursorSpeedSetting || row == rumbleSetting ||
+         row == steeringDeadzoneSetting || row == triggerDeadzoneSetting;
 }
 
 void persistSettingsNow() {
@@ -55,25 +90,22 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   float sliderVal = 0.f;
   if (takeSliderValue(0, sliderVal)) {
     cfg.deadzone = std::clamp(std::round(sliderVal) / 100.f, .1f, .45f);
-    settingsNav.view = SettingsView::Main;
-    settingsNav.column = SettingsColumn::Left;
-    settingsNav.leftRow = deadzoneSetting;
+    settingsNav.selectTab(SettingsView::General);
+    settingsNav.setRow(1);
     missingSlot = false;
     scheduleSliderSave(time);
   }
   if (takeSliderValue(1, sliderVal)) {
     cfg.cursorSpeed = std::clamp(std::round(sliderVal / 10.f) * 10.f, 200.f, 2400.f);
-    settingsNav.view = SettingsView::Main;
-    settingsNav.column = SettingsColumn::Left;
-    settingsNav.leftRow = cursorSpeedSetting;
+    settingsNav.selectTab(SettingsView::General);
+    settingsNav.setRow(2);
     missingSlot = false;
     scheduleSliderSave(time);
   }
   if (takeSliderValue(2, sliderVal)) {
     cfg.rumbleStrength = std::clamp(int(std::lround(sliderVal)), 0, 100);
-    settingsNav.view = SettingsView::Main;
-    settingsNav.column = SettingsColumn::Left;
-    settingsNav.leftRow = rumbleSetting;
+    settingsNav.selectTab(SettingsView::General);
+    settingsNav.setRow(3);
     missingSlot = false;
     if (cfg.rumbleStrength > 0)
       rumbleZeroNotice = false;
@@ -81,54 +113,27 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
   }
   if (takeSliderValue(3, sliderVal)) {
     cfg.steeringDeadzone = std::clamp(std::round(sliderVal) / 100.f, 0.f, .25f);
-    settingsNav.view = SettingsView::DrivingFeel;
-    settingsNav.column = SettingsColumn::Left;
-    settingsNav.leftRow = 0;
+    settingsNav.selectTab(SettingsView::Driving);
+    settingsNav.setRow(3);
     missingSlot = false;
     scheduleSliderSave(time);
   }
   if (takeSliderValue(4, sliderVal)) {
     cfg.triggerDeadzone = std::clamp(std::round(sliderVal) / 100.f, 0.f, .15f);
-    settingsNav.view = SettingsView::DrivingFeel;
-    settingsNav.column = SettingsColumn::Left;
-    settingsNav.leftRow = 3;
+    settingsNav.selectTab(SettingsView::Driving);
+    settingsNav.setRow(6);
     missingSlot = false;
     scheduleSliderSave(time);
   }
 
-  const bool switchCol =
-      ((in.pressed & (XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER)) ||
-       (in.diagnostic & ((1u << 10) | (1u << 11))));
+  const bool prevTab = (in.pressed & XINPUT_GAMEPAD_LEFT_SHOULDER) || (in.diagnostic & (1u << 10));
+  const bool nextTabBtn =
+      (in.pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) || (in.diagnostic & (1u << 11));
   const bool pressX = (in.pressed & XINPUT_GAMEPAD_X) || in.diagnosticAssign;
-  const int rangeFirst = settingsNav.view == SettingsView::Main ? controllerSetting
-      : settingsNav.view == SettingsView::Bindings ? firstBindingSetting
-      : settingsNav.view == SettingsView::DrivingShortcuts ? firstDrivingShortcutSetting
-                                                           : firstDrivingFeelSetting;
-  const int rangeEnd = settingsNav.view == SettingsView::Main ? firstBindingSetting
-      : settingsNav.view == SettingsView::Bindings ? firstDrivingShortcutSetting
-      : settingsNav.view == SettingsView::DrivingShortcuts ? firstDrivingFeelSetting
-                                                           : settingCount;
-  const auto inRange = [&](unsigned base) {
-    return nativeAction >= base + rangeFirst && nativeAction < base + rangeEnd;
-  };
+  const bool pressY = (in.pressed & XINPUT_GAMEPAD_Y) != 0;
 
-  auto syncRightIndex = [&](unsigned act) {
-    const auto assign = [&](const auto &acts) {
-      for (int i = 0; i < int(acts.size()); ++i)
-        if (acts[i] == act) {
-          settingsNav.column = SettingsColumn::Right;
-          settingsNav.rightRow = i;
-          break;
-        }
-    };
-    if (settingsNav.view == SettingsView::Main)
-      assign(mainRightActions);
-    else if (settingsNav.view == SettingsView::Bindings)
-      assign(bindingsRightActions);
-    else if (settingsNav.view == SettingsView::DrivingShortcuts)
-      assign(drivingRightActions);
-    else
-      assign(drivingFeelRightActions);
+  const auto inRange = [&](unsigned base) {
+    return nativeAction >= base && nativeAction < base + settingCount;
   };
 
   const auto &trigPad = ctrl.state.Gamepad;
@@ -142,160 +147,91 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
                       trigPad.bRightTrigger > 120 && trigPad.bLeftTrigger < 40;
   const bool trigPrev = triggerRepeat[0].update(ltOnly, time, true);
   const bool trigNext = triggerRepeat[1].update(rtOnly, time, true);
-  const bool onSliderRow = settingsNav.column == SettingsColumn::Left &&
-      ((settingsNav.view == SettingsView::Main &&
-        (settingsNav.leftRow == deadzoneSetting ||
-         settingsNav.leftRow == cursorSpeedSetting ||
-         settingsNav.leftRow == rumbleSetting)) ||
-       (settingsNav.view == SettingsView::DrivingFeel &&
-        (settingsNav.leftRow == 0 || settingsNav.leftRow == 3)));
+  const int curRow = activeSettingRow();
+  const bool onSliderRow = isSliderSettingRow(curRow);
 
   unsigned pendingAct = None;
   if (nativeAction != None) {
-    if (settingsNav.view != SettingsView::Bindings && inRange(ToggleRow)) {
+    if (nativeAction >= SelectTabGeneral && nativeAction <= SelectTabBindings) {
+      settingsNav.selectTab(SettingsView(nativeAction - SelectTabGeneral));
+      vibrationPreviewResult = ERROR_CANCELLED;
+      rumbleZeroNotice = false;
+      blockMenuInput();
+    } else if (inRange(ToggleRow) && nativeAction - ToggleRow < firstBindingSetting) {
       const int row = int(nativeAction - ToggleRow);
-      settingsNav.column = SettingsColumn::Left;
-      settingsNav.leftRow = row - rangeFirst;
+      settingsNav.selectTab(SettingsView(settingRowToTabIndex(row)));
+      settingsNav.setRow(settingRowToLocalRow(row));
       adjustSetting(row, 1);
       persistSettingsNow();
       blockMenuInput();
     } else if (inRange(Decrease) || inRange(Increase)) {
       const bool dec = inRange(Decrease);
       const int row = int(nativeAction - (dec ? Decrease : Increase));
-      settingsNav.column = SettingsColumn::Left;
-      settingsNav.leftRow = row - rangeFirst;
+      settingsNav.selectTab(SettingsView(settingRowToTabIndex(row)));
+      settingsNav.setRow(settingRowToLocalRow(row));
       adjustSetting(row, dec ? -1 : 1);
       persistSettingsNow();
       blockMenuInput();
-    } else if (settingsNav.view == SettingsView::Bindings && inRange(Assign)) {
+    } else if (nativeAction >= Assign + firstBindingSetting &&
+               nativeAction < Assign + settingCount) {
       const int row = int(nativeAction - Assign);
-      settingsNav.column = SettingsColumn::Left;
-      settingsNav.leftRow = row - firstBindingSetting;
+      settingsNav.selectTab(SettingsView::Bindings);
+      settingsNav.setRow(row - firstBindingSetting);
       bindingCapture.begin();
       blockMenuInput();
     } else {
-      syncRightIndex(nativeAction);
       pendingAct = nativeAction;
     }
-  } else if (switchCol) {
-    settingsNav.switchColumn();
+  } else if (prevTab != nextTabBtn) {
+    settingsNav.switchTab(prevTab ? -1 : 1);
     vibrationPreviewResult = ERROR_CANCELLED;
     rumbleZeroNotice = false;
     blockMenuInput();
   } else if (in.back) {
-    pendingAct = settingsNav.view != SettingsView::Main ? BackToMain : Cancel;
+    pendingAct = Cancel;
   } else if (in.nav[0] != (in.nav[1] || in.diagnosticNext)) {
     settingsNav.moveVertical(in.nav[0] ? -1 : 1);
     rumbleZeroNotice = false;
   } else if (in.nav[2] != in.nav[3]) {
     const int step = in.nav[2] ? -1 : 1;
-    const bool canAdjust = settingsNav.column == SettingsColumn::Left;
-    if (settingsNav.moveHorizontal(step, canAdjust)) {
-      const int row = settingsNav.view == SettingsView::Main
-          ? settingsNav.leftRow
-          : settingsNav.view == SettingsView::Bindings
-          ? firstBindingSetting + settingsNav.leftRow
-          : settingsNav.view == SettingsView::DrivingShortcuts
-          ? firstDrivingShortcutSetting + settingsNav.leftRow
-          : firstDrivingFeelSetting + settingsNav.leftRow;
-      adjustSetting(row, step);
-      if (onSliderRow)
-        scheduleSliderSave(time);
-      else
-        persistSettingsNow();
-    }
+    adjustSetting(curRow, step);
+    if (onSliderRow)
+      scheduleSliderSave(time);
+    else
+      persistSettingsNow();
     rumbleZeroNotice = false;
   } else if (trigPrev != trigNext && onSliderRow) {
     const int step = (trigPrev ? -1 : 1) * 5;
-    const int row = settingsNav.view == SettingsView::Main
-        ? settingsNav.leftRow
-        : firstDrivingFeelSetting + settingsNav.leftRow;
-    adjustSetting(row, step);
+    adjustSetting(curRow, step);
     scheduleSliderSave(time);
     rumbleZeroNotice = false;
   } else if (pressX) {
-    if (settingsNav.view == SettingsView::Main &&
-        settingsNav.column == SettingsColumn::Left &&
-        settingsNav.leftRow == rumbleSetting) {
+    if (settingsNav.view == SettingsView::General) {
       pendingAct = TestVibration;
-    } else if (settingsNav.view == SettingsView::DrivingShortcuts &&
-               settingsNav.column == SettingsColumn::Left) {
-      cfg.drivingShortcuts[settingsNav.leftRow] =
-          jumpDrivingShortcutCategory(cfg.drivingShortcuts[settingsNav.leftRow], 1);
+    } else if (settingsNav.view == SettingsView::Shortcuts && settingsNav.currentRow() >= 4) {
+      const int slot = settingsNav.currentRow() - 4;
+      cfg.drivingShortcuts[slot] = jumpDrivingShortcutCategory(cfg.drivingShortcuts[slot], 1);
       persistSettingsNow();
       blockMenuInput();
     } else if (isBindingSetting()) {
       bindingCapture.begin();
     }
+  } else if (pressY) {
+    if (settingsNav.view == SettingsView::Shortcuts)
+      pendingAct = ResetDrivingShortcuts;
+    else if (settingsNav.view == SettingsView::Bindings)
+      pendingAct = ResetBindings;
   } else if (in.confirm) {
-    if (settingsNav.column == SettingsColumn::Right) {
-      if (settingsNav.view == SettingsView::Main)
-        pendingAct = mainRightActions[settingsNav.rightRow];
-      else if (settingsNav.view == SettingsView::Bindings)
-        pendingAct = bindingsRightActions[settingsNav.rightRow];
-      else if (settingsNav.view == SettingsView::DrivingShortcuts)
-        pendingAct = drivingRightActions[settingsNav.rightRow];
-      else
-        pendingAct = drivingFeelRightActions[settingsNav.rightRow];
-    } else if (settingsNav.view == SettingsView::Main) {
-      if (settingsNav.leftRow != deadzoneSetting &&
-          settingsNav.leftRow != cursorSpeedSetting &&
-          settingsNav.leftRow != rumbleSetting) {
-        adjustSetting(settingsNav.leftRow, 1);
-        persistSettingsNow();
-        blockMenuInput();
-      }
-    } else if (settingsNav.view == SettingsView::DrivingShortcuts) {
-      adjustSetting(firstDrivingShortcutSetting + settingsNav.leftRow, 1);
+    if (isBindingSetting()) {
+      bindingCapture.begin();
+    } else if (!onSliderRow) {
+      adjustSetting(curRow, 1);
       persistSettingsNow();
       blockMenuInput();
-    } else if (settingsNav.view == SettingsView::DrivingFeel) {
-      if (settingsNav.leftRow != 0 && settingsNav.leftRow != 3) {
-        adjustSetting(firstDrivingFeelSetting + settingsNav.leftRow, 1);
-        persistSettingsNow();
-        blockMenuInput();
-      }
-    } else if (isBindingSetting()) {
-      bindingCapture.begin();
     }
   }
 
   switch (pendingAct) {
-  case OpenBindings:
-    settingsNav.openBindings();
-    rumbleZeroNotice = false;
-    blockMenuInput();
-    break;
-  case OpenDrivingShortcuts:
-    settingsNav.openDrivingShortcuts();
-    rumbleZeroNotice = false;
-    blockMenuInput();
-    break;
-  case OpenDrivingFeel:
-    settingsNav.openDrivingFeel();
-    rumbleZeroNotice = false;
-    blockMenuInput();
-    break;
-  case ApplyPresetRoad:
-  case ApplyPresetFormula:
-  case ApplyPresetDrift:
-  case ApplyPresetRaw: {
-    const DrivingPreset preset = pendingAct == ApplyPresetRoad ? DrivingPreset::RoadGt
-        : pendingAct == ApplyPresetFormula ? DrivingPreset::Formula
-        : pendingAct == ApplyPresetDrift ? DrivingPreset::Drift
-                                         : DrivingPreset::Raw;
-    applyDrivingPreset(preset, cfg);
-    syncAllSliders();
-    rumbleZeroNotice = false;
-    persistSettingsNow();
-    blockMenuInput();
-    break;
-  }
-  case BackToMain:
-    settingsNav.backToMain();
-    rumbleZeroNotice = false;
-    blockMenuInput();
-    break;
   case ResetBindings: {
     const InputSettings defaults{};
     cfg.bindings = defaults.bindings;
@@ -322,13 +258,8 @@ void handleSettingsPageInput(const LfsBuildProfile *profile, const ControllerPol
     break;
   }
   case Cancel:
-    if (settingsNav.view != SettingsView::Main) {
-      settingsNav.backToMain();
-      rumbleZeroNotice = false;
-    } else {
-      flushPendingSliderSave(time, true);
-      nativeOptions::leave();
-    }
+    flushPendingSliderSave(time, true);
+    nativeOptions::leave();
     blockMenuInput();
     break;
   default:

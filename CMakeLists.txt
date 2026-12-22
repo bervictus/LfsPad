@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(CTest)
 option(LFSPAD_DEV_DIAGNOSTICS "Include developer Ctrl+Shift synthetic input test hooks" OFF)
-add_executable(core_tests tests/core_tests.cpp)
+add_executable(core_tests tests/core_tests.cpp src/i18n.cpp)
 target_include_directories(core_tests PRIVATE src)
 add_test(NAME core COMMAND core_tests)
 if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -25,7 +25,7 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
   set(IMGUI_DIR "${CMAKE_SOURCE_DIR}/.tools/imgui-1.91.9b" CACHE PATH "Dear ImGui source")
   add_library(LfsPad SHARED src/platform.cpp src/dinput_hook.cpp src/runtime.cpp
     src/runtime_shortcuts.cpp src/runtime_settings.cpp src/runtime_driving.cpp
-    src/runtime_menu.cpp src/config.cpp src/updater.cpp src/menu_nav.cpp src/hud.cpp
+    src/runtime_menu.cpp src/config.cpp src/i18n.cpp src/updater.cpp src/menu_nav.cpp src/hud.cpp
     src/keyboard.cpp src/settings_ui.cpp src/native_options.cpp src/controllers.cpp
     src/controller_wgi.cpp src/controller_haptics.cpp src/insim.cpp src/rumble.cpp
     src/dxgi.def

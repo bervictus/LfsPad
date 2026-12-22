@@ -34,7 +34,8 @@ unsigned char *base = nullptr;
 const LfsBuildProfile *build = nullptr;
 bool installed = false;
 bool gamepadTabActive = false;
-int detectedOptionsCodepage = -1;
+int detectedOptionsLanguage = -1;
+std::atomic<int> activeNativeLanguage{int(Language::English)};
 
 Window *activeChild = nullptr;
 unsigned activeChildTab = 0;
@@ -182,9 +183,9 @@ void copyCString(char *dst, std::size_t dstSize, uintptr_t ptr) {
   dst[i] = '\0';
 }
 
-void registerNativeItem(Window *window, Rect rect, const char *captionPtr,
-                        unsigned codepage, Event click, unsigned value,
-                        uintptr_t palette, unsigned type, unsigned style) {
+void registerNativeItemWithColour(Window *window, Rect rect, const char *captionPtr,
+                                  unsigned codepage, Event click, unsigned value,
+                                  uintptr_t colourPtr, unsigned type, unsigned style) {
   constexpr int capacity = 1024;
   auto &count = data<int>(build->buttonCount);
   if (count < 0 || count >= capacity)
@@ -197,10 +198,104 @@ void registerNativeItem(Window *window, Rect rect, const char *captionPtr,
   item.style = style;
   item.type = static_cast<unsigned char>(type);
   item.codepage = static_cast<unsigned char>(codepage);
-  item.colour = reinterpret_cast<uintptr_t>(base + palette);
+  item.colour = colourPtr;
   item.owner = reinterpret_cast<uintptr_t>(window);
   item.callback = reinterpret_cast<uintptr_t>(click);
   function<void (__fastcall *)(NativeItem *)>(build->buttonRegister)(&item);
+}
+
+void registerNativeItem(Window *window, Rect rect, const char *captionPtr,
+                        unsigned codepage, Event click, unsigned value,
+                        uintptr_t palette, unsigned type, unsigned style) {
+  registerNativeItemWithColour(window, rect, captionPtr, codepage, click, value,
+                               reinterpret_cast<uintptr_t>(base + palette), type, style);
+}
+
+unsigned encodeLfsCaption(const char *text, char *out, std::size_t outSize) {
+  if (!out || !outSize)
+    return 0;
+  out[0] = '\0';
+  if (!text || !*text)
+    return 0;
+  wchar_t unicode[160]{};
+  const auto length = MultiByteToWideChar(CP_UTF8, 0, text, -1, unicode, _countof(unicode));
+  if (!length)
+    return 0;
+  for (int i = 0; i < length; ++i) {
+    if (unicode[i] == L'^')
+      unicode[i] = L' ';
+    else if (unicode[i] == L'\x2191')
+      unicode[i] = L'U';
+    else if (unicode[i] == L'\x2193')
+      unicode[i] = L'D';
+    else if (unicode[i] == L'\x2190')
+      unicode[i] = L'<';
+    else if (unicode[i] == L'\x2192')
+      unicode[i] = L'>';
+  }
+  const Language lang = Language(std::clamp(activeNativeLanguage.load(), 0, languageCount - 1));
+  const LfsCodepageChoice choice = chooseLfsCodepage(std::wstring_view(unicode, length - 1), lang);
+  WideCharToMultiByte(choice.winCodepage, 0, unicode, -1, out, int(outSize), nullptr, nullptr);
+  return choice.lfsCodepage;
+}
+
+void addItemWithColour(Window *window, Rect rect, const char *text, Event click,
+                       unsigned value, uintptr_t colourPtr, unsigned type,
+                       unsigned style = 0) {
+  constexpr int capacity = 1024;
+  auto &count = data<int>(build->buttonCount);
+  if (count < 0 || count >= capacity || captionCount >= captions.size())
+    return;
+  auto &caption = captions[captionCount++];
+  const unsigned codepage = encodeLfsCaption(text, caption.data(), caption.size());
+  registerNativeItemWithColour(window, rect, caption.data(), codepage, click, value,
+                               colourPtr, type, style);
+}
+
+int *controlsSubTabStatePtr() {
+  if (!base || !build || !build->controlsTabCallback)
+    return nullptr;
+  const unsigned char *fn = base + build->controlsTabCallback;
+  static constexpr unsigned char head[] = {0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x10, 0xA3};
+  static constexpr unsigned char tail[] = {0x8B, 0x45, 0x08, 0xC7, 0x40, 0x34,
+                                           0xFF, 0xFF, 0xFF, 0xFF, 0x5D, 0xC3};
+  if (std::memcmp(fn, head, sizeof(head)) != 0 ||
+      std::memcmp(fn + 11, tail, sizeof(tail)) != 0)
+    return nullptr;
+  std::uint32_t va = 0;
+  std::memcpy(&va, fn + 7, sizeof(va));
+  if (va < 0x10000u)
+    return nullptr;
+  MEMORY_BASIC_INFORMATION mbi{};
+  const auto ptr = reinterpret_cast<void *>(uintptr_t(va));
+  if (VirtualQuery(ptr, &mbi, sizeof(mbi)) != sizeof(mbi) ||
+      mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0)
+    return nullptr;
+  constexpr DWORD writable = PAGE_READWRITE | PAGE_WRITECOPY |
+                             PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+  const DWORD baseProt = mbi.Protect & ~(PAGE_GUARD | PAGE_NOCACHE | PAGE_WRITECOMBINE);
+  const uintptr_t regionEnd =
+      reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+  if ((baseProt & writable) == 0 || uintptr_t(va) + sizeof(int) > regionEnd)
+    return nullptr;
+  return reinterpret_cast<int *>(ptr);
+}
+
+float measureControlsTabGap(const Rect *tabRects, int count) {
+  if (!tabRects || count < 2)
+    return 0.012f;
+  const Rect &last = tabRects[count - 1];
+  std::array<Rect, 16> rowTabs{};
+  int rowCount = 0;
+  for (int i = 0; i < count && rowCount < int(rowTabs.size()); ++i) {
+    if (validMenuRect(tabRects[i]) && std::fabs(tabRects[i].t - last.t) < 0.03f)
+      rowTabs[rowCount++] = tabRects[i];
+  }
+  if (rowCount < 2)
+    return 0.012f;
+  std::sort(rowTabs.begin(), rowTabs.begin() + rowCount,
+            [](const Rect &a, const Rect &b) { return a.l < b.l; });
+  return std::clamp(rowTabs[rowCount - 1].l - rowTabs[rowCount - 2].r, 0.004f, 0.030f);
 }
 
 void addRawItem(Window *window, Rect rect, const char *rawText, unsigned codepage,
@@ -230,35 +325,8 @@ void addItem(Window *window, Rect rect, const char *text, Event click, unsigned 
   if (count < 0 || count >= capacity || captionCount >= captions.size())
     return;
   // Text is kept alive between drawing and LFS processing the next click.
-  // LFS uses western codepage 0 and Turkish codepage 2 for these captions.
   auto &caption = captions[captionCount++];
-  wchar_t unicode[160]{};
-  unsigned codepage = 0;
-  if (text && *text) {
-    if (const auto length = MultiByteToWideChar(CP_UTF8, 0, text, -1, unicode, _countof(unicode))) {
-      for (int i = 0; i < length; ++i) {
-        if (unicode[i] == L'^')
-          unicode[i] = L' ';
-        else if (unicode[i] == L'\x2191')
-          unicode[i] = L'U';
-        else if (unicode[i] == L'\x2193')
-          unicode[i] = L'D';
-        else if (unicode[i] == L'\x2190')
-          unicode[i] = L'<';
-        else if (unicode[i] == L'\x2192')
-          unicode[i] = L'>';
-        if (unicode[i] == L'ğ' || unicode[i] == L'Ğ' || unicode[i] == L'ş' || unicode[i] == L'Ş' ||
-            unicode[i] == L'ı' || unicode[i] == L'İ')
-          codepage = 2;
-      }
-      WideCharToMultiByte(codepage ? 1254 : 1252, 0, unicode, -1, caption.data(),
-                          int(caption.size()), nullptr, nullptr);
-    } else {
-      caption[0] = '\0';
-    }
-  } else {
-    caption[0] = '\0';
-  }
+  const unsigned codepage = encodeLfsCaption(text, caption.data(), caption.size());
   registerNativeItem(window, rect, caption.data(), codepage, click, value,
                      palette, type, style);
 }
@@ -277,8 +345,10 @@ Window *__cdecl childRenderHook(Window *window) {
     return origChildRender ? origChildRender(window) : window;
   }
 
+  int *subTabPtr = (tab == tabControls) ? controlsSubTabStatePtr() : nullptr;
+
   if (tab == tabControls && build->controlsTabCallback && gamepadTabActive &&
-      cachedControlsTabCount > 0 && !window->child) {
+      !subTabPtr && cachedControlsTabCount > 0 && !window->child) {
     captionCount = 0;
     if (!window->active)
       return nullptr;
@@ -302,13 +372,14 @@ Window *__cdecl childRenderHook(Window *window) {
       shifted.b += dy;
       tabRects[i] = shifted;
       addRawItem(window, shifted, t.text, t.codepage, onNativeControlsSubTab,
-                 t.value, build->paletteNormal, t.type, t.style);
+                 t.value, build->paletteBlack, t.type, t.style);
     }
     const bool usedCachedGp = validMenuRect(cachedGamepadTabRect);
+    const float tabGap = measureControlsTabGap(tabRects.data(), cachedControlsTabCount);
     Rect gpRect = usedCachedGp
                       ? cachedGamepadTabRect
                       : findControlsGamepadTabRect(tabRects.data(),
-                                                   cachedControlsTabCount);
+                                                   cachedControlsTabCount, 0.135f, tabGap);
     if (usedCachedGp) {
       gpRect.t += dy;
       gpRect.b += dy;
@@ -325,12 +396,17 @@ Window *__cdecl childRenderHook(Window *window) {
     return window;
   }
 
-  if (tab == tabControls)
-    gamepadTabActive = false;
-
   captionCount = 0;
   const int first = data<int>(build->buttonCount);
+  const bool hidingSubTabBody = (tab == tabControls && gamepadTabActive && subTabPtr != nullptr);
+  int savedSubTab = 0;
+  if (hidingSubTabBody) {
+    savedSubTab = *subTabPtr;
+    *subTabPtr = -1;
+  }
   Window *result = origChildRender ? origChildRender(window) : window;
+  if (hidingSubTabBody)
+    *subTabPtr = savedSubTab;
   if (!installed || window != activeChild || !result || !window->active ||
       window->child || first < 0)
     return result;
@@ -344,11 +420,13 @@ Window *__cdecl childRenderHook(Window *window) {
     if (!build->controlsTabCallback)
       return result;
     const auto nativeTabCb = reinterpret_cast<uintptr_t>(base + build->controlsTabCallback);
+    const auto activeSubTabColour = reinterpret_cast<uintptr_t>(base + build->selectedColour);
+    uintptr_t inactiveSubTabColour = 0;
     hasCachedControlsHeader = false;
     cachedControlsTabCount = 0;
     std::array<Rect, 16> tabRects{};
     for (int i = first; i < safeCount; ++i) {
-      const auto &item = buttons[i];
+      auto &item = buttons[i];
       if (!hasCachedControlsHeader && item.type == 10 && validMenuRect(item.rect) &&
           item.rect.t <= -0.92f && item.rect.b <= -0.82f &&
           (item.rect.r - item.rect.l) >= 0.18f) {
@@ -375,13 +453,20 @@ Window *__cdecl childRenderHook(Window *window) {
         t.codepage = item.codepage;
         t.style = item.style;
         copyCString(t.text, sizeof(t.text), item.text);
+        if (!inactiveSubTabColour && item.colour && item.colour != activeSubTabColour)
+          inactiveSubTabColour = item.colour;
+        if (hidingSubTabBody)
+          item.callback = reinterpret_cast<uintptr_t>(onNativeControlsSubTab);
         tabRects[cachedControlsTabCount++] = item.rect;
       }
     }
+    if (!inactiveSubTabColour)
+      inactiveSubTabColour = reinterpret_cast<uintptr_t>(base + build->paletteBlack);
     cachedGamepadTabRect = {};
     if (cachedControlsTabCount > 0) {
+      const float tabGap = measureControlsTabGap(tabRects.data(), cachedControlsTabCount);
       Rect gpRect =
-          findControlsGamepadTabRect(tabRects.data(), cachedControlsTabCount);
+          findControlsGamepadTabRect(tabRects.data(), cachedControlsTabCount, 0.135f, tabGap);
       std::array<Rect, capacity> existing{};
       int existingCount = 0;
       for (int i = 0; i < safeCount; ++i) {
@@ -402,18 +487,25 @@ Window *__cdecl childRenderHook(Window *window) {
         }
         const float h = std::max(0.045f, last.b - last.t);
         const float tabW = std::max(0.135f, gpRect.r - gpRect.l);
-        const Rect wrapped{rowMinL, rowBottom + 0.008f,
+        const Rect wrapped{rowMinL, rowBottom + tabGap,
                            std::min(0.95f, rowMinL + tabW),
-                           rowBottom + 0.008f + h};
+                           rowBottom + tabGap + h};
         if (rectFreeOfItems(wrapped, existing.data(), existingCount, -0.004f))
           gpRect = wrapped;
       }
       if (rectFreeOfItems(gpRect, existing.data(), existingCount, -0.004f)) {
         cachedGamepadTabRect = gpRect;
         activePaintOwner = window;
-        addItem(window, gpRect, "Gamepad", onSelectGamepadTab, 0,
-                build->paletteNormal, cachedControlsTabs[0].type,
-                cachedControlsTabs[0].style);
+        addItemWithColour(window, gpRect, "Gamepad", onSelectGamepadTab, 0,
+                          hidingSubTabBody ? activeSubTabColour : inactiveSubTabColour,
+                          cachedControlsTabs[0].type, cachedControlsTabs[0].style);
+      }
+      if (hidingSubTabBody) {
+        float maxTabBottom = cachedGamepadTabRect.b;
+        for (int i = 0; i < cachedControlsTabCount; ++i)
+          maxTabBottom = std::max(maxTabBottom, tabRects[i].b);
+        const float contentTop = std::clamp(maxTabBottom + 0.025f, -0.35f, 0.05f);
+        paintNativeSettings(contentTop);
       }
     }
     return result;
@@ -431,7 +523,11 @@ Window *__cdecl childRenderHook(Window *window) {
       continue;
     obstacles[obstacleCount++] = item.rect;
   }
-  Rect area = findNativeFreeBlock(obstacles.data(), obstacleCount, 0.68f, 0.165f);
+  Rect area = (tab == tabMisc)
+      ? findNativeFreeBlock(obstacles.data(), obstacleCount, 0.68f, 0.225f)
+      : findNativeFreeBlock(obstacles.data(), obstacleCount, 0.68f, 0.165f);
+  if (!validMenuRect(area) && tab == tabMisc)
+    area = findNativeFreeBlock(obstacles.data(), obstacleCount, 0.56f, 0.220f);
   if (!validMenuRect(area))
     area = findNativeFreeBlock(obstacles.data(), obstacleCount, 0.56f, 0.165f);
   if (validMenuRect(area)) {
@@ -494,28 +590,24 @@ Window *__cdecl drawOptions(Window *window) {
                                   ? reinterpret_cast<uintptr_t>(base + build->optionsNativeSelect)
                                   : uintptr_t{0};
     int sidebarCount = 0;
-    bool sawTurkish = false;
+    int detectedLang = -1;
     for (int i = first; i < safeCount; ++i) {
       const auto &item = buttons[i];
       if (item.owner == reinterpret_cast<uintptr_t>(window) &&
           item.type == 4 && item.value >= 1 && item.value <= 9 &&
           (!nativeSelect || item.callback == nativeSelect)) {
         ++sidebarCount;
-        if (item.codepage == 2) {
-          sawTurkish = true;
-        } else {
-          char labelBuf[48]{};
-          copyCString(labelBuf, sizeof(labelBuf), item.text);
-          if ((item.value == 1 && std::strcmp(labelBuf, "Ses") == 0) ||
-              (item.value == 2 && std::strcmp(labelBuf, "Ekran") == 0) ||
-              (item.value == 7 && std::strcmp(labelBuf, "Kontroller") == 0) ||
-              (item.value == 8 && std::strcmp(labelBuf, "Oyun") == 0))
-            sawTurkish = true;
+        char labelBuf[48]{};
+        copyCString(labelBuf, sizeof(labelBuf), item.text);
+        Language candidate = Language::English;
+        if (detectOptionsSidebarLanguage(item.codepage, item.value, labelBuf, candidate)) {
+          if (detectedLang < 0 || candidate != Language::English)
+            detectedLang = int(candidate);
         }
       }
     }
-    if (sidebarCount >= 5)
-      detectedOptionsCodepage = sawTurkish ? 2 : 0;
+    if (sidebarCount >= 5 && detectedLang >= 0)
+      detectedOptionsLanguage = detectedLang;
   }
   const unsigned postTab = data<unsigned>(build->optionsSelected);
   if (activeChild && (window->child != activeChild || postTab != activeChildTab))
@@ -589,7 +681,7 @@ void uninstall() {
   if (operandAt(build->optionsRenderOperand) == patchedRender)
     replaceOperand(build->optionsRenderOperand, originalRender);
   installed = false;
-  detectedOptionsCodepage = -1;
+  detectedOptionsLanguage = -1;
   build = nullptr;
   base = nullptr;
 }
@@ -607,10 +699,14 @@ void leave() { gamepadTabActive = false; }
 
 void closeForExit() { unhookChild(); }
 
-bool tryLiveCodepage(unsigned char &codepage) {
-  if (!optionsOpen() || detectedOptionsCodepage < 0)
+void setActiveLanguage(Language language) {
+  activeNativeLanguage.store(int(language));
+}
+
+bool tryLiveLanguage(Language &language) {
+  if (!optionsOpen() || detectedOptionsLanguage < 0)
     return false;
-  codepage = static_cast<unsigned char>(detectedOptionsCodepage);
+  language = Language(detectedOptionsLanguage);
   return true;
 }
 

@@ -8,11 +8,13 @@ void loadConfig() {
   settingsSaveFailed = false;
   ini = path(L"LfsPad.ini");
   wchar_t language[16]{};
-  GetPrivateProfileStringW(L"General", L"Language", L"tr", language,
+  GetPrivateProfileStringW(L"General", L"Language", L"auto", language,
                            _countof(language), ini.c_str());
   cfg = Config{};
-  cfg.language = parseLanguage(language);
-  {
+  const auto langSetting = parseLanguageSetting(language);
+  cfg.languageAuto = langSetting.automatic;
+  cfg.language = langSetting.language;
+  if (cfg.languageAuto) {
     const std::wstring cfgPath = path(L"cfg.txt");
     HANDLE f = CreateFileW(cfgPath.c_str(), GENERIC_READ,
                            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
@@ -88,7 +90,8 @@ void loadConfig() {
 
 bool saveConfig() {
   if (!WritePrivateProfileStringW(L"Input", L"Controller", std::to_wstring(cfg.slot + 1).c_str(), ini.c_str()) ||
-      !WritePrivateProfileStringW(L"General", L"Language", languageKey(cfg.language), ini.c_str()) ||
+      !WritePrivateProfileStringW(L"General", L"Language",
+                                    languageSettingKey(cfg.languageAuto, cfg.language), ini.c_str()) ||
       !WritePrivateProfileStringW(L"General", L"AutoUpdate", cfg.autoUpdate ? L"1" : L"0", ini.c_str()))
     return false;
   bool inputSaved = true;

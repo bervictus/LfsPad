@@ -306,11 +306,23 @@ inline int neighbour(const std::vector<Item> &items, int selected,
     bool overlap =
         vertical ? (b.r > a.l && b.l < a.r) : (b.b > a.t && b.t < a.b);
     float gap = 0.f;
-    if (!overlap)
+    bool strongOverlap = false;
+    if (overlap) {
+      const float ov = vertical
+          ? std::max(0.f, std::min(a.r, b.r) - std::max(a.l, b.l))
+          : std::max(0.f, std::min(a.b, b.b) - std::max(a.t, b.t));
+      const float minSpan = std::max(
+          1e-4f, vertical ? std::min(rectWidth(a), rectWidth(b))
+                          : std::min(rectHeight(a), rectHeight(b)));
+      strongOverlap = (ov / minSpan) >= 0.25f;
+    } else {
       gap = vertical ? std::max(0.f, std::max(a.l - b.r, b.l - a.r))
                      : std::max(0.f, std::max(a.t - b.b, b.t - a.b));
+    }
     const float relArea = maxArea > 1e-6f ? std::clamp(rectArea(b) / maxArea, 0.f, 1.f) : 1.f;
-    float score = forward + side * 2.5f + (overlap ? 0.f : (0.35f + gap * 4.0f));
+    float score = vertical
+        ? forward + side * 2.5f + (strongOverlap ? 0.f : (overlap ? 0.18f : (0.55f + gap * 5.0f)))
+        : forward + side * 3.2f + (strongOverlap ? 0.f : (overlap ? 0.15f : (0.45f + gap * 4.5f)));
     score -= 0.06f * std::sqrt(relArea);
     if (!overlap && relArea < 0.14f)
       score += 0.08f;
@@ -371,6 +383,18 @@ inline BottomJumpResult jumpBottomAction(const std::vector<Item> &items, int sel
   return (validIdx(returnItem) && returnItem != selected)
              ? BottomJumpResult{returnItem, -1}
              : BottomJumpResult{-1, -1};
+}
+
+inline int primaryBottomConfirmAction(const std::vector<Item> &items, bool mainMenu,
+                                      bool raceMenu, bool onTrack, bool optionsScreen) {
+  if (mainMenu || raceMenu || onTrack || optionsScreen)
+    return -1;
+  const auto bottoms = bottomActionButtons(items);
+  if (bottoms.size() >= 2)
+    return bottoms.back();
+  if (bottoms.size() == 1 && items[bottoms[0]].rect.x() > 0.f)
+    return bottoms[0];
+  return -1;
 }
 
 inline constexpr std::uintptr_t syntheticInputTag = 0x4C465350u;
@@ -763,95 +787,40 @@ inline bool escapeFromBack(bool inMenu, bool raceMenu, bool onTrack) {
   return inMenu && (raceMenu || !onTrack);
 }
 
-enum class SettingsView : unsigned char { Main, Bindings, DrivingShortcuts, DrivingFeel };
-enum class SettingsColumn : unsigned char { Left, Right };
+enum class SettingsView : unsigned char { General = 0, Driving = 1, Shortcuts = 2, Bindings = 3 };
 
 struct SettingsNavigation {
-  static constexpr int mainLeftCount = 10, mainRightCount = 4,
-                       bindingsLeftCount = 8, bindingsRightCount = 2,
-                       drivingLeftCount = 8, drivingRightCount = 2,
-                       drivingFeelLeftCount = 8, drivingFeelRightCount = 5;
-  SettingsView view = SettingsView::Main;
-  SettingsColumn column = SettingsColumn::Left;
-  int leftRow = 0, rightRow = 0, savedMainLeftRow = 0, returnRightRow = 0;
+  static constexpr int tabCount = 4, generalCount = 7, drivingCount = 8,
+                       shortcutsCount = 12, bindingsCount = 8;
+  SettingsView view = SettingsView::General;
+  std::array<int, tabCount> rows{0, 0, 0, 0};
 
-  int leftCount() const {
-    return view == SettingsView::Main ? mainLeftCount
-        : view == SettingsView::Bindings ? bindingsLeftCount
-        : view == SettingsView::DrivingShortcuts ? drivingLeftCount
-                                                 : drivingFeelLeftCount;
+  int tabIndex() const { return int(view); }
+  int rowCount() const {
+    return view == SettingsView::General ? generalCount
+        : view == SettingsView::Driving ? drivingCount
+        : view == SettingsView::Shortcuts ? shortcutsCount
+                                          : bindingsCount;
   }
-  int rightCount() const {
-    return view == SettingsView::Main ? mainRightCount
-        : view == SettingsView::Bindings ? bindingsRightCount
-        : view == SettingsView::DrivingShortcuts ? drivingRightCount
-                                                 : drivingFeelRightCount;
-  }
+  int currentRow() const { return rows[tabIndex()]; }
+  void setRow(int row) { rows[tabIndex()] = std::clamp(row, 0, rowCount() - 1); }
   void reset() {
-    view = SettingsView::Main;
-    column = SettingsColumn::Left;
-    leftRow = rightRow = savedMainLeftRow = returnRightRow = 0;
+    view = SettingsView::General;
+    rows = {0, 0, 0, 0};
   }
-  void openBindings() {
-    savedMainLeftRow = leftRow;
-    returnRightRow = 0;
-    view = SettingsView::Bindings;
-    column = SettingsColumn::Left;
-    leftRow = 0;
-    rightRow = 0;
+  void selectTab(SettingsView tab) {
+    view = tab;
+    rows[tabIndex()] = std::clamp(rows[tabIndex()], 0, rowCount() - 1);
   }
-  void openDrivingShortcuts() {
-    savedMainLeftRow = leftRow;
-    returnRightRow = 1;
-    view = SettingsView::DrivingShortcuts;
-    column = SettingsColumn::Left;
-    leftRow = 0;
-    rightRow = 0;
-  }
-  void openDrivingFeel() {
-    savedMainLeftRow = leftRow;
-    returnRightRow = 2;
-    view = SettingsView::DrivingFeel;
-    column = SettingsColumn::Left;
-    leftRow = 0;
-    rightRow = 0;
-  }
-  void backToMain() {
-    view = SettingsView::Main;
-    column = SettingsColumn::Right;
-    leftRow = std::clamp(savedMainLeftRow, 0, mainLeftCount - 1);
-    rightRow = std::clamp(returnRightRow, 0, mainRightCount - 1);
-  }
-  void switchColumn() {
-    column = column == SettingsColumn::Left ? SettingsColumn::Right
-                                            : SettingsColumn::Left;
+  void switchTab(int step) {
+    const int next = ((tabIndex() + step) % tabCount + tabCount) % tabCount;
+    selectTab(SettingsView(next));
   }
   void moveVertical(int step) {
     if (!step)
       return;
-    if (column == SettingsColumn::Left) {
-      const int count = leftCount();
-      leftRow = (leftRow + count + step) % count;
-    } else {
-      const int count = rightCount();
-      rightRow = (rightRow + count + step) % count;
-    }
-  }
-  bool moveHorizontal(int step, bool leftCanAdjust) {
-    if (!step)
-      return false;
-    if (column == SettingsColumn::Left) {
-      if (leftCanAdjust)
-        return true;
-      if (step > 0) {
-        column = SettingsColumn::Right;
-        rightRow = std::clamp(rightRow, 0, rightCount() - 1);
-      }
-      return false;
-    }
-    if (step < 0)
-      column = SettingsColumn::Left;
-    return false;
+    const int count = rowCount();
+    rows[tabIndex()] = ((rows[tabIndex()] + step) % count + count) % count;
   }
 };
 

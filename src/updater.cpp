@@ -475,22 +475,22 @@ void drawUpdate(float width, float height, bool canInstallOffer) {
   const bool offer = updateView == UpdateView::Offer;
   if (offer) {
     const auto version = std::string("LfsPad ") + updateVersion +
-        text(" yüklenebilir.", " is available.");
+        text(" hazır.", " is available.");
     label(l + 22, t + 62, version.c_str());
     label(l + 22, t + 91,
           canInstallOffer
-              ? text("Oyun kurulumdan sonra yeniden açılacak.",
-                     "LFS will reopen after installation.")
-              : text("Yüklemek için ana menüye dön.",
+              ? text("Kurulum bitince LFS yeniden açılır.",
+                     "LFS will restart after installing.")
+              : text("Kurmak için ana menüye dönün.",
                      "Return to the main menu to install."));
   } else {
     const char *message = updateView == UpdateView::Checking
-        ? text("GitHub denetleniyor...", "Checking GitHub...")
+        ? text("GitHub kontrol ediliyor...", "Checking GitHub...")
         : updateView == UpdateView::Downloading
-        ? text("Paket indiriliyor ve doğrulanıyor...", "Downloading and verifying the package...")
+        ? text("İndiriliyor ve doğrulanıyor...", "Downloading and verifying...")
         : updateView == UpdateView::Current
         ? text("LfsPad güncel.", "LfsPad is up to date.")
-        : text("Güncelleme tamamlanamadı. Tekrar dene.", "The update could not finish. Try again.");
+        : text("Güncelleme başarısız oldu. Tekrar deneyin.", "Update failed. Try again.");
     label(l + 22, t + 63, message);
   }
   if (updateView == UpdateView::Checking || updateView == UpdateView::Downloading)

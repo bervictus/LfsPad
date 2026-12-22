@@ -53,7 +53,8 @@ struct KeyboardSelection {
 };
 
 struct Config : InputSettings {
-  Language language = Language::Turkish;
+  Language language = Language::English;
+  bool languageAuto = true;
   int slot = -1;
   bool diagnostics = false;
   bool autoUpdate = true;
@@ -61,6 +62,7 @@ struct Config : InputSettings {
   bool operator==(const Config &other) const {
     return InputSettings::operator==(other) &&
            language == other.language &&
+           languageAuto == other.languageAuto &&
            slot == other.slot &&
            autoUpdate == other.autoUpdate;
   }
@@ -99,20 +101,34 @@ enum PadButton {
   PadRightStick
 };
 enum SettingRow {
-  controllerSetting,
-  deadzoneSetting,
-  cursorSpeedSetting,
-  rumbleSetting,
-  steeringSetting,
-  steeringHelpSetting,
-  quickMenuSetting,
-  secondaryModifierSetting,
-  longPressModeSetting,
-  drivingShortcutsModeSetting,
-  firstBindingSetting,
-  firstDrivingShortcutSetting = firstBindingSetting + 8,
-  firstDrivingFeelSetting = firstDrivingShortcutSetting + 8,
-  settingCount = firstDrivingFeelSetting + 8
+  // Tab 0: General & Vibration (0..6)
+  controllerSetting = 0,
+  deadzoneSetting = 1,
+  cursorSpeedSetting = 2,
+  rumbleSetting = 3,
+  rumbleModeSetting = 4,
+  triggerFeedbackSetting = 5,
+  gamepadLedSetting = 6,
+  // Tab 1: Driving & Pedals (7..14)
+  firstDrivingSetting = 7,
+  drivingPresetSetting = 7,
+  steeringHelpSetting = 8,
+  steeringSetting = 9,
+  steeringDeadzoneSetting = 10,
+  throttleCurveSetting = 11,
+  brakeCurveSetting = 12,
+  triggerDeadzoneSetting = 13,
+  brakeAssistSetting = 14,
+  // Tab 2: Shortcuts (15..26)
+  firstShortcutSetting = 15,
+  quickMenuSetting = 15,
+  secondaryModifierSetting = 16,
+  longPressModeSetting = 17,
+  drivingShortcutsModeSetting = 18,
+  firstDrivingShortcutSetting = 19,
+  // Tab 3: Menu Bindings (27..34)
+  firstBindingSetting = 27,
+  settingCount = firstBindingSetting + 8
 };
 static_assert(settingCount <= 100, "SettingRow indices must stay within nativeOptions action stride");
 
@@ -171,18 +187,6 @@ inline constexpr int meterButtonOrder[] = {0, 1, 2, 3, 4, 5, 7, 6, 9, 8};
 inline constexpr ImU32 meterActive = IM_COL32(78, 223, 186, 255),
                        meterMuted = IM_COL32(166, 185, 202, 255),
                        meterWarning = IM_COL32(255, 210, 90, 255);
-
-inline constexpr std::array<unsigned, SettingsNavigation::mainRightCount> mainRightActions{
-    nativeOptions::OpenBindings, nativeOptions::OpenDrivingShortcuts,
-    nativeOptions::OpenDrivingFeel, nativeOptions::TestVibration};
-inline constexpr std::array<unsigned, SettingsNavigation::bindingsRightCount> bindingsRightActions{
-    nativeOptions::ResetBindings, nativeOptions::BackToMain};
-inline constexpr std::array<unsigned, SettingsNavigation::drivingRightCount> drivingRightActions{
-    nativeOptions::ResetDrivingShortcuts, nativeOptions::BackToMain};
-inline constexpr std::array<unsigned, SettingsNavigation::drivingFeelRightCount> drivingFeelRightActions{
-    nativeOptions::ApplyPresetRoad, nativeOptions::ApplyPresetFormula,
-    nativeOptions::ApplyPresetDrift, nativeOptions::ApplyPresetRaw,
-    nativeOptions::BackToMain};
 
 // Shared state owned by runtime.cpp
 extern unsigned char *imageBase;
@@ -255,7 +259,7 @@ extern std::array<ListSelection, 4> listSelections;
 extern int scrollTarget, scrollSlot, sentOffset;
 extern double scrollSentAt;
 extern bool restoreAfterScroll;
-extern int mainMenuInitial, raceFinishItem, raceResumeItem, optionsInitial;
+extern int mainMenuInitial, raceFinishItem, raceResumeItem, optionsInitial, searchFieldItem;
 extern bool pedalCalibration, nativeButtonAssignment;
 extern unsigned mainMenuSelection;
 extern std::atomic<bool> mouseDown, cursorDragging;
@@ -354,8 +358,7 @@ void clearDrivingToast();
 bool drivingToastVisible(double now);
 void drawDrivingToast(float width, float height);
 void drawDrivingTelemetryHud(float width, float height, const DrivingHudSnapshot &hud);
-void drawQuickMenu(float width, float height, QuickAction selection,
-                   const QuickHubState &hub, bool sticky);
+void drawQuickMenu(float width, float height, const QuickHubState &hub);
 void applyQuickAction(QuickAction action);
 void drawReplay(float width, float height, const ReplayState &replay);
 void drawRecovery(float width, float height, RecoveryPhase phase,

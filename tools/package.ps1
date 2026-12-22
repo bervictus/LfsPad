@@ -23,6 +23,10 @@ Copy-Item -LiteralPath "$projectRoot\build\dxgi.dll" -Destination $packageRoot -
 Copy-Item -LiteralPath "$projectRoot\tools\install-common.ps1","$projectRoot\tools\install.ps1","$projectRoot\tools\uninstall.ps1","$projectRoot\tools\update.ps1" -Destination "$packageRoot\tools" -Force
 Copy-Item -LiteralPath $license -Destination "$packageRoot\Dear-ImGui-LICENSE.txt" -Force
 Copy-Item -LiteralPath "$projectRoot\CMakeLists.txt","$projectRoot\.gitignore" -Destination $sourceRoot -Force
+if (Test-Path -LiteralPath "$projectRoot\docs\i18n") {
+    New-Item -ItemType Directory -Path "$sourceRoot\docs\i18n" -Force | Out-Null
+    Get-ChildItem -LiteralPath "$projectRoot\docs\i18n" -Filter '*.md' -File | Copy-Item -Destination "$sourceRoot\docs\i18n" -Force
+}
 Get-ChildItem -LiteralPath "$projectRoot\src" -File | Copy-Item -Destination "$sourceRoot\src" -Force
 Get-ChildItem -LiteralPath "$projectRoot\tools" -Filter '*.ps1' -File | Copy-Item -Destination "$sourceRoot\tools" -Force
 Get-ChildItem -LiteralPath "$projectRoot\tools\setup" -File | Copy-Item -Destination "$sourceRoot\tools\setup" -Force

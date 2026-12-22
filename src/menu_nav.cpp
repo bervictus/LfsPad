@@ -28,7 +28,8 @@ int scrollTarget = -1, scrollSlot = 0, sentOffset = -1;
 static int scrollDirection = 0, scrollSteps = 0;
 double scrollSentAt = 0;
 bool restoreAfterScroll = false;
-int mainMenuInitial = -1, raceFinishItem = -1, raceResumeItem = -1, optionsInitial = -1;
+int mainMenuInitial = -1, raceFinishItem = -1, raceResumeItem = -1, optionsInitial = -1,
+    searchFieldItem = -1;
 bool pedalCalibration = false, nativeButtonAssignment = false;
 unsigned mainMenuSelection = 5;
 std::atomic<bool> mouseDown{false}, cursorDragging{false};
@@ -67,6 +68,7 @@ static void resetGatheredFields() {
   garageSkinPrefix = garageSkinName = 0;
   mainMenuInitial = -1;
   optionsInitial = -1;
+  searchFieldItem = -1;
   inlineText = false;
   activeTextRectValid = false;
   activeTextRect = {};
@@ -235,6 +237,15 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
       listOwner = n.owner;
       list.entries.push_back({int(items.size()), n.value, n.text});
     }
+    if (searchFieldItem < 0 && modal && n.owner == modal && i + 1 < count) {
+      const auto &clear = native[i + 1];
+      if (clear.owner == modal && clear.type == 0 &&
+          hasCallback(clear, profile.modsSearchClearCallback) && clear.value == 1 &&
+          std::abs(r.r - clear.rect.l) < 0.02f &&
+          std::abs(r.t - clear.rect.t) < 0.01f &&
+          std::abs(r.b - clear.rect.b) < 0.01f)
+        searchFieldItem = int(items.size());
+    }
     items.push_back(
         {r, i, sig, n.type,
          optionsTab || (hasCallback(n, profile.garageTabCallback) && n.type == 0),
@@ -307,6 +318,42 @@ bool gather(const LfsBuildProfile &profile, uintptr_t modal, bool inGarageMode) 
       std::any_of(garageLists.begin(), garageLists.end(),
                   [](const ListView &view) { return view.total > 0; });
   markAuxiliaryMenuItems(items, hasScrollableList);
+  if (searchFieldItem < 0 && (list.kind == ListKind::Mods || list.kind == ListKind::Servers)) {
+    const auto startsWithCI = [](const std::string &s, const char *prefix) {
+      const std::size_t len = std::strlen(prefix);
+      return s.size() >= len && _strnicmp(s.c_str(), prefix, len) == 0;
+    };
+    const auto matchesSearch = [&](const std::string &lbl) {
+      if (lbl.empty())
+        return false;
+      if (startsWithCI(lbl, "Author") || startsWithCI(lbl, "Yazar"))
+        return false;
+      return startsWithCI(lbl, "Search") || startsWithCI(lbl, "Ara");
+    };
+    for (int k = 0; k < int(items.size()) && searchFieldItem < 0; ++k) {
+      const auto &item = items[k];
+      if (!item.focusable || item.tab || item.nativeType != 0 || item.rect.t >= 0.1f)
+        continue;
+      const auto &n = native[item.id];
+      if (matchesSearch(nativeLabel(n.text))) {
+        searchFieldItem = k;
+        break;
+      }
+      for (int j = 0; j < count; ++j) {
+        const auto &lbl = native[j];
+        if (lbl.callback || lbl.owner != n.owner || !validMenuRect(lbl.rect))
+          continue;
+        if (std::abs(lbl.rect.t - item.rect.t) < 0.012f &&
+            std::abs(lbl.rect.b - item.rect.b) < 0.012f &&
+            lbl.rect.r <= item.rect.l + 0.01f &&
+            item.rect.l - lbl.rect.r < 0.18f &&
+            matchesSearch(nativeLabel(lbl.text))) {
+          searchFieldItem = k;
+          break;
+        }
+      }
+    }
+  }
   gatherCache.count = count;
   gatherCache.modal = modal;
   gatherCache.inGarageMode = inGarageMode;

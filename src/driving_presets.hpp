@@ -91,4 +91,19 @@ inline void applyDrivingPreset(DrivingPreset preset, InputSettings &input) {
     break;
   }
 }
+
+inline int detectDrivingPreset(const InputSettings &input) {
+  for (int i = 0; i < 4; ++i) {
+    InputSettings candidate = input;
+    applyDrivingPreset(DrivingPreset(i), candidate);
+    if (candidate.steeringCurve == input.steeringCurve &&
+        candidate.steeringHelp == input.steeringHelp &&
+        candidate.throttleCurve == input.throttleCurve &&
+        candidate.brakeCurve == input.brakeCurve &&
+        candidate.rumbleMode == input.rumbleMode &&
+        candidate.brakeAssist == input.brakeAssist)
+      return i;
+  }
+  return -1;
+}
 } // namespace pad

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core.hpp"
+#include "language.hpp"
 #include "lfs_profile.hpp"
 #include <cstdint>
 
@@ -18,17 +19,13 @@ namespace nativeOptions {
 enum Action : unsigned {
   None = 0,
   Cancel = 2,
-  OpenBindings = 3,
-  BackToMain = 4,
-  ResetBindings = 5,
-  TestVibration = 6,
-  OpenDrivingShortcuts = 8,
+  SelectTabGeneral = 3,
+  SelectTabDriving = 4,
+  SelectTabShortcuts = 5,
+  SelectTabBindings = 6,
+  ResetBindings = 7,
+  TestVibration = 8,
   ResetDrivingShortcuts = 9,
-  OpenDrivingFeel = 10,
-  ApplyPresetRoad = 11,
-  ApplyPresetFormula = 12,
-  ApplyPresetDrift = 13,
-  ApplyPresetRaw = 14,
   ToggleRow = 100,
   Decrease = 200,
   Increase = 300,
@@ -40,6 +37,7 @@ enum InlineAction : unsigned {
   InlineToggleControllerIcons = 2,
   InlineToggleAutoUpdate = 3,
   InlineCheckUpdates = 4,
+  InlineCycleLanguage = 5,
 };
 enum class Tone : unsigned char { Dark, FrostedDark, FrostedLight, Header, Label, Info };
 
@@ -49,7 +47,8 @@ bool hasExitFlag();
 bool active();
 void leave();
 void closeForExit();
-bool tryLiveCodepage(unsigned char &codepage);
+void setActiveLanguage(Language language);
+bool tryLiveLanguage(Language &language);
 unsigned takeAction();
 unsigned takeInlineAction();
 void label(Rect rect, const char *caption, Tone tone);
